@@ -55,6 +55,18 @@ flowchart LR
 
 A native Rust desktop shell owns the windows, tray, global hooks, audio and overlay; it talks over a loopback WebSocket to a local Python brain that plans, checks safety and transcribes speech. The brain is started by the app with a fresh owner token and stops when the app exits.
 
+## Runtime: the OpenCode task backend (in development)
+
+Under `src/aivela/runtime/opencode/` Aivela is adding the backend that runs long, multi-step tasks: it starts one loopback-only `opencode serve` child with an instance-level random password, an isolated working/config/data directory and an allowlisted environment; talks to the pinned OpenCode **1.19.6** `/api` surface (the verified contract is in `src/aivela/runtime/opencode/API_CONTRACT.md`); and exposes one task interface — `submit`, `status`, `steer`, `interrupt`, `resume`, `events` — where one task maps to one OpenCode session, `submit` returns as soon as the prompt is admitted, and `resume` is a local adapter that reads history before it continues.
+
+The module is fully testable offline (`tests/aivela/`, no network, no desktop action):
+
+```powershell
+python -m pytest -q tests/aivela
+```
+
+To also run the one lifecycle test against the real pinned binary, point `AIVELA_OPENCODE_BIN` at it. This backend is not wired into the desktop app yet; the native planner stays the default.
+
 ## Open source and attribution
 
 Aivela is released under the **MIT License** (see [LICENSE](LICENSE)). It grows out of open-source work on the Freefall Windows desktop agent ([`jihanuo/freefall-windows`](https://github.com/jihanuo/freefall-windows), MIT) and its upstream project [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall) (MIT). We are grateful to those projects and their contributors.

@@ -16,3 +16,7 @@ dist/
 .pytest_cache/
 *.sqlite
 clients/windows-app/packaging/out/
+
+# Aivela runtime tests
+*.py[cod]
+.coverage
