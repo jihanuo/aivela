@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon-128.png" width="88" height="88" alt="Aivela 图标"></p>
+
 # Aivela
 
 **说话，它就点击。** Aivela 是一个开源的桌面语音与屏幕操作智能体：看懂你的屏幕，听懂你自然语言说的话，并在你的应用里完成任务 —— 支持任意模型，云端或本地皆可。

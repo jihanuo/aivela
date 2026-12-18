@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon-128.png" width="88" height="88" alt="Aivela icon"></p>
+
 # Aivela
 
 **Talk, it clicks.** Aivela is an open-source desktop voice-and-screen agent: it sees your screen, understands what you ask in plain speech, and acts inside your apps — with any model, local or cloud.
