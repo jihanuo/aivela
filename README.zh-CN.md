@@ -21,6 +21,18 @@
 
 Aivela 是正在启动的新独立智能体产品，基于我们已经可用的开源 Windows 桌面智能体。品牌化、首个预览版本与最终仓库结构正在推进中。完整愿景、功能与路线图见 [官网](https://jihanuo.github.io/aivela/zh/)。
 
+## 运行时：OpenCode 任务后端（开发中）
+
+Aivela 正在 `src/aivela/runtime/opencode/` 下加入承载长时、多步任务的后端：它以实例级随机密码启动一个仅监听回环地址的 `opencode serve` 子进程，使用隔离的工作/配置/数据目录与环境变量白名单；通过固定版本 OpenCode **1.19.6** 的 `/api` 接口通信（已验证的契约见 `src/aivela/runtime/opencode/API_CONTRACT.md`）；并对外提供统一的任务接口 —— `submit`、`status`、`steer`、`interrupt`、`resume`、`events`：一个任务对应一个 OpenCode 会话，`submit` 在提示被受理后立即返回，`resume` 是本地适配器，先读取历史再决定是否继续。
+
+该模块完全可离线测试（`tests/aivela/`，不联网、不操作桌面）：
+
+```powershell
+python -m pytest -q tests/aivela
+```
+
+如需针对真实的固定版本二进制运行那一条生命周期测试，请把 `AIVELA_OPENCODE_BIN` 指向它。该后端尚未接入桌面应用；原生 Planner 仍是默认。
+
 ## 开源与致谢
 
 Aivela 以 **MIT** 许可证发布（见 [LICENSE](LICENSE)）。它演化自开源的 Freefall Windows 桌面智能体工作（`jihanuo/freefall-windows`，MIT）及其上游 [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall)（MIT）。感谢这些项目及贡献者。
