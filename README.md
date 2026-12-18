@@ -1,0 +1,58 @@
+# Aivela
+
+**Talk, it clicks.** Aivela is an open-source desktop voice-and-screen agent: it sees your screen, understands what you ask in plain speech, and acts inside your apps — with any model, local or cloud.
+
+🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](zh/index.html)
+
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-2f8bfd" alt="MIT License">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-12b8a6" alt="Windows">
+  <img src="https://img.shields.io/badge/status-in%20development-38bdf8" alt="In development">
+</p>
+
+## What is Aivela?
+
+Most AI tools wait for you to type into a chat box. Aivela works like a desktop companion instead:
+
+- **It sees.** Screen frames and the target app's accessibility tree give it context.
+- **It listens.** Hold `Ctrl+Alt+Space` to talk, or turn on Live voice for a continuous spoken conversation.
+- **It acts.** It clicks, types, scrolls and drags in your real apps — in the background without moving your pointer, or with real mouse and keyboard in Drive mode.
+- **It stays safe.** Dry-run is the default; risky actions ask on a countdown confirmation card that never approves itself; Private mode binds one app and fails closed; Esc twice stops everything.
+
+The interface is a fresh, light-first teal-to-sky-blue **assistant dashboard** — not a chat app: a slim icon rail, a command bar, a current-task timeline, an answer card and an activity feed, with History and Settings as in-app views and an optional dark theme.
+
+## Status
+
+Aivela is a new independent agent product being launched on top of our working open-source Windows desktop agent. The product identity, first preview build and final repository layout are in progress. See the [website](https://jihanuo.github.io/aivela/) for the full vision, feature overview and roadmap.
+
+| Phase | What | Status |
+|---|---|---|
+| Foundation | Open-source Windows desktop agent (voice, screen capture, UI Automation, confirmations, overlay, brain lifecycle) | Working |
+| Next | Aivela rebrand, icon, onboarding, signed installer, first public preview build | In progress |
+| Then | Richer overlay drawings, multi-monitor support, routines, improved app memory and Live loop | Planned |
+
+## Planned capabilities
+
+- **Assistant dashboard** — light and dark themes, task timeline, answer card, activity feed, History and Settings views
+- **Push-to-talk voice** — global shortcut with a low-level keyboard hook, WASAPI microphone capture at 24 kHz PCM16
+- **Live voice** — streaming audio in both directions with transcripts and spoken replies
+- **Confirmations** — always-on-top countdown card; only an explicit click approves; timeout is a denial
+- **Private mode & safety** — bind one app instance, never read password fields, fail closed, Esc twice to stop
+- **On-screen overlay** — transparent click-through pointer, circles, arrows, highlights and ink, excluded from captures
+- **Any model** — OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local Ollama / LM Studio, or the offline Demo
+- **Keys stay local** — API keys in Windows Credential Manager, passed only to the local brain child process
+
+## How it works
+
+```mermaid
+flowchart LR
+    U["Assistant UI<br/>WebView2"] --> S["Desktop shell (Rust)<br/>tray, hooks, audio, overlay, session worker"]
+    S <-->|loopback WebSocket + media frames| B["Python brain<br/>planner, safety gate, speech-to-text, Live"]
+    B <--> M["Any model<br/>cloud or local"]
+```
+
+A native Rust desktop shell owns the windows, tray, global hooks, audio and overlay; it talks over a loopback WebSocket to a local Python brain that plans, checks safety and transcribes speech. The brain is started by the app with a fresh owner token and stops when the app exits.
+
+## Open source and attribution
+
+Aivela is released under the **MIT License** (see [LICENSE](LICENSE)). It grows out of open-source work on the Freefall Windows desktop agent (`jihanuo/freefall-windows`, MIT) and its upstream project [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall) (MIT). We are grateful to those projects and their contributors.

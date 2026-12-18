@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aivela — 说话，它就点击。桌面语音与屏幕智能体</title>
+<meta name="description" content="Aivela 是开源的桌面语音与屏幕操作智能体：看懂你的屏幕，听懂你的话，在你的应用里完成任务。清新的助手工作台、安全确认、Private 模式、屏幕覆盖层，支持任意模型。">
+<meta property="og:title" content="Aivela — 说话，它就点击。">
+<meta property="og:description" content="开源桌面语音与屏幕操作智能体。清新助手工作台、按住说话与 Live 语音、安全确认、屏幕绘制覆盖层 —— 支持任意模型。">
+<meta property="og:image" content="../assets/logo.svg">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="bg-glow"></div>
+<div class="bg-grid"></div>
+
+<header class="site">
+  <div class="wrap nav">
+    <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">Aivela <small>桌面智能体</small></a>
+    <nav class="nav-links" aria-label="导航">
+      <a href="#why">为什么是 Aivela</a>
+      <a href="#features">功能</a>
+      <a href="#preview">界面预览</a>
+      <a href="#how">工作原理</a>
+      <a href="#roadmap">路线图</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="nav-actions">
+      <div class="lang" aria-label="语言">
+        <a href="../index.html">EN</a>
+        <a class="active" href="index.html">中文</a>
+      </div>
+      <a class="btn ghost small" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow">
+          <span class="pill"><span class="dot"></span> 开源 · MIT</span>
+          <span class="pill green"><span class="dot"></span> 语音 + 屏幕智能体</span>
+          <span class="pill">为 Windows 桌面而生</span>
+        </div>
+        <h1>说话，它就点击。<br><span class="grad">认识 Aivela。</span></h1>
+        <p class="lede">
+          Aivela 是一个<strong>原生桌面语音与屏幕操作智能体</strong>。它看懂你的屏幕，听懂你用自然语言说的话，并在你的应用里替你完成任务 —— 安全门让你始终掌控全局，而思考交给任意模型，云端或本地皆可。
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">在 GitHub 关注</a>
+          <a class="btn ghost" href="#features">探索功能</a>
+          <a class="btn ghost" href="#roadmap">路线图</a>
+        </div>
+        <div class="hero-meta">
+          <span>Windows 10 / 11 x64</span>
+          <span>Rust + WebView2</span>
+          <span>任意模型 / 本地 Ollama</span>
+          <span>浅色 + 深色主题</span>
+          <span>无遥测</span>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="mock">
+          <div class="float-chip"><i></i> 按住说话 <kbd>Ctrl+Alt+Space</kbd></div>
+          <div class="mock-window">
+            <div class="m-title">
+              <img src="../assets/logo.svg" alt="">
+              Aivela <span class="tag">Windows</span>
+              <span class="m-status"><i></i> Waiting for you</span>
+            </div>
+            <div class="m-body">
+              <div class="m-rail">
+                <span class="on">◈</span>
+                <span>◷</span>
+                <span>⚙</span>
+                <span class="avatar">A</span>
+              </div>
+              <div class="m-main">
+                <div class="m-hero">
+                  <div class="m-hero-top">
+                    <div class="m-avatar"><img src="../assets/logo.svg" alt=""></div>
+                    <div>
+                      <div class="m-name">Aivela <small>DRY-RUN</small></div>
+                      <div class="m-sub">Waiting for you · ready when you are</div>
+                    </div>
+                    <span class="m-live"><i></i> Live</span>
+                  </div>
+                  <div class="m-input">
+                    <span class="m-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span>
+                    <span class="ph">Ask Aivela to do something…</span>
+                    <span class="m-key">Ctrl+Alt+Space</span>
+                    <span class="m-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></span>
+                  </div>
+                  <div class="m-seg"><span class="on">Dry-run</span><span>Background</span><span>Drive</span><span>Guide</span></div>
+                </div>
+                <div class="m-card">
+                  <div class="m-card-head"><b>当前任务</b><span class="m-badge">完成</span></div>
+                  <div class="m-task-title">scroll down</div>
+                  <div class="m-note">instant: scroll 960 540 0 360 (ok)</div>
+                  <div class="m-step"><i>✓</i> scroll 960 540 0 360</div>
+                </div>
+                <div class="m-answer"><b>Aivela says</b><span>完成 —— 已为你向下滚动页面。</span></div>
+                <div class="m-foot"><span>托管服务：无 · 全部在本机完成</span><em>brain verified</em></div>
+              </div>
+            </div>
+          </div>
+          <div class="m-confirm">
+            <div class="m-confirm-body">
+              <div class="m-confirm-top"><span>♢ Aivela 需要你的确认</span><span class="t">45 s</span></div>
+              <div class="m-confirm-sum">Press Search for: Search for Jev</div>
+              <div class="m-confirm-btns"><span class="m-cancel">取消</span><span class="m-approve">立即批准</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="stats reveal">
+      <div class="stat"><b>1 个智能体</b><span>一个桌面应用整合语音、屏幕与操作</span></div>
+      <div class="stat"><b>4 种模式</b><span>Dry-run · Background · Drive · Guide</span></div>
+      <div class="stat"><b>任意模型</b><span>OpenAI、Anthropic、Gemini、OpenRouter、DeepSeek、Ollama、离线 Demo</span></div>
+      <div class="stat"><b>MIT</b><span>开源，端到端可审计</span></div>
+    </div>
+  </div>
+
+  <section class="block" id="why">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">为什么是 Aivela</div>
+        <h2>是智能体助手，不是又一个聊天软件</h2>
+        <p>大多数 AI 工具等着你往聊天框里打字。Aivela 更像桌面伙伴：它看着你的屏幕，听你说话，规划步骤并在真实应用里执行 —— 同时清楚展示它做了什么。</p>
+      </div>
+      <div class="pillars reveal">
+        <div class="pillar">
+          <span class="pnum">01 — 看见并执行</span>
+          <h3>从屏幕到完成</h3>
+          <p>Aivela 捕获屏幕、读取目标应用的无障碍树，点击、输入、滚动、拖拽 —— 可在后台不移动指针地操作，也可在 Drive 模式下使用真实鼠标键盘。</p>
+        </div>
+        <div class="pillar">
+          <span class="pnum">02 — 语音优先</span>
+          <h3>按住说话，或开启 Live</h3>
+          <p>按住全局快捷键直接说话：Aivela 实时转写、规划，并在你说话时就开始执行。打开 Live 即可与它持续语音对话，带实时字幕与语音回答。</p>
+        </div>
+        <div class="pillar">
+          <span class="pnum">03 — 安全设计</span>
+          <h3>你始终掌控一切</h3>
+          <p>默认 Dry-run。风险操作弹出倒计时确认卡片，绝不自动批准；Private 模式只绑定一个应用并失败关闭；按两次 Esc 立即停止一切并释放按住的按键。</p>
+        </div>
+      </div>
+
+      <div class="table-wrap reveal" style="margin-top:26px">
+        <div class="table-scroll">
+          <table class="compare">
+            <thead>
+              <tr><th>能力</th><th>聊天式助手</th><th>终端智能体</th><th>Aivela</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>界面形态</td><td><span class="cross">✕</span>聊天框</td><td><span class="cross">✕</span>命令行</td><td><span class="tick">✓</span><strong>助手工作台</strong>：任务进度、回答卡片与活动记录 —— 不是聊天</td></tr>
+              <tr><td>屏幕与原生应用</td><td>偏浏览器</td><td>偏开发者工具</td><td><span class="tick">✓</span>看懂屏幕，通过 UI Automation 与输入注入操作 Windows 应用</td></tr>
+              <tr><td>语音</td><td>可选附加</td><td>无</td><td><span class="tick">✓</span><strong>按住说话</strong> + Live 语音，带字幕与朗读回复</td></tr>
+              <tr><td>安全</td><td>服务端规则</td><td>手工审批</td><td><span class="tick">✓</span>本地安全门、<strong>倒计时确认卡片</strong>、失败关闭的 Private 模式、Esc 两次</td></tr>
+              <tr><td>屏幕存在感</td><td>无</td><td>无</td><td><span class="tick">✓</span>透明点击穿透覆盖层：伙伴指针、圆圈、箭头、高亮与墨迹</td></tr>
+              <tr><td>模型</td><td>绑定厂商</td><td>任意</td><td><span class="tick">✓</span>任意模型，包括本地 Ollama 或离线 Demo</td></tr>
+              <tr><td>价格</td><td>月度订阅</td><td>免费 / 开源</td><td><span class="tick">✓</span>免费开源（MIT）—— 只需支付自己的模型用量</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">核心能力</div>
+        <h2>为真实桌面工作而生</h2>
+        <p>语音与屏幕智能体只有做到快速、安全、好用才有价值。Aivela 把这些能力整合在一起。</p>
+      </div>
+      <div class="features">
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg></div>
+          <h3>助手工作台</h3>
+          <p>默认浅色的薄荷绿→天蓝界面，可切换深色主题：窄图标栏、命令栏、当前任务时间线、回答卡片与活动记录 —— 是助手工作台，不是聊天软件。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></div>
+          <h3>按住说话（PTT）</h3>
+          <p>按住 Ctrl+Alt+Space 说话。低级键盘钩子从不吞键，WASAPI 音频以 20ms 分块发送；松开时携带指针位置，让语音“点击”落在你指着的地方。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
+          <h3>Live 语音</h3>
+          <p>持续向 Live 模型流式传输语音，实时字幕、活动指示，并通过扬声器播放语音回答。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <h3>会询问的确认机制</h3>
+          <p>风险操作前弹出带倒计时的浮动卡片。确认不会自批准，提前键入的按键无法回答，超时即视为拒绝。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+          <h3>覆盖层与绘制</h3>
+          <p>透明点击穿透覆盖层绘制伙伴指针、圆圈、箭头与高亮 —— 并排除在屏幕捕获之外，不会污染模型看到的画面。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg></div>
+          <h3>选择任意模型</h3>
+          <p>OpenAI、Anthropic、Gemini、OpenRouter、DeepSeek、本地 Ollama / LM Studio，或无需密钥、离线的脚本 Demo。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9.5"/></svg></div>
+          <h3>Private 模式与安全</h3>
+          <p>绑定单个应用实例，其余全部遮蔽；永不读取密码字段；窗口消失即失败关闭；按两次 Esc 停止一切并释放按住的键。</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z"/><path d="M9 9h6M9 13h4"/></svg></div>
+          <h3>Brain 生命周期与密钥</h3>
+          <p>应用使用一次性 owner token 启动本地 brain，API 密钥保存在 Windows Credential Manager，只注入子进程环境，退出时结束 brain。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="preview">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">界面预览</div>
+        <h2>专注工作，而非聊天</h2>
+        <p>清新的浅色配色（可切换深色主题），三个应用内视图让一切触手可及：Assistant 助手主页、History 与 Settings。</p>
+      </div>
+      <div class="preview-grid reveal">
+        <figure class="mini-card" style="margin:0">
+          <div class="mini-art">
+            <div class="row"><span>History</span><small>2 个任务</small></div>
+            <div class="row plain"><span>scroll down</span><small>完成</small></div>
+            <div class="row plain"><span>Open Notepad and type hello</span><small>完成</small></div>
+          </div>
+          <figcaption><h3>History 历史页</h3>历史任务以可折叠卡片呈现，带状态徽标与 notes —— 不用在聊天记录里翻找。</figcaption>
+        </figure>
+        <figure class="mini-card" style="margin:0">
+          <div class="mini-art">
+            <div class="mini-tabs"><span class="on">Model &amp; keys</span><span>Voice</span><span>Behavior</span></div>
+            <div class="mini-field"><b>Provider</b>OpenRouter</div>
+            <div class="mini-field"><b>API key</b>已保存在 Windows Credential Manager</div>
+          </div>
+          <figcaption><h3>Settings 设置页</h3>应用内设置页，包含 Model &amp; keys、Voice、Behavior 三个标签 —— 模型、密钥、语音识别、快捷键与同意设置。</figcaption>
+        </figure>
+        <figure class="mini-card" style="margin:0">
+          <div class="mini-art">
+            <div class="mini-confirm">
+              <div class="in">
+                <div class="top"><span>♢ Aivela 需要你的确认</span><span>30 s</span></div>
+                <div class="sum">Press Search for: Search for Jev</div>
+                <div class="btns"><span class="m-cancel">取消</span><span class="m-approve">立即批准</span></div>
+              </div>
+            </div>
+          </div>
+          <figcaption><h3>确认卡片</h3>始终置顶并带倒计时。只有点击才批准，超时即拒绝。</figcaption>
+        </figure>
+      </div>
+      <div class="dark-strip reveal">
+        <b>默认清新浅色，也可以一键深色。</b>
+        <span>点击图标栏即可切换配色，Aivela 会记住你的选择。</span>
+        <span class="swatch" aria-hidden="true"><i style="background:#f5f9fd"></i><i style="background:#d3e1ef"></i><i style="background:#2f8bfd"></i><i style="background:#12b8a6"></i><i style="background:#10203a"></i></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">工作原理</div>
+        <h2>桌面壳用 Rust，大脑仍是 Python</h2>
+        <p>一个原生可执行文件负责窗口、托盘、钩子、音频与覆盖层；它复用共享的 Rust 客户端核心和真实 Windows API，并通过回环 WebSocket 媒体帧与本地 Python brain 通信。</p>
+      </div>
+      <div class="arch reveal">
+        <div class="arch-box">
+          <h3>Aivela 桌面壳</h3>
+          <p class="sub">原生 Rust · WebView2 + Win32</p>
+          <div class="arch-app-grid">
+            <div class="node"><b>助手界面</b>工作台、History、Settings、Onboarding、浅色/深色主题</div>
+            <div class="node"><b>托盘与单实例</b>原生托盘菜单、互斥量、开机自启</div>
+            <div class="node"><b>PTT 钩子 + WASAPI</b>全局 Ctrl+Alt+Space，24kHz PCM16 分块</div>
+            <div class="node"><b>语音回复</b>Live <code>voice_out</code> 播放与 SAPI 朗读</div>
+            <div class="node"><b>覆盖层窗口</b>透明、点击穿透、排除截屏</div>
+            <div class="node"><b>确认卡片</b>置顶倒计时，永不自动批准</div>
+            <div class="node wide accent"><b>会话工作线程</b>共享客户端核心 + 真实 Windows 后端：屏幕捕获、UI Automation、SendInput、低级钩子、模式门、安全门与隐私守卫</div>
+          </div>
+        </div>
+        <div class="arch-link" aria-hidden="true"><div class="line"></div><span>回环 WebSocket + 媒体帧</span><div class="line"></div></div>
+        <div class="arch-box">
+          <h3>Python brain</h3>
+          <p class="sub">由应用使用全新 owner token 启动</p>
+          <div class="brain-list">
+            <div class="node"><b>规划器</b>流式输出每行一条指令</div>
+            <div class="node"><b>安全门</b>先本地规则检查；风险操作请求确认</div>
+            <div class="node"><b>语音识别</b>云端或本地，支持按住说话与 Live</div>
+            <div class="node"><b>Live 语音</b>实时语音与屏幕交互</div>
+          </div>
+          <div class="providers"><b>支持任意模型：</b>OpenAI · Anthropic · Gemini · OpenRouter · DeepSeek · 本地 Ollama / LM Studio · 离线 Demo</div>
+        </div>
+      </div>
+      <p class="arch-note reveal">模型提供商拿不到写入磁盘的密钥：密钥来自 Windows Credential Manager，只注入 brain 子进程环境；应用退出时 brain 随之退出。</p>
+    </div>
+  </section>
+
+  <section class="block" id="roadmap">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">路线图</div>
+        <h2>全新的独立产品，公开构建</h2>
+        <p>Aivela 将作为独立的智能体产品发布，把我们开源的 Windows 桌面智能体工作发展为更专注的品牌、更完整的软件与公开路线图。</p>
+      </div>
+      <div class="status-grid">
+        <div class="status-card reveal">
+          <span class="tag now">现在</span>
+          <h3>开源基础已就绪</h3>
+          <p>我们的 Windows 桌面智能体已经端到端可用：按住说话、Live 语音、确认卡片、Private 模式、覆盖层绘制以及全新的助手工作台。MIT 源码公开在 GitHub。</p>
+        </div>
+        <div class="status-card reveal">
+          <span class="tag next">下一步</span>
+          <h3>Aivela 品牌化与首个预览</h3>
+          <p>把桌面智能体迁移到 Aivela 品牌下：应用名称、图标、引导流程、已签名安装包，以及首个公开的 Aivela 预览版本。</p>
+        </div>
+        <div class="status-card reveal">
+          <span class="tag plan">随后</span>
+          <h3>更深入的智能体能力</h3>
+          <p>更丰富的覆盖层语法（方框、步骤、标签、墨迹）、多显示器支持、routines、更强的应用记忆，以及更顺畅的 Live 对话循环。</p>
+        </div>
+        <div class="status-card reveal">
+          <span class="tag open">开放</span>
+          <h3>开源 · MIT</h3>
+          <p>没有遥测。审计代码、接入自己的模型或完全本地运行。欢迎在 <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub</a> 贡献代码与反馈问题。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="faq">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <div class="kicker">常见问题</div>
+        <h2>你可能想知道的</h2>
+      </div>
+      <div class="faq reveal">
+        <details open>
+          <summary>Aivela 到底是什么？</summary>
+          <p>Aivela 是一个 Windows 桌面智能体：它持续获取屏幕画面，听懂你的语音或输入请求，用你选择的模型规划步骤，并在你的应用中执行（点击、输入、滚动），同时展示进度并在风险操作前征求确认。</p>
+        </details>
+        <details>
+          <summary>它是聊天软件吗？</summary>
+          <p>不是。Aivela 是助手工作台：窄图标栏、命令栏、带步骤时间线的当前任务卡片、回答卡片和活动记录。History 与 Settings 是独立的应用内页面，而不是对话记录。</p>
+        </details>
+        <details>
+          <summary>可以用哪些模型？</summary>
+          <p>OpenAI、Anthropic、Gemini、OpenRouter、DeepSeek、通过 Ollama / LM Studio 运行的本地模型，或无需密钥与网络的离线 Demo。密钥保存在 Windows Credential Manager，只交给本地 brain 进程。</p>
+        </details>
+        <details>
+          <summary>它会自己乱操作吗？</summary>
+          <p>默认 Dry-run：只规划步骤，不发送任何输入。风险操作必须点击倒计时确认卡片；Private 模式只绑定一个应用并失败关闭；密码字段永不读取；按两次 Esc 随时停止一切。</p>
+        </details>
+        <details>
+          <summary>目前进展如何？</summary>
+          <p>Aivela 正在作为新的独立产品启动，基于我们已经可用的开源 Windows 桌面智能体。源码与路线图公开在 <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">github.com/jihanuo/aivela</a>。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">Aivela</a>
+        <p>开源的桌面语音与屏幕操作智能体。说话，它就点击。</p>
+      </div>
+      <div class="foot-links">
+        <div class="foot-col">
+          <h4>项目</h4>
+          <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub 仓库</a>
+          <a href="https://github.com/jihanuo/aivela/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/README.md">README</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE">MIT 许可证</a>
+        </div>
+        <div class="foot-col">
+          <h4>页面</h4>
+          <a href="#why">为什么是 Aivela</a>
+          <a href="#features">功能</a>
+          <a href="#how">工作原理</a>
+          <a href="#roadmap">路线图</a>
+        </div>
+        <div class="foot-col">
+          <h4>语言</h4>
+          <a href="../index.html">English</a>
+          <a href="index.html">简体中文</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>Aivela · MIT License · 与 OpenAI 无关联</span>
+      <span><a href="../index.html">English</a> · <a href="#top">回到顶部 ↑</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../app.js"></script>
+</body>
+</html>
