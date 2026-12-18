@@ -15,6 +15,7 @@ This repository is a fork of [walidboulanouar/freefall](https://github.com/walid
 - License: MIT (see [LICENSE](LICENSE))
 - Upstream project: <https://github.com/walidboulanouar/freefall>
 - This fork: <https://github.com/jihanuo/freefall-windows>
+- Website: <https://jihanuo.github.io/freefall-windows/>
 - Upstream original README: [README.upstream.md](README.upstream.md)
 - 中文文档：[README.zh-CN.md](README.zh-CN.md)
 
