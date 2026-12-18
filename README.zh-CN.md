@@ -23,4 +23,8 @@ Aivela 是正在启动的新独立智能体产品，基于我们已经可用的�
 
 ## 开源与致谢
 
-Aivela 以 **MIT** 许可证发布（见 [LICENSE](LICENSE)）。它演化自开源的 Freefall Windows 桌面智能体工作（`jihanuo/freefall-windows`，MIT）及其上游 [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall)（MIT）。感谢这些项目及贡献者。
+Aivela 以 **MIT** 许可证发布（见 [LICENSE](LICENSE)）。它演化自开源的 Freefall Windows 桌面智能体工作（[`jihanuo/freefall-windows`](https://github.com/jihanuo/freefall-windows)，MIT）及其上游 [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall)（MIT）。感谢这些项目及贡献者。
+
+**源码基线。** 本仓库通过一次保留上游完整历史的合并，引入了 `jihanuo/freefall-windows` 仓库 `main` 分支在提交 `b04696382cfbc68164f34131794c000589c437a7` 处的完整源码树。来源 SHA、全部冲突决策以及尚待完成的产品标识工作记录在 [docs/freefall-base.md](docs/freefall-base.md)，第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+**非官方产品。** Aivela 是由自身贡献者独立维护的开源项目，与 Freefall 项目及其上游作者不存在隶属、认可或发布关系，仅代表其自身。

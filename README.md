@@ -57,4 +57,8 @@ A native Rust desktop shell owns the windows, tray, global hooks, audio and over
 
 ## Open source and attribution
 
-Aivela is released under the **MIT License** (see [LICENSE](LICENSE)). It grows out of open-source work on the Freefall Windows desktop agent (`jihanuo/freefall-windows`, MIT) and its upstream project [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall) (MIT). We are grateful to those projects and their contributors.
+Aivela is released under the **MIT License** (see [LICENSE](LICENSE)). It grows out of open-source work on the Freefall Windows desktop agent ([`jihanuo/freefall-windows`](https://github.com/jihanuo/freefall-windows), MIT) and its upstream project [`walidboulanouar/freefall`](https://github.com/walidboulanouar/freefall) (MIT). We are grateful to those projects and their contributors.
+
+**Source baseline.** This repository imported the complete Freefall Windows source tree in commit `b04696382cfbc68164f34131794c000589c437a7` from the `main` branch of `jihanuo/freefall-windows`, as a merge that keeps the upstream history. The source SHA, every conflict decision and the remaining product-identity work are recorded in [docs/freefall-base.md](docs/freefall-base.md); third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**Not an official Freefall product.** Aivela is an independent open-source project maintained by its own contributors. It is not affiliated with, endorsed by, or released by the Freefall project or its upstream author, and it speaks only for itself.
