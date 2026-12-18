@@ -11,15 +11,14 @@ use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
-    Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu, DispatchMessageW,
-    FindWindowW, GetCursorPos, GetMessageW, LoadImageW, MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW,
-    RegisterClassW, SetForegroundWindow, TrackPopupMenu, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_QUIT, WM_RBUTTONUP,
-    WNDCLASSW, IMAGE_ICON, LR_LOADFROMFILE, MB_ICONINFORMATION, MB_OK,
+    FindWindowW, GetCursorPos, GetMessageW, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW, MB_ICONINFORMATION, MB_OK,
+    MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW, RegisterClassW, SetForegroundWindow, TrackPopupMenu,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONDBLCLK,
+    WM_LBUTTONUP, WM_NULL, WM_QUIT, WM_RBUTTONUP, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -84,7 +83,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                         let _ = GetCursorPos(&mut pt);
                         // Required so the menu closes when the user clicks elsewhere.
                         let _ = SetForegroundWindow(hwnd);
-                        let _ = TrackPopupMenu(menu, windows::Win32::UI::WindowsAndMessaging::TPM_RIGHTBUTTON, pt.x, pt.y, Some(0), hwnd, None);
+                        let _ = TrackPopupMenu(
+                            menu,
+                            windows::Win32::UI::WindowsAndMessaging::TPM_RIGHTBUTTON,
+                            pt.x,
+                            pt.y,
+                            Some(0),
+                            hwnd,
+                            None,
+                        );
                         let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
                         let _ = DestroyMenu(menu);
                     }
@@ -225,10 +232,7 @@ impl Tray {
                     let added = Shell_NotifyIconW(NIM_ADD, &nid).as_bool();
                     if !added {
                         // A stale icon from an earlier run can survive a crash: replace it.
-                        let _ = Shell_NotifyIconW(
-                            windows::Win32::UI::Shell::NIM_DELETE,
-                            &nid,
-                        );
+                        let _ = Shell_NotifyIconW(windows::Win32::UI::Shell::NIM_DELETE, &nid);
                         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
                     }
                     let _ = ready_tx.send(Ok(GetCurrentThreadId()));

@@ -243,7 +243,11 @@ pub fn appdata_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()).map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("Freefall")
 }
@@ -284,7 +288,15 @@ mod creds {
         let target = wide(&format!("Freefall:{env}"));
         let mut ptr: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: the target is NUL-terminated; ptr is freed with CredFree below.
-        if unsafe { CredReadW(windows::core::PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None, &mut ptr) }.is_err()
+        if unsafe {
+            CredReadW(
+                windows::core::PCWSTR(target.as_ptr()),
+                CRED_TYPE_GENERIC,
+                None,
+                &mut ptr,
+            )
+        }
+        .is_err()
             || ptr.is_null()
         {
             return None;
@@ -300,7 +312,10 @@ mod creds {
             CredFree(ptr as *const core::ffi::c_void);
             bytes
         };
-        String::from_utf8(value).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+        String::from_utf8(value)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
     }
 
     pub fn delete(env: &str) -> Result<(), String> {
@@ -399,10 +414,7 @@ pub fn set_launch_at_login(enabled: bool) -> Result<(), String> {
                 PCWSTR(name.as_ptr()),
                 Some(0),
                 REG_SZ,
-                Some(std::slice::from_raw_parts(
-                    value.as_ptr() as *const u8,
-                    value.len() * 2,
-                )),
+                Some(std::slice::from_raw_parts(value.as_ptr() as *const u8, value.len() * 2)),
             )
         };
         if rc == ERROR_SUCCESS {

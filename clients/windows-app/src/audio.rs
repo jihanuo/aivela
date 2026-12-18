@@ -148,9 +148,7 @@ impl Mic {
         let device = host
             .default_input_device()
             .ok_or("no microphone found: connect one and restart Freefall")?;
-        let supported = device
-            .default_input_config()
-            .map_err(|e| format!("microphone: {e}"))?;
+        let supported = device.default_input_config().map_err(|e| format!("microphone: {e}"))?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();
         let channels = config.channels as usize;
@@ -215,9 +213,7 @@ impl Player {
         let device = host
             .default_output_device()
             .ok_or("no speaker found: connect one and restart Freefall")?;
-        let supported = device
-            .default_output_config()
-            .map_err(|e| format!("speaker: {e}"))?;
+        let supported = device.default_output_config().map_err(|e| format!("speaker: {e}"))?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();
         let channels = config.channels;
@@ -266,7 +262,6 @@ impl Player {
             q.clear();
         }
     }
-
 }
 
 fn build_output<T>(
@@ -297,7 +292,6 @@ where
         )
         .map_err(|e| format!("speaker stream: {e}"))
 }
-
 
 #[cfg(test)]
 mod tests {

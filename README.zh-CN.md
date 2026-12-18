@@ -22,13 +22,23 @@
 
 ## 截图
 
-| Onboarding（三步引导） | 主界面（干跑任务与步骤） |
-|---|---|
-| ![Onboarding](assets/windows/onboarding.png) | ![Home](assets/windows/home.png) |
+界面采用清新的薄荷绿到天蓝色浅色设计（默认浅色，可一键切换深色），形态是 **Agent 助手工作台**，不是聊天软件：
 
-| 设置（模型 / 语音 / 行为） | 浮动确认卡片 |
+- **Assistant 助手主页**：顶部状态与命令栏（输入框、按住说话、快捷键、发送、快捷指令）、模式与目标应用选择、当前任务进度卡片（时间线步骤）、醒目的 **Freefall says** 回答卡片、Live 语音卡片、紧凑的活动记录与底部披露/`brain verified`。
+- **History 历史页**：可折叠的历史任务列表与状态徽标。
+- **Settings 设置页**：应用内双栏设置页，含 Model & keys / Voice / Behavior 三个标签。
+
+| 助手主页（干跑任务） | Onboarding（三步引导） |
 |---|---|
-| ![Settings](assets/windows/settings.png) | ![Confirm](assets/windows/confirm.png) |
+| ![Home](assets/windows/home.png) | ![Onboarding](assets/windows/onboarding.png) |
+
+| 历史记录 | 设置页 |
+|---|---|
+| ![History](assets/windows/history.png) | ![Settings](assets/windows/settings.png) |
+
+| 确认卡片 | 深色主题 |
+|---|---|
+| ![Confirm](assets/windows/confirm.png) | ![Dark theme](assets/windows/dark.png) |
 
 > 另有全屏透明覆盖层：`point`、`circle`、`arrow`、`highlight` 和 `ink.draw` 会在屏幕上绘制伙伴指针与标注（见下文）。
 
@@ -40,7 +50,7 @@
 
 | 能力 | 上游 Windows 预览版 | 本仓库 Windows UI 版 |
 |---|---|---|
-| 界面 | 终端命令行 | 原生托盘 + WebView2 深色 popover（onboarding / 设置 / 任务步骤 / 历史） |
+| 界面 | 终端命令行 | 原生托盘 + WebView2 桌面应用：窄图标栏、助手工作台、History 历史页、Settings 设置页、三步 Onboarding、浅色/深色主题 |
 | 模型与密钥 | 环境变量 | 图形化选择 provider / model，密钥存 Windows Credential Manager（不落盘） |
 | 语音输入 | 无客户端音频 | 全局按住说话（默认 `Ctrl+Alt+Space`）+ WASAPI 麦克风采集与流式音频帧 |
 | 语音输出 | 无 | Live 模式 `voice_out` 播放 + SAPI 朗读 `say` 回复 |
@@ -59,15 +69,17 @@
 
 ### 桌面界面
 
-- **主窗口（420×700 深色 popover）**：无边框圆角窗口，可拖动标题栏；关闭按钮隐藏到系统托盘，托盘菜单提供 Open Freefall / Stop / Quit。
-- **三步 Onboarding**：
-  1. 说明与能力概览；
+- **Agent 助手式桌面布局（860×660，可调整大小，默认浅色薄荷绿→天蓝，可切换深色）**：无边框圆角窗口，自定义标题栏，左侧 68px 窄图标栏（Assistant / History / Settings 与主题切换），右侧居中内容画布。刻意做成助手工作台而非聊天窗口：没有聊天气泡和对话流。
+- **Assistant 助手主页**：顶部 hero 卡片含头像、当前状态、大号命令栏（输入框、按住说话麦克风、快捷键提示、发送按钮）、快捷建议 chips、模式分段控件（Dry-run / Background / Drive / Guide）、目标应用选择与模式说明。下方依次为当前任务卡片（标题、状态徽标、brain notes、带 ✓/✕/进行中 标记与错误信息的步骤时间线）、醒目的 **Freefall says** 回答卡片、Live 字幕卡片、紧凑的 Activity 活动记录（最近的请求、系统消息、错误与日志），底部为披露文本与 `brain verified` 徽标。
+- **History 历史页**：以可折叠卡片展示历史任务及状态、notes，最新任务默认展开。
+- **Settings 设置页**：应用内双栏设置界面，左侧 **Model & keys / Voice / Behavior** 标签：provider/model、Credential Manager 密钥保存与移除、语音识别（Off / OpenAI / Deepgram / Fake 测试）、语音语言、说话快捷键、开机自启、窗口置顶、Drive 总开关、语音朗读、Live 朗读、屏幕绘制等；一键保存，需要时自动重启 brain。
+- **三步 Onboarding**：左侧渐变品牌面板 + 右侧表单卡片：
+  1. 介绍（"An agent, not another chat"）；
   2. 选择模型（OpenRouter / OpenAI / Anthropic / Gemini / DeepSeek / Local Ollama / 离线 Demo），输入模型名与 API Key，密钥写入 Windows Credential Manager；
   3. 隐私披露与同意勾选，完成后进入主界面。
-- **设置面板**：切换 provider/model、保存或移除密钥、选择语音识别（Off / OpenAI / Deepgram / Fake 测试）、语音语言、说话快捷键、开机自启、窗口置顶、Drive 模式总开关、语音朗读、屏幕绘制等。
 - **目标应用选择**：自动枚举当前可见顶层窗口（每进程合并、跳过 shell 窗口），支持“全屏”或仅共享某个应用（Private 模式）。
-- **任务视图**：显示当前任务标题、状态（WORKING / DONE / STOPPED）、brain 的 notes、每条指令执行结果（✓/✕ 及错误信息）、`say` 回答气泡、对话历史与 brain 提示。
-- **状态栏**：`Waiting for you` / `Listening…` / `Working…` / `Live` / 错误状态，以及 `brain verified` 徽标（owner token 握手通过）。
+- **状态栏**：`Waiting for you` / `Listening…` / `Working…` / `Live` / 错误状态；页脚显示 `brain verified` 徽标（owner token 握手通过）。
+- **浅色 / 深色主题**：图标栏一键切换清新浅色与深海军蓝深色主题，本地记住选择。
 - **全部状态驱动**：Rust 维护单一状态源并整体快照推送给 WebView2，前端无框架、无打包器、离线可用。
 
 ### 语音：按住说话（Push-to-Talk）

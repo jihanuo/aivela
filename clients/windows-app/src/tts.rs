@@ -49,8 +49,7 @@ impl Speaker {
                     while let Ok(cmd) = rx.recv() {
                         match cmd {
                             Cmd::Speak(text) => {
-                                let wide: Vec<u16> =
-                                    text.encode_utf16().chain(std::iter::once(0)).collect();
+                                let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
                                 // SAFETY: wide is NUL-terminated; SPF_ASYNC queues the
                                 // speech and SPF_PURGEBEFORESPEAK drops older lines.
                                 let _ = voice.Speak(
@@ -61,11 +60,8 @@ impl Speaker {
                             }
                             Cmd::Stop => {
                                 // SAFETY: a null string with PURGE silences the voice now.
-                                let _ = voice.Speak(
-                                    PCWSTR::null(),
-                                    (SPF_ASYNC.0 | SPF_PURGEBEFORESPEAK.0) as u32,
-                                    None,
-                                );
+                                let _ =
+                                    voice.Speak(PCWSTR::null(), (SPF_ASYNC.0 | SPF_PURGEBEFORESPEAK.0) as u32, None);
                             }
                         }
                     }

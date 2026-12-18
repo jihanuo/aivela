@@ -152,10 +152,7 @@ fn worker(rx: Receiver<UiCommand>, emit: Emit) {
     // Windows.Graphics.Capture. A failed init (already initialized) is fine.
     #[cfg(windows)]
     unsafe {
-        let _ = windows::Win32::System::Com::CoInitializeEx(
-            None,
-            windows::Win32::System::Com::COINIT_MULTITHREADED,
-        );
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
     }
     let mut w = Worker::new(emit);
     loop {
@@ -249,7 +246,10 @@ impl Worker {
                     self.cmd_lines.clear();
                     self.clear_confirms();
                     if had_run {
-                        self.status("waiting", "Settings changed: the session reconnects on the next request");
+                        self.status(
+                            "waiting",
+                            "Settings changed: the session reconnects on the next request",
+                        );
                     } else {
                         self.status("waiting", "Ready");
                     }
@@ -438,7 +438,11 @@ impl Worker {
                 }
             }
             None => {
-                let display = displays.iter().find(|d| d.id == 1).map(|d| d.id).unwrap_or(displays[0].id);
+                let display = displays
+                    .iter()
+                    .find(|d| d.id == 1)
+                    .map(|d| d.id)
+                    .unwrap_or(displays[0].id);
                 CaptureScope::FullScreen { display }
             }
         };
@@ -774,9 +778,7 @@ impl Worker {
                 }
                 self.emit(SessionEvent::Draw(value));
             }
-            BrainEvent::SessionCreated(_)
-            | BrainEvent::AxQuery(_)
-            | BrainEvent::Other(_) => {}
+            BrainEvent::SessionCreated(_) | BrainEvent::AxQuery(_) | BrainEvent::Other(_) => {}
         }
     }
 
@@ -831,7 +833,6 @@ impl Worker {
         self.run = None;
     }
 }
-
 
 /// Split a command line into words, keeping quoted strings together.
 fn tokens(line: &str) -> Vec<String> {
@@ -889,11 +890,13 @@ fn draw_from_line(line: &str) -> Option<Value> {
             if let Some(l) = label(3) {
                 params["label"] = serde_json::json!(l);
             }
-            Some(serde_json::json!({"shape": "point", "params": params, "ttl_ms": 4500}))
+            Some(serde_json::json!({"shape": "point", "params": params, "ttl_ms": 4500, "color": "#14b8a6"}))
         }
         "circle" => {
             let (x, y, r) = (num(1)?, num(2)?, num(3)?);
-            Some(serde_json::json!({"shape": "circle", "params": {"x": x, "y": y, "r": r}, "ttl_ms": 6000}))
+            Some(
+                serde_json::json!({"shape": "circle", "params": {"x": x, "y": y, "r": r}, "ttl_ms": 6000, "color": "#3b82f6"}),
+            )
         }
         "arrow" => {
             let (x1, y1, x2, y2) = (num(1)?, num(2)?, num(3)?, num(4)?);
@@ -901,11 +904,13 @@ fn draw_from_line(line: &str) -> Option<Value> {
             if let Some(l) = label(5) {
                 params["label"] = serde_json::json!(l);
             }
-            Some(serde_json::json!({"shape": "arrow", "params": params, "ttl_ms": 6000}))
+            Some(serde_json::json!({"shape": "arrow", "params": params, "ttl_ms": 6000, "color": "#3b82f6"}))
         }
         "highlight" => {
             let (x, y, w, h) = (num(1)?, num(2)?, num(3)?, num(4)?);
-            Some(serde_json::json!({"shape": "highlight", "params": {"x": x, "y": y, "w": w, "h": h}, "ttl_ms": 6000}))
+            Some(
+                serde_json::json!({"shape": "highlight", "params": {"x": x, "y": y, "w": w, "h": h}, "ttl_ms": 6000, "color": "#3b82f6"}),
+            )
         }
         _ => None,
     }
@@ -913,10 +918,7 @@ fn draw_from_line(line: &str) -> Option<Value> {
 
 fn notes_of(notes: Option<&Value>) -> Vec<String> {
     match notes {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
-            .collect(),
+        Some(Value::Array(items)) => items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
         Some(Value::String(s)) => vec![s.clone()],
         _ => Vec::new(),
     }

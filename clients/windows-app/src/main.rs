@@ -15,8 +15,8 @@ mod brain;
 mod hotkey;
 mod session;
 mod settings;
-mod tts;
 mod tray;
+mod tts;
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -36,9 +36,7 @@ use audio::Mic;
 use brain::BrainHandle;
 use hotkey::{Hotkey, HotkeyEvent, HotkeyMonitor};
 use session::{AppInfo, Configure, SessionEvent, UiCommand};
-use settings::{
-    KEY_ACCOUNTS, PROVIDERS, Settings, delete_key, set_launch_at_login, settings_for_ui, store_key,
-};
+use settings::{KEY_ACCOUNTS, PROVIDERS, Settings, delete_key, set_launch_at_login, settings_for_ui, store_key};
 use tray::{Tray, TrayEvent};
 
 const MAIN_HTML: &str = include_str!("../ui/index.html");
@@ -285,7 +283,11 @@ fn push_confirm(webview: &WebView, confirm: Option<&ConfirmUi>, ready: bool) {
 fn effective_mode(settings: &Settings) -> Mode {
     let requested = Mode::parse(&settings.mode).unwrap_or(Mode::DryRun);
     if settings.provider_def().scripted {
-        return if requested == Mode::Guide { Mode::Guide } else { Mode::DryRun };
+        return if requested == Mode::Guide {
+            Mode::Guide
+        } else {
+            Mode::DryRun
+        };
     }
     if requested == Mode::Drive && !settings.drive_consent {
         return if settings.private_app.trim().is_empty() {
@@ -329,7 +331,11 @@ fn icon_path() -> Option<PathBuf> {
         candidates.push(dir.join("freefall.ico"));
         candidates.push(dir.join("assets").join("freefall.ico"));
     }
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets").join("freefall.ico"));
+    candidates.push(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("assets")
+            .join("freefall.ico"),
+    );
     candidates.into_iter().find(|p| p.is_file())
 }
 
@@ -471,8 +477,9 @@ fn main() {
     // Main popover window (frameless dark card like the Mac app).
     let main_window = WindowBuilder::new()
         .with_title("Freefall")
-        .with_inner_size(LogicalSize::new(420.0, 700.0))
-        .with_resizable(false)
+        .with_inner_size(LogicalSize::new(860.0, 660.0))
+        .with_min_inner_size(LogicalSize::new(760.0, 560.0))
+        .with_resizable(true)
         .with_decorations(false)
         .with_visible(!start_minimized)
         .with_always_on_top(settings.always_on_top)
@@ -506,6 +513,7 @@ fn main() {
         .with_window_icon(window_icon)
         .build(&event_loop)
         .expect("confirm window");
+    round_corners("Freefall Confirmation");
     let confirm_webview = WebViewBuilder::new()
         .with_html(CONFIRM_HTML)
         .with_ipc_handler({
@@ -579,9 +587,9 @@ fn main() {
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::WindowEvent {
-                window_id, event, ..
-            } if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) => {
+            Event::WindowEvent { window_id, event, .. }
+                if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) =>
+            {
                 // Closing the window keeps Freefall in the tray.
                 main_window.set_visible(false);
             }
@@ -761,11 +769,7 @@ fn main() {
                                 }
                             }
                         }
-                        SessionEvent::Live {
-                            on,
-                            provider,
-                            error,
-                        } => {
+                        SessionEvent::Live { on, provider, error } => {
                             state.live = on;
                             state.live_provider = provider;
                             state.live_error = error.clone();
@@ -779,16 +783,8 @@ fn main() {
                             }
                             live_on = on;
                         }
-                        SessionEvent::Transcript {
-                            role,
-                            text,
-                            is_final,
-                        } => {
-                            state.transcripts.push(TranscriptUi {
-                                role,
-                                text,
-                                is_final,
-                            });
+                        SessionEvent::Transcript { role, text, is_final } => {
+                            state.transcripts.push(TranscriptUi { role, text, is_final });
                             if state.transcripts.len() > 40 {
                                 let drain = state.transcripts.len() - 40;
                                 state.transcripts.drain(..drain);
@@ -800,7 +796,8 @@ fn main() {
                         }
                         SessionEvent::Stopped { by_user } => {
                             if overlay_ready {
-                                let _ = overlay_webview.evaluate_script("window.__overlay && window.__overlay.clear();");
+                                let _ =
+                                    overlay_webview.evaluate_script("window.__overlay && window.__overlay.clear();");
                             }
                             if let Some(sp) = &speaker {
                                 sp.stop();
@@ -829,9 +826,7 @@ fn main() {
                         }
                         SessionEvent::Draw(mut value) => {
                             let clear = value.get("shape").and_then(Value::as_str) == Some("clear");
-                            if !clear
-                                && let Some(obj) = value.as_object_mut()
-                            {
+                            if !clear && let Some(obj) = value.as_object_mut() {
                                 obj.insert("origin".into(), json!([ov_x, ov_y]));
                             }
                             if overlay_ready {
@@ -935,219 +930,217 @@ fn main() {
                         }
                         _ => {}
                     },
-                    MainMsg::Ipc(v) => {
-                        match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
-                            "ready" => {
-                                ui_ready = true;
+                    MainMsg::Ipc(v) => match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
+                        "ready" => {
+                            ui_ready = true;
+                        }
+                        "jserror" => {
+                            state.entry(
+                                "error",
+                                format!(
+                                    "UI script error: {}",
+                                    v.get("message").and_then(Value::as_str).unwrap_or("")
+                                ),
+                            );
+                        }
+                        "submit" => {
+                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                            if let Some(sp) = &speaker {
+                                sp.stop();
                             }
-                            "jserror" => {
-                                state.entry(
-                                    "error",
-                                    format!(
-                                        "UI script error: {}",
-                                        v.get("message").and_then(Value::as_str).unwrap_or("")
-                                    ),
-                                );
+                            if !text.is_empty() {
+                                state.entry("user", text.clone());
+                                state.steps.clear();
+                                state.say.clear();
+                                state.current_task = None;
+                                let _ = session_tx.send(UiCommand::Submit(text));
                             }
-                            "submit" => {
-                                let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                        }
+                        "stop" => {
+                            stop_now(
+                                &session_tx,
+                                &mic,
+                                &mut ptt_active,
+                                &mut live_on,
+                                &state,
+                                &main_webview,
+                                &mut last_json,
+                                ui_ready,
+                            );
+                        }
+                        "set_mode" => {
+                            let mode = v.get("mode").and_then(Value::as_str).unwrap_or("dry-run");
+                            if let Some(m) = Mode::parse(mode) {
+                                if m == Mode::Drive && !state.settings.drive_consent {
+                                    state.entry(
+                                        "system",
+                                        "Drive mode needs your consent: enable it in the confirmation dialog first.",
+                                    );
+                                } else if m == Mode::Background && state.settings.private_app.trim().is_empty() {
+                                    state.entry("system", "Background mode needs a target app: pick one first.");
+                                } else {
+                                    state.settings.mode = m.as_str().into();
+                                }
+                                let _ = state.settings.save();
+                                send_configure(&session_tx, &state.settings, brain.as_ref());
+                            }
+                        }
+                        "set_private" => {
+                            let app = v.get("app").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                            state.settings.private_app = app.clone();
+                            if app.is_empty() && state.settings.mode == "background" {
+                                state.settings.mode = "dry-run".into();
+                            }
+                            let _ = state.settings.save();
+                            send_configure(&session_tx, &state.settings, brain.as_ref());
+                            state.entry(
+                                "system",
+                                if app.is_empty() {
+                                    "Sharing: full screen".into()
+                                } else {
+                                    format!("Sharing only the windows of {app}")
+                                },
+                            );
+                        }
+                        "list_apps" => {
+                            state.apps_loaded = false;
+                            let _ = session_tx.send(UiCommand::ListApps);
+                        }
+                        "set_drive_consent" => {
+                            let on = v.get("value").and_then(Value::as_bool).unwrap_or(false);
+                            state.settings.drive_consent = on;
+                            if !on && state.settings.mode == "drive" {
+                                state.settings.mode = "dry-run".into();
+                            }
+                            let _ = state.settings.save();
+                            send_configure(&session_tx, &state.settings, brain.as_ref());
+                        }
+                        "live" => {
+                            let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                            if on {
                                 if let Some(sp) = &speaker {
                                     sp.stop();
                                 }
-                                if !text.is_empty() {
-                                    state.entry("user", text.clone());
-                                    state.steps.clear();
-                                    state.say.clear();
-                                    state.current_task = None;
-                                    let _ = session_tx.send(UiCommand::Submit(text));
-                                }
-                            }
-                            "stop" => {
-                                stop_now(
-                                    &session_tx,
-                                    &mic,
-                                    &mut ptt_active,
-                                    &mut live_on,
-                                    &state,
-                                    &main_webview,
-                                    &mut last_json,
-                                    ui_ready,
-                                );
-                            }
-                            "set_mode" => {
-                                let mode = v.get("mode").and_then(Value::as_str).unwrap_or("dry-run");
-                                if let Some(m) = Mode::parse(mode) {
-                                    if m == Mode::Drive && !state.settings.drive_consent {
-                                        state.entry(
-                                            "system",
-                                            "Drive mode needs your consent: enable it in the confirmation dialog first.",
-                                        );
-                                    } else if m == Mode::Background && state.settings.private_app.trim().is_empty() {
-                                        state.entry("system", "Background mode needs a target app: pick one first.");
-                                    } else {
-                                        state.settings.mode = m.as_str().into();
-                                    }
-                                    let _ = state.settings.save();
-                                    send_configure(&session_tx, &state.settings, brain.as_ref());
-                                }
-                            }
-                            "set_private" => {
-                                let app = v.get("app").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                                state.settings.private_app = app.clone();
-                                if app.is_empty() && state.settings.mode == "background" {
-                                    state.settings.mode = "dry-run".into();
-                                }
-                                let _ = state.settings.save();
-                                send_configure(&session_tx, &state.settings, brain.as_ref());
-                                state.entry(
-                                    "system",
-                                    if app.is_empty() {
-                                        "Sharing: full screen".into()
-                                    } else {
-                                        format!("Sharing only the windows of {app}")
-                                    },
-                                );
-                            }
-                            "list_apps" => {
-                                state.apps_loaded = false;
-                                let _ = session_tx.send(UiCommand::ListApps);
-                            }
-                            "set_drive_consent" => {
-                                let on = v.get("value").and_then(Value::as_bool).unwrap_or(false);
-                                state.settings.drive_consent = on;
-                                if !on && state.settings.mode == "drive" {
-                                    state.settings.mode = "dry-run".into();
-                                }
-                                let _ = state.settings.save();
-                                send_configure(&session_tx, &state.settings, brain.as_ref());
-                            }
-                            "live" => {
-                                let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
-                                if on {
-                                    if let Some(sp) = &speaker {
-                                        sp.stop();
-                                    }
-                                    if let Some(m) = &mic {
-                                        m.start();
-                                        live_on = true;
-                                        let speak = state.settings.live_speak;
-                                        let _ = session_tx.send(UiCommand::Live {
-                                            on: true,
-                                            provider: None,
-                                            speak,
-                                        });
-                                    } else {
-                                        state.entry("error", "No microphone found: connect one and restart Freefall.");
-                                    }
-                                } else {
-                                    live_on = false;
-                                    if let Some(m) = &mic {
-                                        m.stop();
-                                    }
+                                if let Some(m) = &mic {
+                                    m.start();
+                                    live_on = true;
+                                    let speak = state.settings.live_speak;
                                     let _ = session_tx.send(UiCommand::Live {
-                                        on: false,
+                                        on: true,
                                         provider: None,
-                                        speak: false,
+                                        speak,
                                     });
+                                } else {
+                                    state.entry("error", "No microphone found: connect one and restart Freefall.");
+                                }
+                            } else {
+                                live_on = false;
+                                if let Some(m) = &mic {
+                                    m.stop();
+                                }
+                                let _ = session_tx.send(UiCommand::Live {
+                                    on: false,
+                                    provider: None,
+                                    speak: false,
+                                });
+                            }
+                        }
+                        "ptt_start" => {
+                            if !ptt_active {
+                                if let Some(m) = &mic {
+                                    m.start();
+                                    ptt_active = true;
+                                    state.ptt = true;
+                                    state.ptt_error = None;
+                                    let _ = session_tx.send(UiCommand::PttStart);
+                                } else {
+                                    state.entry("error", "No microphone found: connect one and restart Freefall.");
                                 }
                             }
-                            "ptt_start" => {
-                                if !ptt_active {
-                                    if let Some(m) = &mic {
-                                        m.start();
-                                        ptt_active = true;
-                                        state.ptt = true;
-                                        state.ptt_error = None;
-                                        let _ = session_tx.send(UiCommand::PttStart);
-                                    } else {
-                                        state.entry("error", "No microphone found: connect one and restart Freefall.");
-                                    }
+                        }
+                        "ptt_stop" => {
+                            if ptt_active {
+                                ptt_active = false;
+                                state.ptt = false;
+                                if let Some(m) = &mic {
+                                    m.stop();
                                 }
+                                let _ = session_tx.send(UiCommand::AudioEnd);
                             }
-                            "ptt_stop" => {
-                                if ptt_active {
-                                    ptt_active = false;
-                                    state.ptt = false;
-                                    if let Some(m) = &mic {
-                                        m.stop();
-                                    }
-                                    let _ = session_tx.send(UiCommand::AudioEnd);
+                        }
+                        "confirm_answer" => {
+                            let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                            let approved = v.get("approved").and_then(Value::as_bool).unwrap_or(false);
+                            if state.confirm.as_ref().is_some_and(|c| c.id == id) {
+                                let _ = session_tx.send(UiCommand::Confirm {
+                                    confirm_id: id,
+                                    approved,
+                                });
+                            }
+                        }
+                        "consent_accept" => {
+                            let recipients = state.consent.take().unwrap_or_default();
+                            let _ = session_tx.send(UiCommand::ConsentAccept { recipients });
+                        }
+                        "consent_decline" => {
+                            state.consent = None;
+                            let _ = session_tx.send(UiCommand::ConsentDecline);
+                        }
+                        "settings" | "save_settings" => match apply_settings(&mut state.settings, &v) {
+                            Ok(brain_changed) => {
+                                if let Err(e) = set_launch_at_login(state.settings.launch_at_login) {
+                                    state.entry("error", e);
                                 }
-                            }
-                            "confirm_answer" => {
-                                let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                                let approved = v.get("approved").and_then(Value::as_bool).unwrap_or(false);
-                                if state.confirm.as_ref().is_some_and(|c| c.id == id) {
-                                    let _ = session_tx.send(UiCommand::Confirm {
-                                        confirm_id: id,
-                                        approved,
-                                    });
+                                main_window.set_always_on_top(state.settings.always_on_top);
+                                let _ = state.settings.save();
+                                if let Ok(hk) = Hotkey::parse(&state.settings.hotkey) {
+                                    state.hotkey_label = hk.label();
+                                    hotkey_monitor.take();
+                                    hotkey_monitor = start_hotkey(&state.settings.hotkey, proxy.clone());
                                 }
-                            }
-                            "consent_accept" => {
-                                let recipients = state.consent.take().unwrap_or_default();
-                                let _ = session_tx.send(UiCommand::ConsentAccept { recipients });
-                            }
-                            "consent_decline" => {
-                                state.consent = None;
-                                let _ = session_tx.send(UiCommand::ConsentDecline);
-                            }
-                            "settings" | "save_settings" => match apply_settings(&mut state.settings, &v) {
-                                Ok(brain_changed) => {
-                                    if let Err(e) = set_launch_at_login(state.settings.launch_at_login) {
-                                        state.entry("error", e);
-                                    }
-                                    main_window.set_always_on_top(state.settings.always_on_top);
-                                    let _ = state.settings.save();
-                                    if let Ok(hk) = Hotkey::parse(&state.settings.hotkey) {
-                                        state.hotkey_label = hk.label();
-                                        hotkey_monitor.take();
-                                        hotkey_monitor = start_hotkey(&state.settings.hotkey, proxy.clone());
-                                    }
-                                    if brain_changed {
-                                        brain.take();
-                                        state.brain_state = "starting".into();
-                                        state.brain_error = None;
-                                        state.brain_notes.clear();
-                                        state.session_detail = "Starting the brain…".into();
-                                        start_brain_async(state.settings.clone(), proxy.clone());
-                                    } else {
-                                        send_configure(&session_tx, &state.settings, brain.as_ref());
-                                    }
-                                    state.entry("system", "Settings saved.");
-                                }
-                                Err(e) => state.entry("error", e),
-                            },
-                            "clear_key" => {
-                                let env = v.get("env").and_then(Value::as_str).unwrap_or("");
-                                if KEY_ACCOUNTS.contains(&env) {
-                                    let _ = delete_key(env);
-                                    state.entry("system", format!("Removed the saved {env}."));
+                                if brain_changed {
                                     brain.take();
                                     state.brain_state = "starting".into();
                                     state.brain_error = None;
+                                    state.brain_notes.clear();
                                     state.session_detail = "Starting the brain…".into();
                                     start_brain_async(state.settings.clone(), proxy.clone());
+                                } else {
+                                    send_configure(&session_tx, &state.settings, brain.as_ref());
                                 }
+                                state.entry("system", "Settings saved.");
                             }
-                            "drag" => {
-                                let _ = main_window.drag_window();
+                            Err(e) => state.entry("error", e),
+                        },
+                        "clear_key" => {
+                            let env = v.get("env").and_then(Value::as_str).unwrap_or("");
+                            if KEY_ACCOUNTS.contains(&env) {
+                                let _ = delete_key(env);
+                                state.entry("system", format!("Removed the saved {env}."));
+                                brain.take();
+                                state.brain_state = "starting".into();
+                                state.brain_error = None;
+                                state.session_detail = "Starting the brain…".into();
+                                start_brain_async(state.settings.clone(), proxy.clone());
                             }
-                            "minimize" => {
-                                main_window.set_minimized(true);
-                            }
-                            "hide" => {
-                                main_window.set_visible(false);
-                            }
-                            "quit" => {
-                                if let Some(sp) = &speaker {
-                                    sp.stop();
-                                }
-                                quit_now(&session_tx, &mic, &mut brain, &mut tray_icon, &mut hotkey_monitor);
-                            }
-                            _ => {}
                         }
-                    }
+                        "drag" => {
+                            let _ = main_window.drag_window();
+                        }
+                        "minimize" => {
+                            main_window.set_minimized(true);
+                        }
+                        "hide" => {
+                            main_window.set_visible(false);
+                        }
+                        "quit" => {
+                            if let Some(sp) = &speaker {
+                                sp.stop();
+                            }
+                            quit_now(&session_tx, &mic, &mut brain, &mut tray_icon, &mut hotkey_monitor);
+                        }
+                        _ => {}
+                    },
                 }
                 push_main(&main_webview, &state, &mut last_json, ui_ready);
             }

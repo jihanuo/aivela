@@ -230,9 +230,20 @@ mod tests {
         assert!(joined.contains("--stt openai:gpt-4o-mini-transcribe"));
         let envs: Vec<(String, Option<String>)> = cmd
             .get_envs()
-            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
             .collect();
-        assert!(envs.iter().any(|(k, v)| k == "FREEFALL_OWNER_TOKEN" && v.as_deref() == Some(&"a".repeat(64))));
-        assert!(envs.iter().any(|(k, v)| k == "FREEFALL_EXIT_WITH_APP" && v.as_deref() == Some("1")));
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_OWNER_TOKEN" && v.as_deref() == Some(&"a".repeat(64)))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_EXIT_WITH_APP" && v.as_deref() == Some("1"))
+        );
     }
 }

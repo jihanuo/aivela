@@ -16,10 +16,9 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, MSG, PM_NOREMOVE, PeekMessageW,
-    PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN,
-    WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    PostThreadMessageW, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
+    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeyEvent {
@@ -207,12 +206,7 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
                 None => None,
             };
             if let Some(hk) = hotkey {
-                if down
-                    && !is_modifier(vk)
-                    && vk == hk.vk
-                    && hk.held(*mods)
-                    && !ACTIVE.swap(true, Ordering::SeqCst)
-                {
+                if down && !is_modifier(vk) && vk == hk.vk && hk.held(*mods) && !ACTIVE.swap(true, Ordering::SeqCst) {
                     drop(mods);
                     emit(HotkeyEvent::PttDown);
                 } else if up
@@ -324,7 +318,9 @@ mod tests {
 
     #[test]
     fn hook_reports_ptt_down_and_up_for_injected_keys() {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VK_CONTROL, VK_MENU, VK_SPACE, keybd_event};
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            KEYEVENTF_KEYUP, VK_CONTROL, VK_MENU, VK_SPACE, keybd_event,
+        };
         let hk = Hotkey::parse("ctrl+alt+space").unwrap();
         let (tx, rx) = channel::<HotkeyEvent>();
         let _m = HotkeyMonitor::start(hk, move |ev| {

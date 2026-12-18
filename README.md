@@ -22,13 +22,23 @@ This repository is a fork of [walidboulanouar/freefall](https://github.com/walid
 
 ## Screenshots
 
-| Onboarding (three steps) | Main window (dry-run task and steps) |
-|---|---|
-| ![Onboarding](assets/windows/onboarding.png) | ![Home](assets/windows/home.png) |
+The UI is a fresh, light-first teal-to-sky-blue desktop design with an optional dark theme. It is an **agent assistant dashboard**, not a chat app:
 
-| Settings (model / voice / behavior) | Floating confirmation card |
+- **Assistant** — a command bar with hold-to-talk, model/mode/target controls, the current task card with its step timeline, a prominent answer card and a compact activity feed.
+- **History** — past tasks in a collapsible list.
+- **Settings** — an in-app page with Model & keys / Voice / Behavior tabs.
+
+| Assistant (dry-run task) | Onboarding (three steps) |
 |---|---|
-| ![Settings](assets/windows/settings.png) | ![Confirm](assets/windows/confirm.png) |
+| ![Home](assets/windows/home.png) | ![Onboarding](assets/windows/onboarding.png) |
+
+| History | Settings |
+|---|---|
+| ![History](assets/windows/history.png) | ![Settings](assets/windows/settings.png) |
+
+| Confirmation card | Dark theme |
+|---|---|
+| ![Confirm](assets/windows/confirm.png) | ![Dark theme](assets/windows/dark.png) |
 
 > There is also a full-screen transparent overlay that draws the companion pointer and annotations (`point`, `circle`, `arrow`, `highlight`, `ink.draw`) on your screen — see below.
 
@@ -40,7 +50,7 @@ Upstream's Windows preview is a terminal client only. This fork adds a new crate
 
 | Capability | Upstream Windows preview | This Windows UI version |
 |---|---|---|
-| Interface | Terminal CLI | Native tray + WebView2 dark popover (onboarding / settings / task steps / history) |
+| Interface | Terminal CLI | Native tray + WebView2 desktop app: slim icon rail, assistant dashboard, History and Settings views, three-step onboarding, light/dark themes |
 | Models & keys | Environment variables | Graphical provider/model picker; keys stored in Windows Credential Manager (never written to disk) |
 | Voice input | No client audio | Global push-to-talk (default `Ctrl+Alt+Space`) + WASAPI microphone capture streaming audio frames |
 | Voice output | None | Live mode `voice_out` playback + SAPI spoken `say` replies |
@@ -59,15 +69,17 @@ Upstream's Windows preview is a terminal client only. This fork adds a new crate
 
 ### Desktop UI
 
-- **Main window (420×700 dark popover)**: borderless rounded-corner window, draggable title bar; the close button hides to the system tray; tray menu offers Open Freefall / Stop / Quit.
-- **Three-step onboarding**:
-  1. What Freefall does and what it can access;
+- **Agent-assistant desktop layout (860×660, resizable, light-first teal/sky-blue, optional dark theme)**: borderless rounded-corner window with a custom title bar, a slim icon rail (Assistant / History / Settings + theme toggle) and a centered content canvas. It is deliberately an assistant dashboard rather than a chat window: there are no chat bubbles or conversation threads.
+- **Assistant dashboard**: a hero card with the Freefall avatar, live status, a large command bar (input, hold-to-talk mic button, hotkey chip, send), quick suggestion chips, a mode segmented control (Dry-run / Background / Drive / Guide), the target-app picker and a mode hint. Below it sit the current-task card (title, state badge, brain notes, step timeline with ✓/✕/pending marks and error text), a prominent **Freefall says** answer card, a Live transcript card, a compact Activity feed (recent prompts, system notes, errors and logs) and a footer line with the disclosure text and `brain verified` badge.
+- **History view**: past tasks in a collapsible list with state badges and their notes; the newest task is expanded by default.
+- **Settings page**: an in-app two-pane settings screen with **Model & keys**, **Voice** and **Behavior** tabs — provider/model, Credential Manager keys (save or remove), speech-to-text (Off / OpenAI / Deepgram / Fake for testing), speech language, talk shortcut, launch at login, always-on-top, global Drive consent, spoken replies, Live speech and on-screen drawing. Changes are saved with one button and the brain restarts when needed.
+- **Three-step onboarding**: a split layout with a gradient hero panel on the left and a clean card on the right:
+  1. What Freefall is and what it can access ("An agent, not another chat");
   2. Pick a model (OpenRouter / OpenAI / Anthropic / Gemini / DeepSeek / Local Ollama / offline Demo), enter model name and API key; the key goes to Windows Credential Manager;
-  3. Privacy disclosure and acknowledgement, then the main screen.
-- **Settings panel**: switch provider/model, save or remove keys, choose speech-to-text (Off / OpenAI / Deepgram / Fake for testing), speech language, talk shortcut, launch at login, always-on-top, global Drive consent, spoken replies, on-screen drawing.
+  3. Privacy disclosure and acknowledgement, then the main workspace.
 - **Target app picker**: enumerates visible top-level windows (one entry per process, shell windows skipped), so you can share the full screen or one app only (Private mode).
-- **Task view**: current task title, state (WORKING / DONE / STOPPED), brain notes, each command result (✓/✕ plus error text), `say` answer bubble, conversation history, and brain notices.
-- **Header status**: `Waiting for you` / `Listening…` / `Working…` / `Live` / error states, plus a `brain verified` badge when the owner-token handshake succeeds.
+- **Header status**: `Waiting for you` / `Listening…` / `Working…` / `Live` / error states, plus `brain verified` in the footer when the owner-token handshake succeeds.
+- **Light and dark themes**: one click on the rail toggles between the fresh light palette and a dark navy palette; the choice is remembered locally.
 - **State-driven frontend**: Rust keeps a single source of truth and pushes full snapshots to WebView2. The UI uses plain HTML/CSS/JS — no framework, no bundler, fully offline.
 
 ### Push-to-talk voice
