@@ -15,6 +15,7 @@
 - 许可证：MIT（见 [LICENSE](LICENSE)）
 - 上游项目：<https://github.com/walidboulanouar/freefall>
 - 本 Fork：<https://github.com/jihanuo/freefall-windows>
+- 项目主页：<https://jihanuo.github.io/freefall-windows/>
 - 上游原始 README：[README.upstream.md](README.upstream.md)
 - English README：[README.md](README.md)
 
