@@ -129,6 +129,10 @@ class OpenCodeBackend:
             "status": state.status,
         }
 
+    def task_ids(self) -> list[str]:
+        """Every task this backend runs, in submission order."""
+        return list(self._tasks)
+
     def _next_task_id(self) -> str:
         self._task_seq += 1
         return f"oc_{self._task_seq}"
@@ -196,6 +200,17 @@ class OpenCodeBackend:
         async with state.changed:
             state.changed.notify_all()
         log.info("opencode task %s ended: %s", state.task_id, status)
+
+    async def wait(self, task_id: str, *, timeout: float | None = None) -> dict:
+        """Block until the task ends (or `timeout`), then return its state.
+        For a caller that follows one task, like the Live delegate's
+        completion note; the listener keeps running on its own."""
+        state = self._state(task_id)
+        if timeout is None:
+            await state.completion.wait()
+        else:
+            await asyncio.wait_for(state.completion.wait(), timeout)
+        return state.snapshot()
 
     async def close(self) -> None:
         """Stop every listener of this backend and close their streams."""
