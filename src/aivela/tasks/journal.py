@@ -42,6 +42,7 @@ EVIDENCE_KEYS = frozenset(
         "count",
         "created_ids",
         "desktop_revision",
+        "done",
         "error",
         "kind",
         "result_count",
@@ -281,7 +282,9 @@ class TaskJournal:
                 # Later steps add facts to what the earlier steps recorded.
                 row = self.db.execute("SELECT evidence FROM action_journal WHERE action_id=?", (action_id,)).fetchone()
                 merged: dict = json.loads(row[0]) if row and row[0] else {}
-                merged.update(json.loads(sanitize_evidence(evidence)))
+                clean = sanitize_evidence(evidence)
+                if clean:
+                    merged.update(json.loads(clean))
                 self.db.execute(
                     "UPDATE action_journal SET status=?, evidence=?, updated_at=? WHERE action_id=?",
                     (status, json.dumps(merged, ensure_ascii=False, separators=(",", ":")), time.time(), action_id),
