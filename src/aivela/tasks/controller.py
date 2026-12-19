@@ -119,7 +119,10 @@ class TaskController:
         submitted = await self.backend.submit(text, task_id=task_id)
         task_id = submitted["task_id"]
         self.states[task_id] = ControlState(task_id, constraints=dict(constraints or {}))
-        self.runtime.register(task_id, submitted["session_id"], revision=0)
+        # The single submission path: the runtime binding follows the
+        # session this start created, and an already-bound task is adopted,
+        # never given a second session.
+        self.runtime.adopt(task_id, submitted["session_id"], revision=0)
         if self.journal is not None:
             self.journal.bind_session(task_id, "opencode", submitted["session_id"], RUNNING, 0)
         return self.snapshot(task_id)
@@ -338,6 +341,19 @@ class TaskController:
                 self._set(state, FAILED)
             return {"failed": True}
         return None
+
+    # --------------------------------------------------------------- shutdown
+    async def shutdown(self) -> list[str]:
+        """App exit: interrupt every unfinished task exactly once. Finished
+        tasks keep their recorded end; a late event afterwards cannot revive
+        them. The caller's local input is stopped before this runs."""
+        stopped: list[str] = []
+        for task_id, state in list(self.states.items()):
+            if state.status in TERMINAL:
+                continue
+            await self.cancel(task_id)
+            stopped.append(task_id)
+        return stopped
 
     # ------------------------------------------------------------------ clear
     def forget(self, task_id: str) -> None:

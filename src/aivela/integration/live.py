@@ -19,6 +19,7 @@ import logging
 from typing import Any
 
 from ..runtime.opencode.backend import OpenCodeBackend
+from ..tasks.controller import TERMINAL
 from ..tasks.journal import TaskJournal
 
 log = logging.getLogger("aivela.integration.live")
@@ -41,14 +42,34 @@ def progress_note(journal: TaskJournal | None, task_id: str) -> str:
 class OpenCodeDelegate:
     """The F4 ``Delegate`` protocol over the OpenCode backend."""
 
-    def __init__(self, backend: OpenCodeBackend, journal: TaskJournal | None = None):
+    def __init__(
+        self,
+        backend: OpenCodeBackend,
+        journal: TaskJournal | None = None,
+        *,
+        runtime=None,
+        controller=None,
+    ):
         self.backend = backend
         self.journal = journal
+        # The same task table and controller the app uses: a delegated job
+        # and a user-started job share one mapping, and there is one creator.
+        self.runtime = runtime
+        self.controller = controller
         self.notes_sent: list[str] = []
 
     async def submit(self, text: str) -> dict:
+        """The one submission path. With a controller, ``start`` owns the
+        session, the control state and the journal binding; without one the
+        delegate still adopts the task into the shared runtime."""
+        if self.controller is not None:
+            started = await self.controller.start(text)
+            return {"task_id": started["task_id"], "state": started["status"]}
         result = await self.backend.submit(text)
-        return {"task_id": result["task_id"], "state": result["status"]}
+        task_id = result["task_id"]
+        if self.runtime is not None:
+            self.runtime.adopt(task_id, result["session_id"], revision=0)
+        return {"task_id": task_id, "state": result["status"]}
 
     async def status(self) -> list[dict]:
         out = []
@@ -60,8 +81,12 @@ class OpenCodeDelegate:
 
     async def cancel(self) -> None:
         for task_id in self.backend.task_ids():
-            state = self.backend._state(task_id)
-            if not state.completion.is_set():
+            state = self.controller.states.get(task_id) if self.controller is not None else None
+            if state is not None and state.status not in TERMINAL:
+                await self.controller.cancel(task_id)
+                continue
+            backend_state = self.backend._state(task_id)
+            if not backend_state.completion.is_set():
                 await self.backend.interrupt(task_id)
 
     async def wait(self, task_id) -> dict:
@@ -86,6 +111,8 @@ def make_live_agent(
     planner_backend: str = "native",
     opencode_backend: OpenCodeBackend | None = None,
     journal: TaskJournal | None = None,
+    runtime=None,
+    controller=None,
     **agent_kwargs,
 ):
     """The live agent with the chosen planner path. ``native`` is the
@@ -96,7 +123,7 @@ def make_live_agent(
     if planner_backend == "opencode":
         if opencode_backend is None:
             raise ValueError("planner_backend 'opencode' needs opencode_backend")
-        delegate = OpenCodeDelegate(opencode_backend, journal)
+        delegate = OpenCodeDelegate(opencode_backend, journal, runtime=runtime, controller=controller)
     elif planner_backend != "native":
         raise ValueError(f"planner_backend must be native or opencode, not {planner_backend!r}")
     return LiveAgent(session, live_backend, resolver, decider, delegate=delegate, **agent_kwargs)

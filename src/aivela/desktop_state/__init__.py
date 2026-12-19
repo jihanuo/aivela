@@ -20,12 +20,14 @@ from .entities import (
     scrub,
 )
 from .store import EVENT_MERGE_S, FALLBACK_REFRESH_S, DesktopState, Scope
+from .subscriber import DesktopStateSubscriber, element_table_payload, scope_from_info
 from .tools import desktop_find_element, desktop_get_changes, desktop_get_state, desktop_resolve, desktop_wait_for
 
 __all__ = [
     "AppIdentity",
     "ControlRef",
     "DesktopState",
+    "DesktopStateSubscriber",
     "EVENT_MERGE_S",
     "FALLBACK_REFRESH_S",
     "Resolution",
@@ -37,10 +39,12 @@ __all__ = [
     "desktop_resolve",
     "desktop_wait_for",
     "diff_tables",
+    "element_table_payload",
     "entity_id_for",
     "find",
     "is_password_like",
     "resolve",
+    "scope_from_info",
     "scrub",
     "summarize",
     "summary_for_model",

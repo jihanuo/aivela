@@ -193,6 +193,15 @@ class TaskJournal:
         if not self.migrated:
             raise JournalMigrationError("the journal is not migrated; the new features stay off")
 
+    def flush(self) -> None:
+        """Commit what is written so far. Called during shutdown, after the
+        actions are recorded and before this process's own children go away,
+        so a restart reads the same record the user saw."""
+        try:
+            self.db.commit()
+        except Exception:  # noqa: BLE001 - a read-only or closed store must not hide the shutdown
+            pass
+
     # ------------------------------------------------------------- sessions
     def bind_session(self, task_id: str, backend: str, session_id: str, status: str, revision: int = 0) -> None:
         """One task maps to one backend session (task_id is unique)."""

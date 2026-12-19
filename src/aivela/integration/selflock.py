@@ -74,6 +74,17 @@ class TaskRuntime:
         self._task_locks[task_id] = asyncio.Lock()
         return task
 
+    def adopt(self, task_id: str, session_id: str, *, revision: int = 0, scope: dict | None = None) -> RuntimeTask:
+        """Bind a task that another creator already submitted, without
+        creating a second session. The one-creator rule stays: an existing
+        binding for a different session is refused."""
+        existing = self.tasks.get(task_id)
+        if existing is not None:
+            if existing.session_id != session_id:
+                raise ValueError(f"task {task_id} already belongs to session {existing.session_id}")
+            return existing
+        return self.register(task_id, session_id, revision=revision, scope=scope)
+
     def get(self, task_id: str) -> RuntimeTask:
         try:
             return self.tasks[task_id]
