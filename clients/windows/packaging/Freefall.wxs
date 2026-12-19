@@ -1,0 +1,93 @@
+<!--
+  Aivela for Windows: the client binary and the bundled brain (python.org's
+  signed embeddable CPython with the brain and its pinned dependencies). WiX
+  Toolset 5 and its UI extension, built by build-msi.ps1, which stages the
+  files and passes the three variables below.
+  Per-machine install into Program Files; bin\ goes on PATH. A Start menu
+  entry "Aivela" runs the desktop app aivela.exe (the tray app with
+  onboarding, push to talk, confirmation card and overlay). freefall.cmd
+  remains for the terminal preview. The installer shows the license, progress,
+  and a last page that says where Aivela went and how to start it. Apps and
+  features lists it.
+
+  Product identity. This file came from Freefall for Windows and keeps its
+  name, because build-msi.ps1 and the tests open it by that name. What a user
+  sees, and everything Windows keys an install on, is Aivela's own, so Aivela
+  and Freefall can be installed side by side and neither upgrade, repair nor
+  uninstall the other:
+    - UpgradeCode F906FC41-F96F-5A93-91CB-0F78B2097E9E is Aivela's and never
+      changes (Freefall's is 8CE23E8A-4ACA-422D-93C7-FC73103F1D20).
+    - The two component GUIDs below (PathEntry, StartMenuEntry) are Aivela's
+      too: a component GUID shared by two products at different key paths
+      breaks reference counting.
+    - The install folder, the Start menu entry, the HKCU key and the name in
+      Apps and features are Aivela's.
+  The same values are repeated in check-msi.ps1 and scripts/ci/check_msi.py,
+  and pinned by tests/test_windows_msi_installer.py and tests/test_check_msi.py.
+  docs/freefall-base.md lists the identity that is still Freefall's.
+
+  Built on the CI msi job, which also installs it, checks the Start menu
+  entry and the Apps and features entry, and removes it (check-msi.ps1).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+      Name="Aivela"
+      Manufacturer="Aivela"
+      Version="$(var.Version)"
+      UpgradeCode="F906FC41-F96F-5A93-91CB-0F78B2097E9E"
+      Scope="perMachine"
+      Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Aivela is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Apps and features: links. No Modify button (there is one feature):
+         WixUI_Minimal below sets ARPNOMODIFY itself, and setting it here too
+         fails the build (WIX0091, duplicate property). -->
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/jihanuo/aivela" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/jihanuo/aivela/issues" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Aivela" />
+    </StandardDirectory>
+
+    <!-- Everything build-msi.ps1 staged: bin\, brain\, freefall.cmd, freefall-brain.cmd, LICENSE.txt. -->
+    <ComponentGroup Id="Staged" Directory="INSTALLFOLDER">
+      <Files Include="$(var.StageDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="PathEntry" Directory="INSTALLFOLDER" Guid="ABE2B7B7-0100-5054-AAFD-7541ABBFC0B1">
+      <Environment Id="AivelaPath" Name="PATH" Value="[INSTALLFOLDER]bin" Permanent="no" Part="last" Action="set" System="yes" />
+    </Component>
+
+    <!-- The Start menu entry, for all users (ProgramMenuFolder is the common
+         Start menu in a per-machine install). cmd.exe runs the launcher, so
+         no new program ships for it. A shortcut's component needs a registry
+         key path under HKCU (ICE43), as in WiX's own Start menu example. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuEntry" Guid="DADAB0EA-ACBF-5235-97D5-D8B1B113CF72">
+        <Shortcut Id="AivelaStart"
+                  Name="Aivela"
+                  Description="Aivela: talk, it clicks"
+                  Target="[INSTALLFOLDER]bin\aivela.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Aivela" Name="StartMenuEntry" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Aivela" Level="1">
+      <ComponentGroupRef Id="Staged" />
+      <ComponentRef Id="PathEntry" />
+      <ComponentRef Id="StartMenuEntry" />
+    </Feature>
+
+    <!-- License, progress and a last page. The last page names the folder,
+         set at run time so [INSTALLFOLDER] is the real one. -->
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+                 Value="Aivela is installed in [INSTALLFOLDER]. Start it from the Start menu: Aivela."
+                 After="CostFinalize"
+                 Sequence="ui" />
+  </Package>
+</Wix>

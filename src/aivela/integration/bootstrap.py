@@ -1,0 +1,498 @@
+"""Startup injection (R0/R1): what the app wires together when it starts.
+
+Three independent switches (guide 8.3) decide what exists, so a failure or
+a rollback in one leaves the others alone:
+
+- ``planner_backend``: ``native`` (default) or ``opencode``.
+- ``desktop_state_enabled``: the structured desktop view and its tools.
+- ``task_control_enabled``: the background task table and the action journal.
+
+The journal migration runs first. If it fails, the new features stay off
+and the old database is kept; the native planner keeps working. The OpenCode
+child is started once, only for the ``opencode`` backend, and only when an
+explicit executable path is configured.
+
+R1 adds the real desktop pieces around those parts, all optional so the
+previous defaults are unchanged when nothing is injected: an authenticated
+Session, the element-table subscriber, the act/authorize callbacks, the
+bound scope, and the local input hook. The runtime then owns one DesktopState,
+one TaskRuntime, one TaskController, one Recovery and one LiveAgent whose
+delegate shares the same backend, journal and task mapping. Events reach the
+controller from the backend's iterator through ``BackendEventBridge``, never
+through a test-only side door.
+"""
+
+from __future__ import annotations
+
+import inspect
+import logging
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..desktop_state import DesktopState, DesktopStateSubscriber, scope_from_info
+from ..runtime.opencode.backend import OpenCodeBackend
+from ..runtime.opencode.client import OpenCodeClient
+from ..runtime.opencode.server import OpenCodeServer, ServerConfig
+from ..tasks.actions import ActiveWriteBindings
+from ..tasks.controller import FAILED, PAUSED, PAUSING, RUNNING, UPDATING, TaskController
+from ..tasks.journal import JournalMigrationError, TaskJournal, open_journal
+from ..tasks.recovery import EXECUTE, NEEDS_HUMAN, OBSERVE, SKIP, Recovery
+from .event_bridge import BackendEventBridge
+from .live import make_live_agent
+from .mcp import ToolPolicy, opencode_mcp_config, restricted_bridge, write_opencode_config
+from .selflock import TaskRuntime, session_act
+from .task_control import TaskControlServer
+
+log = logging.getLogger("aivela.integration.bootstrap")
+
+PLANNER_BACKENDS = ("native", "opencode")
+RECOVERY_OPTIONS = (SKIP, EXECUTE, OBSERVE, NEEDS_HUMAN)
+
+
+@dataclass
+class Settings:
+    planner_backend: str = "native"
+    desktop_state_enabled: bool = False
+    task_control_enabled: bool = False
+    opencode_bin: str | None = None
+
+    @classmethod
+    def from_config(cls, cfg: dict) -> "Settings":
+        backend = cfg.get("planner_backend", "native")
+        if backend not in PLANNER_BACKENDS:
+            raise ValueError(f"planner_backend must be one of {PLANNER_BACKENDS}, not {backend!r}")
+        unknown = set(cfg) - {"planner_backend", "desktop_state_enabled", "task_control_enabled", "opencode_bin"}
+        if unknown:
+            raise ValueError(f"unknown settings: {sorted(unknown)}")
+        return cls(
+            planner_backend=backend,
+            desktop_state_enabled=bool(cfg.get("desktop_state_enabled", False)),
+            task_control_enabled=bool(cfg.get("task_control_enabled", False)),
+            opencode_bin=cfg.get("opencode_bin"),
+        )
+
+
+@dataclass
+class Runtime:
+    settings: Settings
+    journal: TaskJournal | None = None
+    server: OpenCodeServer | None = None
+    client: OpenCodeClient | None = None
+    backend: OpenCodeBackend | None = None
+    tasks: TaskRuntime | None = None
+    mcp_config: Path | None = None
+    expected_session: str | None = None
+    notes: list[str] = field(default_factory=list)
+    # R1: the desktop runtime. Every field is None unless it was assembled.
+    session: object | None = None
+    desktop_state: DesktopState | None = None
+    table_subscriber: object | None = None
+    controller: TaskController | None = None
+    recovery: Recovery | None = None
+    live_agent: object | None = None
+    event_bridge: BackendEventBridge | None = None
+    local_input_stop: object | None = None
+    task_control: TaskControlServer | None = None
+    active_bindings: ActiveWriteBindings | None = None
+    interrupted_actions: list[str] = field(default_factory=list)
+    recovery_options: list[dict] = field(default_factory=list)
+
+    def note(self, text: str) -> None:
+        self.notes.append(text)
+        log.info("%s", text)
+
+    # ---------------------------------------------------------------- status
+    def status(self) -> dict:
+        """What the UI may show: the actual switch values, why one is off,
+        and the live task states. Plain data, safe to hand to Rust."""
+        snapshots: dict[str, dict] = {}
+        if self.controller is not None:
+            snapshots = {tid: state.snapshot() for tid, state in self.controller.states.items()}
+        pausing = sorted(tid for tid, s in snapshots.items() if s["status"] == PAUSING)
+        paused = sorted(tid for tid, s in snapshots.items() if s["status"] in (PAUSED, UPDATING))
+        failed = sorted(tid for tid, s in snapshots.items() if s["status"] == FAILED)
+        current = next(
+            (tid for tid, s in snapshots.items() if s["status"] == RUNNING),
+            next((tid for tid in (pausing + paused) if tid), None),
+        )
+        pending_verification = [
+            {
+                "task_id": option["task_id"],
+                "action_id": option["action_id"],
+                "decision": option["decision"],
+                "reason": option["reason"],
+            }
+            for option in self.recovery_options
+            if option["decision"] in (OBSERVE, NEEDS_HUMAN)
+        ]
+        state = self.desktop_state
+        desktop = {
+            "enabled": state is not None,
+            "authorized": bool(state.authorized) if state is not None else False,
+            "reason": None if state is not None else "desktop_state_enabled is false",
+        }
+        if state is not None:
+            desktop.update(state.current())
+        task_control = {
+            "enabled": self.controller is not None,
+            "journal": self.journal is not None,
+            "dispatch_entry": self.task_control is not None,
+            "tasks": len(snapshots),
+            "reason": None
+            if self.controller is not None
+            else "off: it needs task_control_enabled, a journal, an act path and the OpenCode backend",
+        }
+        return {
+            "backend": self.settings.planner_backend,
+            "opencode_bin": self.settings.opencode_bin,
+            "connected": self.client is not None and self.server is not None,
+            "server_running": getattr(self.server, "proc", None) is not None,
+            "desktop_state": desktop,
+            "task_control": task_control,
+            "current_task": current,
+            "pausing": pausing,
+            "paused": paused,
+            "pending_verification": pending_verification,
+            "failed": failed,
+            "features": {
+                "planner_backend": {"value": self.settings.planner_backend, "enabled": True},
+                "desktop_state": desktop,
+                "task_control": task_control,
+                "recovery": {"enabled": self.recovery is not None, "options": len(self.recovery_options)},
+            },
+            "notes": list(self.notes),
+        }
+
+    # ----------------------------------------------------------------- close
+    async def close(self) -> None:
+        """Shutdown in the order the guide requires: local input first, then
+        the external sessions, then the journal, then this process's own
+        children. The OpenCode server was started once by ``bootstrap`` and
+        is stopped once here, never per voice turn or reconnect."""
+        # 1. Local input: release held keys, deny pending confirmations and
+        #    stop new dispatch before anything external is touched.
+        if self.local_input_stop is not None:
+            try:
+                # Same hook as TaskController.stop: it takes the task id,
+                # and ``None`` means "not one task, the whole app".
+                result = self.local_input_stop(None)
+                if inspect.isawaitable(result):
+                    await result
+            except Exception as exc:  # noqa: BLE001 - shutdown continues
+                self.note(f"local input stop failed: {exc}"[:200])
+        # 2. Stop following events, then interrupt the external sessions once.
+        if self.event_bridge is not None:
+            try:
+                await self.event_bridge.stop()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"event bridge stop failed: {exc}"[:200])
+        if self.controller is not None:
+            try:
+                await self.controller.shutdown()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"task shutdown failed: {exc}"[:200])
+        elif self.tasks is not None and self.backend is not None:
+            for task_id, task in list(self.tasks.tasks.items()):
+                if task.status in (RUNNING, PAUSING, UPDATING):
+                    try:
+                        await self.backend.interrupt(task_id)
+                    except Exception as exc:  # noqa: BLE001
+                        self.note(f"interrupting {task_id} failed: {exc}"[:200])
+        # 2b. The loopback entry stops accepting new dispatches once the tasks
+        # are frozen; in-flight calls were waited for above.
+        if self.task_control is not None:
+            try:
+                await self.task_control.stop()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"task control stop failed: {exc}"[:200])
+        # 3. The record is committed before our own children disappear.
+        if self.journal is not None:
+            try:
+                self.journal.flush()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"journal flush failed: {exc}"[:200])
+        # 4. Own children and the token-bearing config, in that order.
+        if self.backend is not None:
+            await self.backend.close()
+        if self.client is not None:
+            await self.client.aclose()
+        if self.server is not None:
+            await self.server.stop()
+        # The config carries the brain token; remove it once its child is gone.
+        if self.mcp_config is not None:
+            self.mcp_config.unlink(missing_ok=True)
+            self.mcp_config = None
+
+
+def build_recovery_plan(recovery: Recovery, evidence: dict | None = None) -> list[dict]:
+    """Classify every unfinished task from the journal, without running it.
+
+    ``verify_last`` decides skip / execute / observe / needs_human. The
+    caller gets the options; nothing is resumed or re-executed here.
+    """
+    options: list[dict] = []
+    evidence = evidence or {}
+    for entry in recovery.unfinished():
+        task_id = entry["task_id"]
+        decision = recovery.verify_last(task_id, evidence.get(task_id))
+        options.append(
+            {
+                "task_id": task_id,
+                "session": entry["session"],
+                "actions": entry["actions"],
+                "action_id": decision.action_id,
+                "decision": decision.action,
+                "reason": decision.reason,
+                "options": list(RECOVERY_OPTIONS),
+                "auto": False,
+            }
+        )
+    return options
+
+
+async def bootstrap(
+    settings: Settings,
+    *,
+    task_store=None,
+    act=None,
+    config_dir: str | Path | None = None,
+    workdir: str | Path | None = None,
+    data_dir: str | Path | None = None,
+    mcp_port: int | None = None,
+    mcp_token: str | None = None,
+    tool_policy: ToolPolicy | None = None,
+    mcp_python: str | None = None,
+    expected_session: str | None = None,
+    session=None,
+    table_subscriber=None,
+    scope=None,
+    authorize=None,
+    local_stop=None,
+    live_backend=None,
+    resolver=None,
+    decider=None,
+    agent_kwargs: dict | None = None,
+    pause_grace_s: float = 2.0,
+    recovery_evidence: dict | None = None,
+) -> Runtime:
+    """Wire the runtime. Every step is optional and independent; the native
+    planner needs nothing but a Session and still works when all else fails.
+
+    R1 injections: ``session`` (authenticated app Session), ``table_subscriber``
+    (defaults to the desktop-state adapter over ``session.elements``),
+    ``scope`` (the bound target), ``act``/``authorize`` (the real desktop
+    write path and ``authorize(task_id, revision)`` permission check),
+    ``local_stop`` (the input hook, called as ``local_stop(task_id)`` and with
+    ``None`` on app exit) and the live agent collaborators. With none of them
+    the previous assembly is unchanged.
+    """
+    rt = Runtime(settings)
+    rt.session = session
+    rt.local_input_stop = local_stop
+    # 1. The journal: migrate first; on failure the new features stay off.
+    if task_store is not None:
+        try:
+            rt.journal = open_journal(task_store)
+        except JournalMigrationError as exc:
+            rt.note(f"task journal disabled: {exc}")
+            if settings.task_control_enabled:
+                rt.note("task control is off because the journal is not available")
+                settings.task_control_enabled = False
+    elif settings.task_control_enabled:
+        rt.note("task control is off: no task store was given")
+        settings.task_control_enabled = False
+    # 1b. The structured desktop view and its one element-table adapter. The
+    # conversion lives in desktop_state; bootstrap only attaches the sink.
+    if settings.desktop_state_enabled:
+        rt.desktop_state = DesktopState()
+        sink = (
+            table_subscriber
+            if table_subscriber is not None
+            else DesktopStateSubscriber(rt.desktop_state, scope=scope)
+        )
+        rt.table_subscriber = sink
+        if session is not None:
+            elements = getattr(session, "elements", None)
+            if elements is not None and hasattr(elements, "subscriber"):
+                try:
+                    # The injection point the public store offers. An
+                    # explicitly passed subscriber wins over whatever the
+                    # Session happened to carry.
+                    elements.subscriber = sink
+                except Exception as exc:  # noqa: BLE001 - the capture path continues
+                    rt.note(f"desktop state tables are off: cannot attach the subscriber: {exc}"[:200])
+        bound = scope_from_info(scope) if scope is not None else getattr(sink, "scope", None)
+        if bound is not None and authorize is not None and bound.task_id is not None:
+            try:
+                allowed = authorize(bound.task_id, bound.task_revision)
+            except Exception as exc:  # noqa: BLE001
+                rt.note(f"desktop state authorization failed: {exc}"[:200])
+                allowed = False
+            if not allowed:
+                rt.note("desktop state is off: the scope is not authorized for this task")
+                rt.desktop_state.revoke()
+    elif table_subscriber is not None or scope is not None:
+        rt.note("desktop state is off: desktop_state_enabled is false")
+    # 2. The task table exists before the OpenCode child starts: the config
+    # names the loopback control entry, and the child may connect as soon as
+    # it is spawned. The act path comes from the caller, or from the real
+    # Session when one was injected.
+    act_path = act if act is not None else (session_act(session) if session is not None else None)
+    if settings.task_control_enabled and rt.journal is not None and act_path is not None:
+        rt.tasks = TaskRuntime(act=act_path, journal=rt.journal, authorize=authorize)
+        rt.active_bindings = ActiveWriteBindings()
+    elif settings.task_control_enabled:
+        rt.note("task control is off: it needs a journal and an act path")
+        settings.task_control_enabled = False
+    # 2b. One loopback task-control entry in this process, bound to the one
+    # Brain session. The MCP child talks to it; it never builds a task table
+    # or a desktop lock of its own.
+    if (
+        rt.tasks is not None
+        and settings.planner_backend == "opencode"
+        and expected_session
+        and session is not None
+    ):
+        rt.task_control = TaskControlServer(
+            rt.tasks,
+            session=session,
+            bindings=rt.active_bindings,
+            expected_session=expected_session,
+        )
+        await rt.task_control.start()
+        rt.note("task dispatch entry listening on 127.0.0.1")
+    # 3. The backend: only an explicit executable starts an OpenCode child.
+    if settings.planner_backend == "opencode":
+        if not settings.opencode_bin:
+            raise ValueError("planner_backend 'opencode' needs opencode_bin (the pinned executable path)")
+        if not Path(settings.opencode_bin).is_file():
+            raise ValueError(f"OpenCode executable not found: {settings.opencode_bin}")
+        config = ServerConfig(
+            executable=settings.opencode_bin,
+            workdir=Path(workdir or ".") / "opencode-work",
+            config_dir=Path(config_dir or ".") / "opencode-config",
+            data_dir=Path(data_dir or ".") / "opencode-data",
+        )
+        rt.server = OpenCodeServer(config)
+        rt.expected_session = expected_session
+        # Prepare the restricted config before the child starts: OpenCode
+        # reads it once at boot and does not reload it. This also replaces (or
+        # removes) whatever an earlier crashed run left behind. The config
+        # carries the loopback entry's port and per-run token.
+        control = rt.task_control.info() if rt.task_control is not None else None
+        prepared = prepare_opencode_config(
+            config.config_dir,
+            mcp_port=mcp_port,
+            mcp_token=mcp_token,
+            mcp_python=mcp_python,
+            expected_session=expected_session,
+            task_control=(control.port, control.token) if control is not None else None,
+        )
+        rt.mcp_config = prepared
+        try:
+            await rt.server.start()
+        except BaseException:
+            # A failed startup must not leave a token-bearing config behind.
+            if rt.task_control is not None:
+                await rt.task_control.stop()
+                rt.task_control = None
+            if prepared is not None:
+                prepared.unlink(missing_ok=True)
+                rt.mcp_config = None
+            raise
+        rt.client = OpenCodeClient(rt.server.base_url, rt.server.password)
+        rt.client.check_version(await rt.client.health())
+        rt.backend = OpenCodeBackend(rt.client)
+    elif settings.opencode_bin:
+        rt.note("opencode_bin is set but planner_backend is native: nothing is started")
+    # 3b. Controller: one backend, one runtime, one journal, one binding
+    # table. Native mode has no delegated backend, so it stays off rather
+    # than pretending.
+    if rt.backend is not None and rt.tasks is not None:
+        rt.controller = TaskController(
+            rt.backend,
+            rt.tasks,
+            rt.journal,
+            local_stop=local_stop,
+            pause_grace_s=pause_grace_s,
+            bindings=rt.active_bindings,
+            origin=expected_session,
+        )
+    elif rt.tasks is not None:
+        rt.note("task control is limited to direct writes: no OpenCode backend for delegated tasks")
+    # 3c. Recovery: classify what the restart found. Options only; nothing is
+    # re-run without the user confirming one.
+    if rt.journal is not None:
+        rt.recovery = Recovery(rt.journal, rt.backend)
+        rt.interrupted_actions = rt.recovery.mark_interrupted()
+        rt.recovery_options = build_recovery_plan(rt.recovery, recovery_evidence)
+    # 4. The live agent, when the app gave us its backend. Delegation goes
+    # through the same controller and task mapping.
+    if session is not None and live_backend is not None:
+        try:
+            rt.live_agent = make_live_agent(
+                session,
+                live_backend,
+                resolver,
+                decider,
+                planner_backend=settings.planner_backend,
+                opencode_backend=rt.backend,
+                journal=rt.journal,
+                runtime=rt.tasks,
+                controller=rt.controller,
+                **(agent_kwargs or {}),
+            )
+        except Exception as exc:  # noqa: BLE001 - the native planner still works
+            rt.note(f"live agent is off: {exc}"[:200])
+            rt.live_agent = None
+    elif session is not None and settings.planner_backend == "opencode":
+        rt.note("live agent is off: no live backend was given")
+    # 5. Real backend events drive the controller; the server is not
+    # restarted for a reconnect (the backend re-subscribes itself).
+    if rt.backend is not None and rt.controller is not None:
+        rt.event_bridge = BackendEventBridge(rt.backend, rt.controller)
+        rt.event_bridge.start()
+    return rt
+
+
+def prepare_opencode_config(
+    config_dir: str | Path,
+    *,
+    mcp_port: int | None = None,
+    mcp_token: str | None = None,
+    mcp_python: str | None = None,
+    expected_session: str | None = None,
+    task_control: tuple[int, str] | None = None,
+) -> Path | None:
+    """Write this instance's restricted config before OpenCode starts.
+
+    Returns the written path, or None when no MCP server is configured and a
+    stale ``opencode.json`` was removed instead. ``write_opencode_config``
+    runs ``assert_restricted`` before anything reaches disk. The interpreter is
+    the Brain process's own absolute executable unless the caller pinned one.
+    """
+    path = Path(config_dir) / "opencode.json"
+    if mcp_port is None or mcp_token is None:
+        path.unlink(missing_ok=True)
+        return None
+    python = str(Path(sys.executable).resolve()) if mcp_python is None else mcp_python
+    mcp = opencode_mcp_config(
+        mcp_port,
+        mcp_token,
+        python=python,
+        expected_session=expected_session,
+        task_control=task_control,
+    )
+    return write_opencode_config(config_dir, mcp)
+
+
+__all__ = [
+    "PLANNER_BACKENDS",
+    "RECOVERY_OPTIONS",
+    "Runtime",
+    "Settings",
+    "bootstrap",
+    "build_recovery_plan",
+    "prepare_opencode_config",
+]

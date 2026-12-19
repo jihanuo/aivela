@@ -1,0 +1,389 @@
+"""Task control (P4): what the user says becomes a task state change.
+
+Intents and what the user sees (guide, P4 table):
+
+===============  =========================  =========================================
+user says        controller                 user sees
+===============  =========================  =========================================
+where are we     ``status``                 verified progress, the task keeps running
+stop talking     ``stop_speaking``          old audio cleared, the task stays
+wait             ``pause``                  dispatch frozen at once; ``pausing`` until the
+                                            action in flight ended or was safely stopped,
+                                            then ``paused``
+skip type B      ``update``                 revision up, old queue void, whether finished
+                                            items are affected is said
+continue         ``resume``                 target and last action verified first
+cancel this      ``cancel``                 the task is cancelled; done work is not undone
+Esc twice        ``stop``                   local stop first (input, keys, confirmations,
+                                            new dispatch), then the backend is interrupted
+===============  =========================  =========================================
+
+Two protocols the states keep:
+
+- Modification: freeze writes, record the new constraints and bump the
+  revision, void the old queue and confirmations, check the action in
+  flight, then steer or interrupt. The task resumes only after the new plan
+  is confirmed against the constraints — a revision number alone does not
+  prove the model understood them. Every write re-checks version, target
+  and authorization (``TaskRuntime`` does that at dispatch).
+- Pause: dispatch freezes immediately; an action already running finishes or
+  is safely stopped before ``paused`` is shown. A completion that arrives
+  after a cancel or stop never reactivates the task.
+
+Progress is only what was verified: counts from the action journal, never
+the model's say-so.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..runtime.opencode.events import NormalizedEvent
+from .actions import ActiveWriteBindings, OriginBusy
+from .journal import TaskJournal
+
+log = logging.getLogger("aivela.tasks.controller")
+
+IDLE = "session.idle"
+ERROR = "session.error"
+
+# Control states of a task (the product's own; `tasks.status` is untouched).
+RUNNING = "running"
+PAUSING = "pausing"
+PAUSED = "paused"
+UPDATING = "updating"
+CANCELLED = "cancelled"
+STOPPED = "stopped"
+DONE = "done"
+FAILED = "failed"
+UNKNOWN = "unknown"
+
+FROZEN = {PAUSING, PAUSED, UPDATING, CANCELLED, STOPPED, DONE, FAILED}
+# A late completion in one of these states changes nothing.
+TERMINAL = {CANCELLED, STOPPED, DONE, FAILED}
+
+
+@dataclass
+class ControlState:
+    task_id: str
+    revision: int = 0
+    status: str = RUNNING
+    constraints: dict = field(default_factory=dict)
+    reason: str = ""
+    steer: dict | None = None
+    plan_confirmed: bool = True
+    errors: list[str] = field(default_factory=list)
+
+    def snapshot(self) -> dict:
+        return {
+            "task_id": self.task_id,
+            "revision": self.revision,
+            "status": self.status,
+            "constraints": dict(self.constraints),
+            "steer": self.steer,
+            "plan_confirmed": self.plan_confirmed,
+            "errors": self.errors[-3:],
+        }
+
+
+class TaskController:
+    """The intents above over one backend (P0), one task runtime (P1) and
+    the action journal (P5)."""
+
+    def __init__(
+        self,
+        backend,
+        runtime,
+        journal: TaskJournal | None = None,
+        *,
+        local_stop=None,
+        pause_grace_s: float = 2.0,
+        bindings: ActiveWriteBindings | None = None,
+        origin: str | None = None,
+    ):
+        self.backend = backend
+        self.runtime = runtime
+        self.journal = journal
+        # What the desktop app does on a local stop: release held input,
+        # deny pending confirmations, clear queued commands. Injected, never
+        # assumed: the public Session owns that path.
+        self.local_stop = local_stop
+        self.pause_grace_s = pause_grace_s
+        # R2: which Brain session's MCP calls may write. The binding is set
+        # here (the trusted submission path) and consumed by the loopback task
+        # control entry; it is never taken from the model.
+        self.bindings = bindings
+        self.origin = origin
+        self.states: dict[str, ControlState] = {}
+        self._completion_waiters: dict[str, list[asyncio.Future]] = {}
+
+    # ------------------------------------------------------------------ start
+    async def start(self, text: str, *, task_id: str | None = None, constraints: dict | None = None) -> dict:
+        """Start a task: the backend owns the session, the runtime owns
+        dispatch, the journal records the actions."""
+        # At most one active write task per Brain session. Refused before a
+        # session is created, so a second concurrent task cannot leave an
+        # orphan behind or steal the binding.
+        if self.bindings is not None and self.origin is not None and self.bindings.busy(self.origin):
+            raise OriginBusy(f"the Brain session {self.origin} already has an active write task")
+        submitted = await self.backend.submit(text, task_id=task_id)
+        task_id = submitted["task_id"]
+        self.states[task_id] = ControlState(task_id, constraints=dict(constraints or {}))
+        # The single submission path: the runtime binding follows the
+        # session this start created, and an already-bound task is adopted,
+        # never given a second session.
+        self.runtime.adopt(task_id, submitted["session_id"], revision=0)
+        if self.journal is not None:
+            self.journal.bind_session(task_id, "opencode", submitted["session_id"], RUNNING, 0)
+        if self.bindings is not None and self.origin is not None:
+            self.bindings.bind(self.origin, task_id, 0)
+        return self.snapshot(task_id)
+
+    # ---------------------------------------------------------------- helpers
+    def _state(self, task_id: str) -> ControlState:
+        try:
+            return self.states[task_id]
+        except KeyError:
+            raise KeyError(f"unknown task {task_id}") from None
+
+    def snapshot(self, task_id: str) -> dict:
+        return self._state(task_id).snapshot()
+
+    def _set(self, state: ControlState, status: str) -> None:
+        previous = state.status
+        if previous in TERMINAL and status not in TERMINAL:
+            return  # a late event never revives a finished task
+        state.status = status
+        if status in TERMINAL and previous not in TERMINAL and self.bindings is not None:
+            # The task ended: its MCP origin has no active write task any more,
+            # so late requests are refused instead of attaching to a new task.
+            self.bindings.release(state.task_id)
+        try:
+            self.runtime.update(state.task_id, state.revision, status="running" if status == RUNNING else status)
+        except KeyError:
+            pass
+        for waiter in self._completion_waiters.pop(state.task_id, []):
+            if not waiter.done():
+                waiter.set_result(status)
+
+    async def _wait_writer(self, task_id: str, timeout_s: float) -> bool:
+        """True when no action of this task is in flight any more."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout_s
+        while self.runtime.active_writer == task_id:
+            left = deadline - loop.time()
+            if left <= 0:
+                return False
+            waiter = loop.create_future()
+            self._completion_waiters.setdefault(task_id, []).append(waiter)
+            try:
+                await asyncio.wait_for(waiter, timeout=min(left, 0.2))
+            except TimeoutError:
+                pass
+            finally:
+                self._completion_waiters.get(task_id, [])[:] = [w for w in self._completion_waiters.get(task_id, []) if not w.done()]
+        return True
+
+    def _progress(self, state: ControlState) -> dict:
+        """Verified facts from the journal: counts per operation, and the
+        remaining count when the task said how many to do."""
+        if self.journal is None:
+            return {"verified": 0, "note": "no journal"}
+        rows = self.journal.actions(state.task_id)
+        verified = [r for r in rows if r["status"] == "verified"]
+        succeeded = [r for r in rows if r["status"] == "succeeded"]
+        writes = [r for r in verified if r["operation"].startswith("act:")]
+        out: dict[str, Any] = {
+            "verified": len(verified),
+            "succeeded_unverified": len(succeeded),
+            "actions": len(rows),
+        }
+        expected = state.constraints.get("count")
+        if isinstance(expected, int) and expected > 0:
+            out["remaining"] = max(0, expected - len(writes))
+        return out
+
+    # ----------------------------------------------------------------- status
+    async def status(self, task_id: str) -> dict:
+        """Answer "where are we" from verified facts. Reads only: no new
+        task, nothing submitted."""
+        state = self._state(task_id)
+        try:
+            backend = await self.backend.status(task_id)
+        except Exception as exc:  # noqa: BLE001 - the answer must still come back
+            backend = {"status": "unreachable", "error": f"{type(exc).__name__}: {exc}"[:200]}
+        return {
+            "control": state.snapshot(),
+            "progress": self._progress(state),
+            "backend": backend,
+            "note": "state to verify" if backend.get("status") in (UNKNOWN, "unreachable") else None,
+        }
+
+    # ---------------------------------------------------------- stop speaking
+    async def stop_speaking(self, task_id: str) -> dict:
+        """Stop the spoken reply; the task keeps running. The client clears
+        its audio on the activity marker; this only records the intent."""
+        state = self._state(task_id)
+        return {"task_id": task_id, "speaking": False, "status": state.status}
+
+    # ------------------------------------------------------------------ pause
+    async def pause(self, task_id: str) -> dict:
+        """Freeze dispatch at once; `pausing` until the action in flight is
+        over or safely stopped; then `paused`."""
+        state = self._state(task_id)
+        if state.status in TERMINAL:
+            return state.snapshot()
+        self._set(state, PAUSING)
+        if not await self._wait_writer(task_id, self.pause_grace_s):
+            # Still acting after the grace period: a controlled interrupt of
+            # the backend turn, then wait for the action to let go.
+            try:
+                await self.backend.interrupt(task_id)
+            except Exception as exc:  # noqa: BLE001
+                state.errors.append(f"interrupt: {exc}"[:200])
+            await self._wait_writer(task_id, self.pause_grace_s)
+        if self.runtime.active_writer == task_id:
+            return state.snapshot()  # still pausing: never say paused early
+        self._set(state, PAUSED)
+        return state.snapshot()
+
+    # ------------------------------------------------------------------ update
+    async def update(self, task_id: str, constraints: dict, reason: str) -> dict:
+        """A modification: freeze, record, bump the revision, void the old
+        queue, check the action in flight, steer. The task stays
+        `updating` until ``confirm_plan`` accepts the new plan."""
+        state = self._state(task_id)
+        if state.status in TERMINAL:
+            return state.snapshot()
+        self._set(state, UPDATING)
+        state.constraints = {**state.constraints, **constraints}
+        state.reason = reason[:200]
+        state.plan_confirmed = False
+        state.revision += 1
+        if self.journal is not None:
+            self.journal.add_revision(task_id, state.revision, state.constraints, reason)
+        self.runtime.update(task_id, state.revision, status=UPDATING)
+        if self.bindings is not None and self.origin is not None:
+            # The revision the dispatch may use moves with the task; an old
+            # request keeps the old revision and is refused, never re-labelled.
+            self.bindings.bind(self.origin, task_id, state.revision)
+        # The action in flight is checked; nothing new dispatches while frozen.
+        await self._wait_writer(task_id, self.pause_grace_s)
+        try:
+            steer = await self.backend.steer(task_id, reason or "the task constraints changed")
+        except Exception as exc:  # noqa: BLE001
+            state.errors.append(f"steer: {exc}"[:200])
+            steer = {"applied": False, "status": "failed"}
+        state.steer = steer
+        # A queued steer is pending, not applied; either way the plan still
+        # has to be confirmed before the task runs again.
+        return {**state.snapshot(), "steer": steer}
+
+    async def confirm_plan(self, task_id: str, plan_ok: bool, *, note: str = "") -> dict:
+        """The new plan was checked against the constraints (by the caller
+        or a structured check). Only then does the task run again."""
+        state = self._state(task_id)
+        if state.status != UPDATING:
+            return state.snapshot()
+        state.plan_confirmed = bool(plan_ok)
+        if plan_ok:
+            self._set(state, RUNNING)
+        else:
+            # Not safe: stay frozen; the user is told and decides.
+            self._set(state, PAUSED)
+        return {**state.snapshot(), "plan_note": note}
+
+    # ------------------------------------------------------------------ resume
+    async def resume(self, task_id: str, *, target_ok: bool, last_action_ok: bool) -> dict:
+        """Continue after a pause: the target and the last action are
+        verified first. If either is wrong, nothing resumes."""
+        state = self._state(task_id)
+        if state.status not in (PAUSED, PAUSING):
+            return state.snapshot()
+        if not target_ok or not last_action_ok:
+            state.errors.append("resume refused: target or last action not verified")
+            return {**state.snapshot(), "resumed": False}
+        try:
+            result = await self.backend.resume(task_id)
+        except Exception as exc:  # noqa: BLE001
+            state.errors.append(f"resume: {exc}"[:200])
+            return {**state.snapshot(), "resumed": False}
+        self._set(state, RUNNING)
+        if self.bindings is not None and self.origin is not None:
+            # resume may have started a fresh turn and bumped the revision.
+            self.bindings.bind(self.origin, task_id, self.runtime.get(task_id).revision)
+        return {**state.snapshot(), "resumed": True, "backend": result}
+
+    # ----------------------------------------------------------------- cancel
+    async def cancel(self, task_id: str) -> dict:
+        """Cancel the task. Done work is not undone; a completion that
+        arrives later cannot reactivate it."""
+        state = self._state(task_id)
+        if state.status in TERMINAL:
+            return state.snapshot()
+        self._set(state, CANCELLED)
+        try:
+            await self.backend.interrupt(task_id)
+        except Exception as exc:  # noqa: BLE001
+            state.errors.append(f"cancel: {exc}"[:200])
+        return state.snapshot()
+
+    # ------------------------------------------------------------------- stop
+    async def stop(self, task_id: str) -> dict:
+        """Double Esc / global stop: the local stop first (input released,
+        pending confirmations denied, new dispatch zero), then the backend
+        session is interrupted."""
+        state = self._state(task_id)
+        if state.status == STOPPED:
+            return state.snapshot()
+        self._set(state, STOPPED)
+        if self.local_stop is not None:
+            try:
+                result = self.local_stop(task_id)
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception as exc:  # noqa: BLE001
+                state.errors.append(f"local stop: {exc}"[:200])
+        try:
+            await self.backend.interrupt(task_id)
+        except Exception as exc:  # noqa: BLE001
+            state.errors.append(f"stop: {exc}"[:200])
+        return state.snapshot()
+
+    # ------------------------------------------------------- backend progress
+    async def on_event(self, task_id: str, event: NormalizedEvent) -> dict | None:
+        """One backend event. A completion ends the task once; after a
+        cancel or stop it is recorded and changes nothing."""
+        state = self._state(task_id)
+        if event.kind == IDLE:
+            if state.status in TERMINAL:
+                return {"ignored": True, "status": state.status}
+            self._set(state, DONE)
+            return {"done": True}
+        if event.kind == ERROR:
+            if state.status not in TERMINAL:
+                self._set(state, FAILED)
+            return {"failed": True}
+        return None
+
+    # --------------------------------------------------------------- shutdown
+    async def shutdown(self) -> list[str]:
+        """App exit: interrupt every unfinished task exactly once. Finished
+        tasks keep their recorded end; a late event afterwards cannot revive
+        them. The caller's local input is stopped before this runs."""
+        stopped: list[str] = []
+        for task_id, state in list(self.states.items()):
+            if state.status in TERMINAL:
+                continue
+            await self.cancel(task_id)
+            stopped.append(task_id)
+        return stopped
+
+    # ------------------------------------------------------------------ clear
+    def forget(self, task_id: str) -> None:
+        self.states.pop(task_id, None)
+        if self.bindings is not None:
+            self.bindings.release(task_id)

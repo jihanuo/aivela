@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aivela — Talk, it clicks. The voice-and-screen agent.</title>
-<meta name="description" content="Aivela is an open-source desktop voice-and-screen agent: see your screen, speak naturally, and it acts in your apps. A fresh assistant dashboard, safety confirmations, private mode, on-screen overlay and any model.">
-<meta property="og:title" content="Aivela — Talk, it clicks.">
-<meta property="og:description" content="The open-source desktop voice-and-screen agent. A fresh assistant dashboard, push-to-talk and Live voice, safety confirmations, and an on-screen overlay — with any model.">
+<title>Aivela — the real-time voice-and-screen agent for Windows</title>
+<meta name="description" content="Aivela is an open-source real-time desktop agent for Windows: it hears you mid-sentence, watches the screen as it changes, and acts in your apps while you keep talking. Push-to-talk, full-duplex Live voice, any model, no telemetry.">
+<meta property="og:title" content="Aivela — Talk, it clicks. It keeps up.">
+<meta property="og:description" content="The real-time voice-and-screen agent for Windows. Sees the screen, hears you mid-sentence, acts while you talk — with any model, under your rules.">
 <meta property="og:image" content="assets/icon-256.png">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -21,9 +21,8 @@
   <div class="wrap nav">
     <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Aivela <small>Desktop agent</small></a>
     <nav class="nav-links" aria-label="Sections">
-      <a href="#why">Why Aivela</a>
-      <a href="#features">Features</a>
-      <a href="#preview">Preview</a>
+      <a href="#realtime">Real time</a>
+      <a href="#capabilities">Capabilities</a>
       <a href="#how">How it works</a>
       <a href="#roadmap">Roadmap</a>
       <a href="#faq">FAQ</a>
@@ -47,23 +46,23 @@
       <div>
         <div class="eyebrow">
           <span class="pill"><span class="dot"></span> Open source · MIT</span>
-          <span class="pill green"><span class="dot"></span> Voice + screen agent</span>
-          <span class="pill">Built for Windows desktop</span>
+          <span class="pill green"><span class="dot"></span> Real-time agent</span>
+          <span class="pill">Windows 10 / 11 x64</span>
         </div>
-        <h1>Talk, it clicks.<br><span class="grad">Meet Aivela.</span></h1>
+        <h1>Talk, it clicks.<br><span class="grad">It keeps up.</span></h1>
         <p class="lede">
-          Aivela is a <strong>native desktop voice-and-screen agent</strong>. It sees what is on your screen, understands what you ask in plain speech, and acts inside your apps for you — while a safety gate keeps you in control and any model, local or cloud, does the thinking.
+          Aivela is a <strong>real-time voice-and-screen agent</strong>. It hears you mid-sentence, watches the screen as it changes, and acts inside your apps <strong>while you keep talking</strong> — with any model, and with safety enforced on your own machine.
         </p>
         <div class="cta">
           <a class="btn primary" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">Follow on GitHub</a>
-          <a class="btn ghost" href="#features">Explore features</a>
-          <a class="btn ghost" href="#roadmap">Roadmap</a>
+          <a class="btn ghost" href="#capabilities">Explore capabilities</a>
+          <a class="btn ghost" href="#how">How it works</a>
         </div>
         <div class="hero-meta">
-          <span>Windows 10 / 11 x64</span>
-          <span>Rust + WebView2</span>
+          <span>20 ms microphone frames</span>
+          <span>&#8804;150 ms screen-change refresh</span>
           <span>Any model or local Ollama</span>
-          <span>Light + dark themes</span>
+          <span>Pause, change, resume</span>
           <span>No telemetry</span>
         </div>
       </div>
@@ -74,7 +73,7 @@
             <div class="m-title">
               <img src="assets/logo.svg" alt="">
               Aivela <span class="tag">Windows</span>
-              <span class="m-status"><i></i> Waiting for you</span>
+              <span class="m-status"><i></i> Listening</span>
             </div>
             <div class="m-body">
               <div class="m-rail">
@@ -88,26 +87,26 @@
                   <div class="m-hero-top">
                     <div class="m-avatar"><img src="assets/logo.svg" alt=""></div>
                     <div>
-                      <div class="m-name">Aivela <small>DRY-RUN</small></div>
-                      <div class="m-sub">Waiting for you · ready when you are</div>
+                      <div class="m-name">Aivela <small>LIVE</small></div>
+                      <div class="m-sub">Speaking while you are still talking</div>
                     </div>
                     <span class="m-live"><i></i> Live</span>
                   </div>
                   <div class="m-input">
                     <span class="m-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span>
-                    <span class="ph">Ask Aivela to do something…</span>
+                    <span class="ph">&#8220;Fill in the form, skip the B rows&#8221;</span>
                     <span class="m-key">Ctrl+Alt+Space</span>
                     <span class="m-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></span>
                   </div>
-                  <div class="m-seg"><span class="on">Dry-run</span><span>Background</span><span>Drive</span><span>Guide</span></div>
+                  <div class="m-seg"><span class="on">Live</span><span>Dry-run</span><span>Background</span><span>Drive</span><span>Guide</span></div>
                 </div>
                 <div class="m-card">
-                  <div class="m-card-head"><b>Current task</b><span class="m-badge">Done</span></div>
-                  <div class="m-task-title">scroll down</div>
+                  <div class="m-card-head"><b>Current task</b><span class="m-badge">Running</span></div>
+                  <div class="m-task-title">Enter the ten records, skip type B</div>
                   <div class="m-note">instant: scroll 960 540 0 360 (ok)</div>
-                  <div class="m-step"><i>✓</i> scroll 960 540 0 360</div>
+                  <div class="m-step"><i>✓</i> click &#8220;Name&#8221; field · type row 4</div>
                 </div>
-                <div class="m-answer"><b>Aivela says</b><span>Done — scrolled the page down.</span></div>
+                <div class="m-answer"><b>Aivela says</b><span>Three done. Ask me anything, or say stop.</span></div>
                 <div class="m-foot"><span>hosted services: none · stays on this PC</span><em>brain verified</em></div>
               </div>
             </div>
@@ -115,7 +114,7 @@
           <div class="m-confirm">
             <div class="m-confirm-body">
               <div class="m-confirm-top"><span>♢ Aivela needs your confirmation</span><span class="t">45 s</span></div>
-              <div class="m-confirm-sum">Press Search for: Search for Jev</div>
+              <div class="m-confirm-sum">Press Save for: row 4</div>
               <div class="m-confirm-btns"><span class="m-cancel">Cancel</span><span class="m-approve">Approve Now</span></div>
             </div>
           </div>
@@ -126,106 +125,87 @@
 
   <div class="wrap">
     <div class="stats reveal">
-      <div class="stat"><b>1 agent</b><span>One desktop app for voice, screen and action</span></div>
+      <div class="stat"><b>20 ms</b><span>microphone frames streamed while you speak</span></div>
+      <div class="stat"><b>&#8804;150 ms</b><span>from a UI change to a fresh element table</span></div>
       <div class="stat"><b>4 modes</b><span>Dry-run · Background · Drive · Guide</span></div>
       <div class="stat"><b>Any model</b><span>OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, Ollama, offline Demo</span></div>
-      <div class="stat"><b>MIT</b><span>Open source, auditable end to end</span></div>
     </div>
   </div>
 
-  <section class="block" id="why">
+  <section class="block" id="realtime">
     <div class="wrap">
       <div class="sec-head reveal">
-        <div class="kicker">Why Aivela</div>
-        <h2>An agent, not another chat app</h2>
-        <p>Most AI tools wait for you to type into a chat box. Aivela works like a desktop companion: it watches your screen, listens while you speak, plans the steps and carries them out in your real apps — and shows you exactly what it did.</p>
+        <div class="kicker">Real time</div>
+        <h2>It listens while it works</h2>
+        <p>Most AI tools make you wait for a round trip. Aivela runs perception, planning and action in one continuous loop, so the computer keeps up with the speed of speech — and you can change your mind mid-task.</p>
       </div>
       <div class="pillars reveal">
         <div class="pillar">
-          <span class="pnum">01 — SEE &amp; ACT</span>
-          <h3>From screen to done</h3>
-          <p>Aivela captures your screen, reads the accessibility tree of the target app, clicks, types, scrolls and drags — in the background without taking your pointer, or with real mouse and keyboard in Drive mode.</p>
+          <span class="pnum">01 — HEAR &amp; PLAN</span>
+          <h3>Starts before you finish the sentence</h3>
+          <p>Hold the shortcut and speak: audio streams in 20&#8201;ms frames while the planner starts emitting steps. Releasing hands over your pointer position, so &#8220;click there&#8221; lands exactly where you mean it.</p>
         </div>
         <div class="pillar">
-          <span class="pnum">02 — VOICE FIRST</span>
-          <h3>Hold to talk, or go Live</h3>
-          <p>Hold a global shortcut and speak: Aivela transcribes, plans and starts acting while you are still talking. Switch on Live for a continuous voice conversation with real-time transcripts and spoken replies.</p>
+          <span class="pnum">02 — ACT WHILE YOU TALK</span>
+          <h3>Keep talking, it keeps pace</h3>
+          <p>In Live mode Aivela listens while it speaks. Talk over it and its voice and queued actions stop instantly — the old reply never replays. Say &#8220;skip the B rows&#8221; and the running plan changes course.</p>
         </div>
         <div class="pillar">
-          <span class="pnum">03 — SAFE BY DESIGN</span>
-          <h3>You always stay in control</h3>
-          <p>Dry-run is the default. Risky actions ask on a countdown confirmation card that never approves itself. Private mode binds one app and fails closed. Press Esc twice to stop everything.</p>
-        </div>
-      </div>
-
-      <div class="table-wrap reveal" style="margin-top:26px">
-        <div class="table-scroll">
-          <table class="compare">
-            <thead>
-              <tr><th>Capability</th><th>Chat assistants</th><th>Terminal agents</th><th>Aivela</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Interface</td><td><span class="cross">✕</span>Chat box</td><td><span class="cross">✕</span>Command line</td><td><span class="tick">✓</span><strong>Assistant dashboard</strong>: task progress, answer card and activity feed — not a chat</td></tr>
-              <tr><td>Screen &amp; native apps</td><td>Browser-first</td><td>Developer tools</td><td><span class="tick">✓</span>Sees the screen and acts in Windows apps via UI Automation &amp; input</td></tr>
-              <tr><td>Voice</td><td>Optional add-on</td><td>None</td><td><span class="tick">✓</span><strong>Push-to-talk</strong> + Live voice with transcripts and TTS replies</td></tr>
-              <tr><td>Safety</td><td>Provider-side rules</td><td>Manual approvals</td><td><span class="tick">✓</span>Local safety gate, <strong>countdown confirmations</strong>, fail-closed Private mode, Esc twice</td></tr>
-              <tr><td>On-screen presence</td><td>None</td><td>None</td><td><span class="tick">✓</span>Transparent click-through overlay: pointer, circles, arrows, highlights and ink</td></tr>
-              <tr><td>Models</td><td>Vendor-locked</td><td>Any</td><td><span class="tick">✓</span>Any model, including local Ollama or the offline Demo</td></tr>
-              <tr><td>Price</td><td>Monthly subscription</td><td>Free / open</td><td><span class="tick">✓</span>Free and open source (MIT) — you pay only your model usage</td></tr>
-            </tbody>
-          </table>
+          <span class="pnum">03 — PAUSE · CHANGE · RESUME</span>
+          <h3>Interruptions are first-class</h3>
+          <p>Pause freezes new dispatch but lets writes land safely; update swaps the plan with a new revision; resume re-checks the last step against the live screen. A restart lists unfinished work and asks before redoing anything.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="features">
+  <section class="block" id="capabilities">
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="kicker">Capabilities</div>
-        <h2>Built for real desktop work</h2>
-        <p>A voice-and-screen agent is only useful if it is fast, safe and pleasant to live with. These are the pieces Aivela brings together.</p>
+        <h2>What it does while you watch</h2>
+        <p>A real-time agent is only useful if every part keeps up: hearing, seeing, deciding and stopping. These are the pieces working together.</p>
       </div>
       <div class="features">
         <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg></div>
-          <h3>Assistant dashboard</h3>
-          <p>Light-first teal-to-sky-blue interface with a dark theme: slim icon rail, command bar, current-task timeline, answer card and activity feed — an agent workspace, not a chat.</p>
-        </div>
-        <div class="feature reveal">
           <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></div>
-          <h3>Push-to-talk voice</h3>
-          <p>Hold Ctrl+Alt+Space and speak. A low-level hook that never swallows keys feeds WASAPI audio into 20 ms frames, and releasing carries your pointer position for instant commands.</p>
+          <h3>Push-to-talk, 20&#8201;ms frames</h3>
+          <p>A global low-level hook that never swallows keys drives WASAPI capture into 24&#8201;kHz mono PCM, streamed as 20&#8201;ms chunks. Speech recognition and planning begin before you release the key.</p>
         </div>
         <div class="feature reveal">
           <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></div>
-          <h3>Live voice</h3>
-          <p>Always-on streaming to a Live model with real-time transcripts, activity indicators and spoken replies through your speakers.</p>
+          <h3>Full-duplex Live voice</h3>
+          <p>Always-on streaming with rolling transcripts, spoken replies through your speakers, and instant barge-in: your voice cuts off its audio and drops the old reply's buffered playback.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/><path d="M7 11h3l2-3 2 5 2-2h1"/></svg></div>
+          <h3>Event-driven screen refresh</h3>
+          <p>Focus, structure and property changes on the target window are marked without reading control contents, coalesced for 150&#8201;ms and turned into exactly one fresh table. The model reacts as the screen changes, not a cycle later.</p>
         </div>
         <div class="feature reveal">
           <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-          <h3>Confirmations that ask</h3>
-          <p>A floating card with a countdown before anything risky. It never self-approves, keys typed before it appeared cannot answer it, and a timeout is a denial.</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
-          <h3>Overlay &amp; drawing</h3>
-          <p>A transparent, click-through overlay draws the companion pointer, circles, arrows and highlights — excluded from captures so it never pollutes what the model sees.</p>
+          <h3>Tasks you can steer</h3>
+          <p>Pause stops new steps, update applies a revised plan with a new revision, resume verifies the last write against the live screen before continuing, and stop kills everything locally first.</p>
         </div>
         <div class="feature reveal">
           <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg></div>
-          <h3>Any model you choose</h3>
-          <p>OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local Ollama or LM Studio, or the scripted offline Demo for a first look with no key at all.</p>
+          <h3>Recovery you can trust</h3>
+          <p>Every prepared, executing, succeeded, failed and unknown action is journaled. After a crash or a restart, Aivela lists unfinished work and classifies each item — skip, execute, observe or needs-human — before touching the app again.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="14" rx="2.5"/><path d="M8 8h8M8 12h5M8 16h3"/><path d="M16 16l4 4M20 16l-4 4"/></svg></div>
+          <h3>Restricted MCP tools</h3>
+          <p>Observe, act and stop are exposed to coding agents through one strict bridge: per-session binding, no fallback to a fake session, writes routed through the single task runtime — never a second lock in a subprocess.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+          <h3>Private mode, fail-closed</h3>
+          <p>Bind one app instance and mask everything else. Password fields are never read, the window disappearing fails closed, and Esc twice stops everything and releases held keys.</p>
         </div>
         <div class="feature reveal">
           <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9.5"/></svg></div>
-          <h3>Private mode &amp; safety</h3>
-          <p>Bind one app instance, mask everything else, never read password fields, fail closed when the window disappears, and press Esc twice to stop everything and release held keys.</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z"/><path d="M9 9h6M9 13h4"/></svg></div>
-          <h3>Brain lifecycle &amp; keys</h3>
-          <p>The app starts its own local brain with a one-time owner token, stores API keys in Windows Credential Manager, passes them only to the child process, and stops the brain on exit.</p>
+          <h3>Any model, or fully local</h3>
+          <p>OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, local Ollama or LM Studio, plus the offline demo with no key. Keys stay in Windows Credential Manager; optional OpenCode runtime drives long sessions with the same task control.</p>
         </div>
       </div>
     </div>
@@ -234,44 +214,39 @@
   <section class="block" id="preview">
     <div class="wrap">
       <div class="sec-head reveal">
-        <div class="kicker">Preview</div>
-        <h2>Designed for focus, not chatter</h2>
-        <p>A fresh light palette with an optional dark theme. Three in-app views keep everything close: the Assistant workspace, History and Settings.</p>
+        <div class="kicker">In use</div>
+        <h2>The loop you can watch</h2>
+        <p>Live status, step timeline, confirmations and history are all visible while the agent works — you are never asked to trust a black box.</p>
       </div>
       <div class="preview-grid reveal">
         <figure class="mini-card" style="margin:0">
           <div class="mini-art">
-            <div class="row"><span>History</span><small>2 tasks</small></div>
-            <div class="row plain"><span>scroll down</span><small>Done</small></div>
-            <div class="row plain"><span>Open Notepad and type hello</span><small>Done</small></div>
+            <div class="row"><span>Live task</span><small>Running</small></div>
+            <div class="row plain"><span>click Name · type row 4</span><small>ok</small></div>
+            <div class="row plain"><span>click Save</span><small>pending</small></div>
           </div>
-          <figcaption><h3>History</h3>Past tasks as collapsible cards with state badges and notes — no scrolling through a chat transcript.</figcaption>
-        </figure>
-        <figure class="mini-card" style="margin:0">
-          <div class="mini-art">
-            <div class="mini-tabs"><span class="on">Model &amp; keys</span><span>Voice</span><span>Behavior</span></div>
-            <div class="mini-field"><b>Provider</b>OpenRouter</div>
-            <div class="mini-field"><b>API key</b>Saved in Windows Credential Manager</div>
-          </div>
-          <figcaption><h3>Settings</h3>An in-app settings page with Model &amp; keys, Voice and Behavior tabs — provider, keys, speech-to-text, shortcut and consent.</figcaption>
+          <figcaption><h3>Step timeline</h3>Each command appears as it executes, with success or failure shown next to it.</figcaption>
         </figure>
         <figure class="mini-card" style="margin:0">
           <div class="mini-art">
             <div class="mini-confirm">
               <div class="in">
-                <div class="top"><span>♢ Aivela needs your confirmation</span><span>30 s</span></div>
-                <div class="sum">Press Search for: Search for Jev</div>
+                <div class="top"><span>♢ Needs confirmation</span><span>30 s</span></div>
+                <div class="sum">Press Save for: row 4</div>
                 <div class="btns"><span class="m-cancel">Cancel</span><span class="m-approve">Approve Now</span></div>
               </div>
             </div>
           </div>
-          <figcaption><h3>Confirmation card</h3>Always-on-top, with a countdown. Only a click approves; letting it run out is a no.</figcaption>
+          <figcaption><h3>Countdown confirmation</h3>Risky actions pause on an always-on-top card. Only your click approves; a timeout denies.</figcaption>
         </figure>
-      </div>
-      <div class="dark-strip reveal">
-        <b>Light by default, dark when you want it.</b>
-        <span>One click on the rail switches the palette, and Aivela remembers your choice.</span>
-        <span class="swatch" aria-hidden="true"><i style="background:#f5f9fd"></i><i style="background:#d3e1ef"></i><i style="background:#2f8bfd"></i><i style="background:#12b8a6"></i><i style="background:#10203a"></i></span>
+        <figure class="mini-card" style="margin:0">
+          <div class="mini-art">
+            <div class="mini-tabs"><span class="on">Recovery</span><span>History</span></div>
+            <div class="mini-field"><b>Interrupted</b>row 7 · unknown outcome</div>
+            <div class="mini-field"><b>Decision</b>verify last write, then continue</div>
+          </div>
+          <figcaption><h3>Recovery ledger</h3>After a restart, unfinished items are listed and classified — nothing is silently replayed.</figcaption>
+        </figure>
       </div>
     </div>
   </section>
@@ -280,37 +255,38 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="kicker">How it works</div>
-        <h2>Desktop shell in Rust, brain stays Python</h2>
-        <p>One native executable owns the windows, tray, hooks, audio and overlay. It reuses the shared Rust client core and real Windows APIs, and talks to the local Python brain over a loopback WebSocket with media frames.</p>
+        <h2>One loop, two processes, nothing hidden</h2>
+        <p>A native Windows shell owns input, screen, windows and audio. A local Python runtime plans, checks safety, journals and can drive an OpenCode session. They talk over a loopback socket on 127.0.0.1.</p>
       </div>
       <div class="arch reveal">
         <div class="arch-box">
           <h3>Aivela desktop shell</h3>
           <p class="sub">Native Rust · WebView2 + Win32</p>
           <div class="arch-app-grid">
-            <div class="node"><b>Assistant UI</b>Dashboard, History, Settings, onboarding, light/dark themes</div>
+            <div class="node"><b>Assistant workspace</b>Live status, task timeline, confirmations, history</div>
             <div class="node"><b>Tray &amp; single instance</b>Native tray menu, mutex, launch at login</div>
-            <div class="node"><b>PTT hook + WASAPI</b>Global Ctrl+Alt+Space, 24 kHz PCM16 chunks</div>
+            <div class="node"><b>PTT hook + WASAPI</b>Global shortcut, 24&#8201;kHz PCM16, 20&#8201;ms frames</div>
             <div class="node"><b>Voice replies</b>Live <code>voice_out</code> playback and SAPI spoken replies</div>
-            <div class="node"><b>Overlay window</b>Transparent, click-through, excluded from captures</div>
-            <div class="node"><b>Confirmation card</b>Always-on-top countdown, never self-approves</div>
-            <div class="node wide accent"><b>Session worker</b>Shared client core + real Windows backends: screen capture, UI Automation, SendInput, low-level hooks, mode gate, safety gate and privacy guard</div>
+            <div class="node"><b>UI Automation events</b>Focus, structure and property changes → 150&#8201;ms coalesced refresh</div>
+            <div class="node"><b>Overlay &amp; confirmations</b>Click-through drawing, always-on-top countdown cards</div>
+            <div class="node wide accent"><b>Session worker</b>Shared client core + real Windows backends: capture, UI Automation, SendInput, low-level hooks, mode gate, safety gate, privacy guard</div>
           </div>
         </div>
         <div class="arch-link" aria-hidden="true"><div class="line"></div><span>loopback WebSocket + media frames</span><div class="line"></div></div>
         <div class="arch-box">
-          <h3>Python brain</h3>
-          <p class="sub">Started by the app with a fresh owner token</p>
+          <h3>Aivela runtime</h3>
+          <p class="sub">Local Python brain, started with a fresh owner token</p>
           <div class="brain-list">
-            <div class="node"><b>Planner</b>Streams one command per line as it thinks</div>
-            <div class="node"><b>Safety gate</b>Local rules first; confirms risky actions</div>
-            <div class="node"><b>Speech-to-text</b>Hosted or local, for push-to-talk and Live</div>
-            <div class="node"><b>Live voice</b>Real-time voice and screen interaction</div>
+            <div class="node"><b>Planner</b>Streams commands one per line as it thinks</div>
+            <div class="node"><b>Safety gate</b>Local rules first; confirms risky actions; fail-closed</div>
+            <div class="node"><b>Task runtime &amp; journal</b>One writer at a time; pause, update, resume, cancel; every action logged</div>
+            <div class="node"><b>OpenCode runtime (optional)</b>Long sessions delegated through a restricted, strictly bound tool bridge</div>
+            <div class="node"><b>Speech-to-text / Live voice</b>Hosted or local STT, full-duplex streaming, spoken replies</div>
           </div>
           <div class="providers"><b>Works with any model:</b> OpenAI · Anthropic · Gemini · OpenRouter · DeepSeek · local Ollama / LM Studio · offline Demo</div>
         </div>
       </div>
-      <p class="arch-note reveal">Model providers never see a key from disk: keys come from Windows Credential Manager and are injected only into the brain child process environment. The brain exits when the app exits.</p>
+      <p class="arch-note reveal">Model providers never see a key from disk: keys come from Windows Credential Manager and are injected only into the local child process environment. Nothing is captured or sent before you agree, and there is no telemetry.</p>
     </div>
   </section>
 
@@ -318,24 +294,24 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="kicker">Roadmap</div>
-        <h2>A new independent product, built in the open</h2>
-        <p>Aivela launches as its own independent agent product, evolving our open-source Windows desktop agent work into a focused brand, capable software and a public roadmap.</p>
+        <h2>Built in the open, moving fast</h2>
+        <p>Aivela grows out of a working open-source Windows desktop agent. The foundation is public today; the preview build and deeper agent capability follow.</p>
       </div>
       <div class="status-grid">
         <div class="status-card reveal">
           <span class="tag now">Now</span>
-          <h3>Open-source foundation</h3>
-          <p>Our Windows desktop agent already works end to end: push-to-talk, Live voice, confirmations, Private mode, overlay drawing and the fresh assistant dashboard. The MIT source is public on GitHub.</p>
+          <h3>Real-time foundation</h3>
+          <p>Push-to-talk, full-duplex Live, event-driven UI refresh, background and Drive modes, confirmations, private mode, task steering and recovery are implemented and tested in the open.</p>
         </div>
         <div class="status-card reveal">
           <span class="tag next">Next</span>
-          <h3>Aivela rebrand &amp; first preview</h3>
-          <p>Move the desktop agent under the Aivela identity: application name, icon, onboarding, signed installer and the first public Aivela preview build.</p>
+          <h3>First preview build</h3>
+          <p>Signed installer, the Aivela onboarding flow and the first public preview. Windows 10 / 11 x64, light and dark themes.</p>
         </div>
         <div class="status-card reveal">
           <span class="tag plan">Then</span>
           <h3>Deeper agent capability</h3>
-          <p>Richer overlay grammar (boxes, steps, labels, ink), multi-monitor support, routines, better memory of apps and a smoother Live conversation loop.</p>
+          <p>Richer overlay grammar, multi-monitor coverage, routines, better memory of apps and documents, and a smoother Live conversation loop.</p>
         </div>
         <div class="status-card reveal">
           <span class="tag open">Open</span>
@@ -350,28 +326,28 @@
     <div class="wrap">
       <div class="sec-head reveal">
         <div class="kicker">FAQ</div>
-        <h2>Questions, answered</h2>
+        <h2>Straight answers</h2>
       </div>
       <div class="faq reveal">
         <details open>
-          <summary>What exactly is Aivela?</summary>
-          <p>Aivela is a desktop agent for Windows: it streams your screen, listens to your voice or typed request, plans the steps with the model you choose, and performs them in your apps (clicking, typing, scrolling) while showing its progress and asking before anything risky.</p>
+          <summary>What makes Aivela real-time?</summary>
+          <p>Audio is captured in 20&#8201;ms frames and planning starts while you are still speaking. Screen changes reach the model within a coalesced 150&#8201;ms refresh, and in Live mode the assistant listens while it talks — so interrupting, redirecting and pausing happen during the work, not after it.</p>
         </details>
         <details>
-          <summary>Is it a chat app?</summary>
-          <p>No. Aivela is designed as an assistant workspace: a slim icon rail, a command bar, a current-task card with a step timeline, an answer card and an activity feed. History and Settings are dedicated in-app views, not a conversation log.</p>
+          <summary>Can I change my mind mid-task?</summary>
+          <p>Yes. Pause stops new steps while letting in-flight writes land safely, update applies a revised plan, and stop halts everything immediately. Every action is journaled, so a restart can show what was left unfinished and ask before continuing.</p>
         </details>
         <details>
           <summary>Which models can I use?</summary>
-          <p>OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, a local model through Ollama or LM Studio, or the scripted offline Demo that needs no key or network. Keys live in Windows Credential Manager and are handed only to the local brain process.</p>
+          <p>OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, a local model through Ollama or LM Studio, or the scripted offline Demo that needs no key or network. Keys live in Windows Credential Manager and are handed only to the local runtime.</p>
         </details>
         <details>
-          <summary>Do I need to worry about it acting on its own?</summary>
-          <p>Dry-run is the default: it plans every step and posts nothing. Risky actions require an explicit click on a countdown confirmation card; Private mode binds one app and fails closed; password fields are never read; and Esc twice stops everything at any time.</p>
+          <summary>What stops it from doing something wrong?</summary>
+          <p>Dry-run is the default, risky actions require a click on a countdown card that never self-approves, private mode binds one app and fails closed, password fields are never read, and Esc twice stops everything at any moment.</p>
         </details>
         <details>
-          <summary>What is the current status?</summary>
-          <p>Aivela is being launched as a new independent product built on our working open-source Windows desktop agent. The source and roadmap are public on <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">github.com/jihanuo/aivela</a>.</p>
+          <summary>Does my screen leave the computer?</summary>
+          <p>Only when you approve a provider. Before the first frame to any hosted service Aivela names every recipient and asks once; capture can be limited to one app; and there is no telemetry.</p>
         </details>
       </div>
     </div>
@@ -383,7 +359,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Aivela</a>
-        <p>The open-source desktop voice-and-screen agent. Talk, it clicks.</p>
+        <p>The real-time voice-and-screen agent for Windows. Talk, it clicks — and it keeps up.</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
@@ -395,8 +371,8 @@
         </div>
         <div class="foot-col">
           <h4>Sections</h4>
-          <a href="#why">Why Aivela</a>
-          <a href="#features">Features</a>
+          <a href="#realtime">Real time</a>
+          <a href="#capabilities">Capabilities</a>
           <a href="#how">How it works</a>
           <a href="#roadmap">Roadmap</a>
         </div>
