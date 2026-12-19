@@ -15,6 +15,11 @@ local Session after an authentication failure.
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -122,35 +127,93 @@ class RestrictedBridge:
         return await self.inner.call(op, **args)
 
 
-def build(pipeline: RestrictedBridge, *, host: str = "127.0.0.1", port: int = 8766):
-    """The MCP server with exactly the policy's tools registered. Tools the
-    policy does not name are not registered at all, and the bridge refuses
-    their ops even if a client sends them."""
+def restricted_bridge(policy: ToolPolicy | None = None, expected_session: str | None = None) -> RestrictedBridge:
+    """The MCP bridge for the model's tools, bound to this brain's session."""
+    kwargs = {"expected_session": expected_session} if expected_session else {}
+    return RestrictedBridge(policy, **kwargs)
+
+
+def _enforce_policy(m, pipeline: RestrictedBridge) -> None:
+    """Make the policy hold at call time, not just at discovery time.
+
+    Two independent checks, both on the live call path: the tool must be one
+    the policy names (unknown ones are removed), its arguments must satisfy
+    ``ToolPolicy.validate`` (wrapping the tool callable), and the bridge
+    refuses ops the registered tools do not back. The public Freefall server
+    registers every tool; this is where the task's narrower set is enforced.
+    """
     policy = pipeline.policy
-    m = build_mcp(pipeline.inner, host, port)
-    # Unregister everything the policy does not name, so the model cannot
-    # even discover it; the bridge refuses the op as a second line.
     for name in list(m._tool_manager._tools.keys()):
         if name not in policy.registered():
             m.remove_tool(name)
+            continue
+        tool = m._tool_manager._tools[name]
+        original = tool.fn
+
+        async def guarded(*args, __name=name, __original=original, **kwargs):
+            # The MCP SDK calls a tool with its validated keyword arguments.
+            pipeline.policy.validate(__name, dict(kwargs))
+            return await __original(*args, **kwargs)
+
+        tool.fn = guarded
+
+
+def build(pipeline: RestrictedBridge, *, host: str = "127.0.0.1", port: int = 8766):
+    """The MCP server with exactly the policy's tools registered, every call
+    checked in the restricted bridge before anything reaches the brain. Tools
+    the policy does not name are not registered at all, so the model cannot
+    even discover them."""
+    # The bridge itself is handed to the public builder: its ``call`` runs the
+    # op allowlist, so the restricted checks cannot be bypassed by registering
+    # a tool and then calling the bridge underneath.
+    m = build_mcp(pipeline, host, port)
+    _enforce_policy(m, pipeline)
     return m
 
 
-def opencode_mcp_config(port: int, token: str, python: str = "python") -> dict:
-    """The OpenCode MCP server entry that starts this restricted server."""
+def _absolute_interpreter(python: str | None) -> str:
+    """The interpreter that runs the MCP entry: the caller's absolute path, or
+    this process's executable. A bare name is refused rather than resolved
+    against PATH, so a different Python can never be picked by accident."""
+    candidate = sys.executable if python is None else python
+    path = Path(candidate)
+    if not path.is_absolute():
+        raise ValueError(f"the MCP interpreter must be an absolute path, not {candidate!r}")
+    return str(path)
+
+
+def opencode_mcp_config(
+    port: int,
+    token: str,
+    python: str | None = None,
+    expected_session: str | None = None,
+) -> dict:
+    """The OpenCode MCP server entry that starts this restricted server.
+
+    ``python`` is the Brain interpreter's absolute path (the bootstrap passes
+    ``sys.executable`` of the running app); ``expected_session`` is the app
+    session id the bridge must see in the brain's answer, when the caller
+    knows it."""
     if len(token) < 32 or not token.isascii() or " " in token:
         raise ValueError("the MCP token must be 32+ printable ASCII characters without spaces")
+    if expected_session is not None and (
+        not isinstance(expected_session, str) or not expected_session.strip() or not expected_session.isascii()
+    ):
+        raise ValueError("expected_session must be a non-empty ASCII app session id")
+    environment = {
+        "FREEFALL_MCP_STRICT": "1",
+        "FREEFALL_MCP_TOKEN": token,
+        "FREEFALL_PORT": str(port),
+    }
+    if expected_session:
+        environment["FREEFALL_MCP_EXPECTED_SESSION"] = expected_session
     return {
         "mcp": {
             "aivela-desktop": {
                 "type": "local",
-                "command": [python, "-m", "freefall.mcp"],
+                "command": [_absolute_interpreter(python), "-m", "aivela.integration.mcp_server"],
                 "enabled": True,
-                "environment": {
-                    "FREEFALL_MCP_STRICT": "1",
-                    "FREEFALL_MCP_TOKEN": token,
-                    "FREEFALL_PORT": str(port),
-                },
+                "environment": environment,
             }
         }
     }
@@ -175,20 +238,61 @@ def opencode_restriction_config() -> dict:
             "edit": "deny",
             "bash": "deny",
             "webfetch": "deny",
-            "task": False,
+            # No "task": false here: OpenCode 1.19.6 rejects a bare false where
+            # it expects a PermissionRuleConfig, and the task tool is already
+            # disabled under "tools" above.
         },
     }
 
 
+def _restrict_access(path: Path) -> None:
+    """Best effort: this file carries a token. POSIX gets 0600; Windows drops
+    the inherited permissions and leaves the current user read-only access.
+    A failure here never blocks startup; the file is removed on exit anyway."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    if os.name != "nt":
+        return
+    user = os.environ.get("USERNAME")
+    if not user or shutil.which("icacls") is None:
+        return
+    account = f"{os.environ['USERDOMAIN']}\\{user}" if os.environ.get("USERDOMAIN") else user
+    try:
+        subprocess.run(
+            ["icacls", str(path), "/inheritance:r", "/grant:r", f"{account}:R"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def write_opencode_config(config_dir: str | Path, mcp: dict, restriction: dict | None = None) -> Path:
     """Write the isolated ``opencode.json`` and verify it cannot reopen the
-    closed permissions (no shell/write tools, no other MCP, no allow-all)."""
+    closed permissions (no shell/write tools, no other MCP, no allow-all).
+
+    Written atomically and with narrowed access, because the file carries the
+    brain token; a temporary left by a crashed earlier run is removed."""
     restriction = restriction or opencode_restriction_config()
     merged = {**restriction, **mcp}
     assert_restricted(merged)
     path = Path(config_dir) / "opencode.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    for stale in path.parent.glob(path.name + ".*.tmp"):
+        stale.unlink(missing_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(merged, fh, indent=2)
+        _restrict_access(Path(tmp_name))
+        os.replace(tmp_name, path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return path
 
 
@@ -196,17 +300,42 @@ def assert_restricted(cfg: dict) -> None:
     """Refuse a configuration that would give the model more than the task
     tools: a shell/write tool, an extra MCP server, an allow-all permission."""
     tools = cfg.get("tools", {})
+    if not isinstance(tools, dict):
+        raise PermissionDenied("tools must be an object")
     for name in ("shell", "bash", "write", "edit", "multiedit", "task"):
         if tools.get(name) not in (False, None):
             raise PermissionDenied(f"tool '{name}' must stay disabled")
     servers = cfg.get("mcp", {})
+    if not isinstance(servers, dict):
+        raise PermissionDenied("mcp must be an object")
     if set(servers) - {"aivela-desktop"}:
         raise PermissionDenied("no other MCP server may be configured")
     if "aivela-desktop" in servers:
-        env = servers["aivela-desktop"].get("environment", {})
+        entry = servers["aivela-desktop"]
+        if not isinstance(entry, dict):
+            raise PermissionDenied("the desktop MCP server entry must be an object")
+        env = entry.get("environment", {})
+        if not isinstance(env, dict):
+            raise PermissionDenied("the desktop MCP environment must be an object")
         if env.get("FREEFALL_MCP_STRICT") != "1":
             raise PermissionDenied("the desktop MCP server must run in strict mode")
+        command = entry.get("command")
+        if not isinstance(command, list) or command[1:] != ["-m", "aivela.integration.mcp_server"]:
+            raise PermissionDenied("the desktop MCP server must run aivela.integration.mcp_server")
+        if not Path(command[0]).is_absolute():
+            raise PermissionDenied("the desktop MCP interpreter must be an absolute path")
+        port = env.get("FREEFALL_PORT")
+        if not isinstance(port, str) or not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise PermissionDenied("the desktop MCP server needs the brain control port")
+        token = env.get("FREEFALL_MCP_TOKEN")
+        if not isinstance(token, str) or len(token) < 32 or not token.isascii() or " " in token:
+            raise PermissionDenied("the desktop MCP server needs the brain token")
+        session = env.get("FREEFALL_MCP_EXPECTED_SESSION")
+        if session is not None and (not isinstance(session, str) or not session.strip() or not session.isascii()):
+            raise PermissionDenied("FREEFALL_MCP_EXPECTED_SESSION must be a non-empty ASCII session id")
     permission = cfg.get("permission", {})
+    if not isinstance(permission, dict):
+        raise PermissionDenied("permission must be an object")
     for key in ("edit", "bash", "webfetch"):
         if permission.get(key) not in ("deny", False, None):
             raise PermissionDenied(f"permission '{key}' must stay denied")

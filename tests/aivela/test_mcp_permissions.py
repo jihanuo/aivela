@@ -3,11 +3,18 @@ the bridge before it reaches the brain."""
 
 import asyncio
 import json
+import sys
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 
-from aivela.integration.bootstrap import Settings, bootstrap, restricted_bridge
+from aivela.integration.bootstrap import (
+    Settings,
+    bootstrap,
+    prepare_opencode_config,
+    restricted_bridge,
+)
 from aivela.integration.mcp import (
     NEVER,
     PermissionDenied,
@@ -122,6 +129,67 @@ def test_the_bridge_is_strict_by_construction():
 
 
 TOKEN = "a" * 40
+ABS_PYTHON = str(Path(sys.executable).resolve())
+
+
+def test_the_opencode_mcp_command_runs_the_aivela_entry_with_an_absolute_interpreter():
+    cfg = opencode_mcp_config(8766, TOKEN, python=ABS_PYTHON)
+    assert cfg["mcp"]["aivela-desktop"]["command"] == [ABS_PYTHON, "-m", "aivela.integration.mcp_server"]
+    # The default is this process's executable, and it is absolute.
+    default = opencode_mcp_config(8766, TOKEN)["mcp"]["aivela-desktop"]["command"]
+    assert Path(default[0]).is_absolute() and default[1:] == ["-m", "aivela.integration.mcp_server"]
+    # A bare name is refused: no PATH lookup picks a different interpreter.
+    with pytest.raises(ValueError):
+        opencode_mcp_config(8766, TOKEN, python="python")
+
+
+def test_the_old_public_freefall_entry_is_gone():
+    blob = json.dumps(opencode_mcp_config(8766, TOKEN, python=ABS_PYTHON))
+    assert "freefall.mcp" not in blob
+    assert "aivela.integration.mcp_server" in blob
+
+
+def test_the_expected_session_reaches_the_child_environment():
+    cfg = opencode_mcp_config(8766, TOKEN, python=ABS_PYTHON, expected_session="s_app")
+    env = cfg["mcp"]["aivela-desktop"]["environment"]
+    assert env["FREEFALL_MCP_EXPECTED_SESSION"] == "s_app"
+    without = opencode_mcp_config(8766, TOKEN, python=ABS_PYTHON)["mcp"]["aivela-desktop"]["environment"]
+    assert "FREEFALL_MCP_EXPECTED_SESSION" not in without
+    with pytest.raises(ValueError):
+        opencode_mcp_config(8766, TOKEN, python=ABS_PYTHON, expected_session="   ")
+
+
+GOOD_ENV = {
+    "FREEFALL_MCP_STRICT": "1",
+    "FREEFALL_MCP_TOKEN": TOKEN,
+    "FREEFALL_PORT": "8766",
+}
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        # The R0 bug: the public package entry, with a relative interpreter.
+        {"command": ["python", "-m", "freefall.mcp"], "environment": GOOD_ENV},
+        {"command": [ABS_PYTHON, "-m", "freefall.mcp"], "environment": GOOD_ENV},
+        {"command": ["python", "-m", "aivela.integration.mcp_server"], "environment": GOOD_ENV},
+        {
+            "command": [ABS_PYTHON, "-m", "aivela.integration.mcp_server"],
+            "environment": {**GOOD_ENV, "FREEFALL_PORT": "0"},
+        },
+        {
+            "command": [ABS_PYTHON, "-m", "aivela.integration.mcp_server"],
+            "environment": {**GOOD_ENV, "FREEFALL_MCP_TOKEN": "short"},
+        },
+        {
+            "command": [ABS_PYTHON, "-m", "aivela.integration.mcp_server"],
+            "environment": {**GOOD_ENV, "FREEFALL_MCP_EXPECTED_SESSION": " "},
+        },
+    ],
+)
+def test_an_invalid_desktop_mcp_entry_is_refused(entry):
+    with pytest.raises(PermissionDenied):
+        assert_restricted({"mcp": {"aivela-desktop": entry}})
 
 
 def test_the_opencode_mcp_config_is_strict_and_the_restriction_closes_everything():
@@ -189,3 +257,117 @@ def test_an_unknown_setting_or_backend_is_refused():
         Settings.from_config({"desktop_state": True})
     s = Settings.from_config({"planner_backend": "opencode", "task_control_enabled": True})
     assert s.planner_backend == "opencode" and s.task_control_enabled and not s.desktop_state_enabled
+
+
+# ------------------------------------------------------- R0 config ordering
+
+
+def _fake_opencode(monkeypatch, events, *, fail: bool = False):
+    """Bootstrap's OpenCode collaborators, recording when the child starts."""
+    import importlib
+
+    boot = importlib.import_module("aivela.integration.bootstrap")
+
+    class FakeServer:
+        def __init__(self, config):
+            self.config = config
+            self.base_url = "http://127.0.0.1:9"
+            self.password = "pw"
+
+        async def start(self):
+            events.append(("config_written", (self.config.config_dir / "opencode.json").is_file()))
+            if fail:
+                raise RuntimeError("the child refused to start")
+            return None
+
+        async def stop(self):
+            events.append(("stopped",))
+
+    class FakeClient:
+        def __init__(self, base_url, password):
+            pass
+
+        async def health(self):
+            return {"healthy": True, "version": "1.19.6"}
+
+        def check_version(self, health):
+            pass
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(boot, "OpenCodeServer", FakeServer)
+    monkeypatch.setattr(boot, "OpenCodeClient", FakeClient)
+    return boot
+
+
+def test_bootstrap_prepares_the_config_before_the_child_starts(tmp_path, monkeypatch):
+    events = []
+    boot = _fake_opencode(monkeypatch, events)
+    exe = tmp_path / "opencode.exe"
+    exe.write_bytes(b"MZ")
+    captured = {}
+
+    async def run():
+        rt = await boot.bootstrap(
+            Settings(planner_backend="opencode", opencode_bin=str(exe)),
+            config_dir=tmp_path / "c",
+            workdir=tmp_path / "w",
+            data_dir=tmp_path / "d",
+            mcp_port=8766,
+            mcp_token=TOKEN,
+            expected_session="s_app",
+        )
+        captured["rt"] = rt
+        captured["mcp_config"] = rt.mcp_config
+        captured["config"] = (tmp_path / "c" / "opencode-config" / "opencode.json").read_text(encoding="utf-8")
+        await rt.close()
+
+    asyncio.run(run())
+    rt = captured["rt"]
+    entry = json.loads(captured["config"])["mcp"]["aivela-desktop"]
+    assert entry["command"][1:] == ["-m", "aivela.integration.mcp_server"]
+    assert Path(entry["command"][0]).is_absolute()
+    assert entry["environment"]["FREEFALL_MCP_EXPECTED_SESSION"] == "s_app"
+    # The config existed before the spawn, and the token file is gone on exit.
+    assert events[0] == ("config_written", True)
+    assert ("stopped",) in events
+    assert rt.expected_session == "s_app" and captured["mcp_config"] is not None
+    assert not (tmp_path / "c" / "opencode-config" / "opencode.json").exists()
+
+
+def test_a_failed_child_startup_leaves_no_token_config_behind(tmp_path, monkeypatch):
+    events = []
+    boot = _fake_opencode(monkeypatch, events, fail=True)
+    exe = tmp_path / "opencode.exe"
+    exe.write_bytes(b"MZ")
+
+    async def run():
+        with pytest.raises(RuntimeError, match="refused to start"):
+            await boot.bootstrap(
+                Settings(planner_backend="opencode", opencode_bin=str(exe)),
+                config_dir=tmp_path / "c",
+                workdir=tmp_path / "w",
+                data_dir=tmp_path / "d",
+                mcp_port=8766,
+                mcp_token=TOKEN,
+            )
+
+    asyncio.run(run())
+    assert events[0] == ("config_written", True)  # prepared first, then cleaned up
+    assert not (tmp_path / "c" / "opencode-config" / "opencode.json").exists()
+
+
+def test_prepare_opencode_config_replaces_stale_and_cleans_when_mcp_is_absent(tmp_path):
+    d = tmp_path / "c"
+    d.mkdir()
+    stale = d / "opencode.json"
+    stale.write_text(json.dumps({"mcp": {"old": {}}}), encoding="utf-8")
+    written = prepare_opencode_config(d, mcp_port=8766, mcp_token=TOKEN, mcp_python=ABS_PYTHON)
+    assert written == stale
+    saved = json.loads(stale.read_text(encoding="utf-8"))
+    assert saved["mcp"]["aivela-desktop"]["command"] == [ABS_PYTHON, "-m", "aivela.integration.mcp_server"]
+    assert set(saved["mcp"]) == {"aivela-desktop"}
+    # No MCP configured: another instance's config must not survive.
+    assert prepare_opencode_config(d) is None
+    assert not stale.exists()
