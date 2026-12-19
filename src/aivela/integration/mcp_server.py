@@ -14,6 +14,11 @@ The environment is the contract with ``opencode_mcp_config``:
   ``control-<port>.json`` under the user profile.
 - ``FREEFALL_MCP_EXPECTED_SESSION``: optional, the app session id the brain's
   answer must name. An expected session implies strict binding.
+- ``AIVELA_TASK_CONTROL_PORT`` / ``AIVELA_TASK_CONTROL_TOKEN``: the loopback
+  task-control entry in the Aivela main process. When both are present every
+  desktop-touching tool goes through it (TaskRuntime.run_action); the child
+  holds no task table of its own. If the entry cannot be reached at startup
+  the child exits instead of falling back to the brain's act endpoint.
 
 A missing, malformed or stale endpoint, a token that does not match, or an
 unknown port refuses startup: there is no local fallback session.
@@ -21,6 +26,7 @@ unknown port refuses startup: there is no local fallback session.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import os
@@ -29,12 +35,16 @@ import sys
 from freefall.mcp import Bridge
 from freefall.server import socket_path
 
-from .mcp import ToolPolicy, build, restricted_bridge
+from .mcp import PermissionDenied, ToolPolicy, build, restricted_bridge
+from .task_control import TaskControlClient, TaskControlError
 
 STRICT_ENV = "FREEFALL_MCP_STRICT"
 TOKEN_ENV = "FREEFALL_MCP_TOKEN"
 PORT_ENV = "FREEFALL_PORT"
 SESSION_ENV = "FREEFALL_MCP_EXPECTED_SESSION"
+CONTROL_HOST = "127.0.0.1"
+CONTROL_PORT_ENV = "AIVELA_TASK_CONTROL_PORT"
+CONTROL_TOKEN_ENV = "AIVELA_TASK_CONTROL_TOKEN"
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
 
@@ -58,11 +68,37 @@ def _verify_endpoint(port: int, token: str) -> None:
         raise ValueError(f"{path.name} belongs to another brain run: its token does not match")
 
 
+def dispatch_from_env(env: dict[str, str]) -> TaskControlClient | None:
+    """The loopback task-control client the environment names, or None.
+
+    Both variables must come together, the token must be well formed, and a
+    dispatch requires the expected Brain session: without it a call could not
+    be attributed to one active write task, so it is refused rather than
+    guessed.
+    """
+    raw_port = env.get(CONTROL_PORT_ENV)
+    token = env.get(CONTROL_TOKEN_ENV)
+    if raw_port is None and token is None:
+        return None
+    if raw_port is None or token is None:
+        raise ValueError(f"the task-control entry needs both {CONTROL_PORT_ENV} and {CONTROL_TOKEN_ENV}")
+    raw_port = raw_port.strip()
+    if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
+        raise ValueError(f"{CONTROL_PORT_ENV} must be the loopback task-control port")
+    if len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token:
+        raise ValueError(f"{CONTROL_TOKEN_ENV} must be 32+ printable ASCII characters without spaces")
+    origin = env.get(SESSION_ENV)
+    if origin is None or not origin.strip():
+        raise ValueError(f"task-control dispatch requires {SESSION_ENV} to bind writes to their Brain session")
+    return TaskControlClient(CONTROL_HOST, int(raw_port), token, origin.strip())
+
+
 def bridge_from_env(environ: dict[str, str] | None = None):
     """The restricted bridge the environment describes, or ValueError.
 
     Testable without spawning a server: this is the whole configuration path
-    of the entry, including the endpoint/token handshake check.
+    of the entry, including the endpoint/token handshake check and the
+    task-control wiring.
     """
     env = dict(os.environ if environ is None else environ)
     strict = env.get(STRICT_ENV, "").strip().lower()
@@ -82,7 +118,8 @@ def bridge_from_env(environ: dict[str, str] | None = None):
             raise ValueError(f"{SESSION_ENV} must be a non-empty ASCII app session id")
         expected_session = raw_session.strip()
     _verify_endpoint(port, token)
-    return restricted_bridge(ToolPolicy(), expected_session=expected_session)
+    dispatch = dispatch_from_env(env)
+    return restricted_bridge(ToolPolicy(), expected_session=expected_session, dispatch=dispatch)
 
 
 def main() -> int:
@@ -91,6 +128,16 @@ def main() -> int:
     except ValueError as exc:
         print(f"aivela.integration.mcp_server: {exc}", file=sys.stderr)
         return 2
+    dispatch = bridge.dispatch
+    if dispatch is not None:
+        # Prove the entry is alive before serving any tool. An unreachable
+        # entry means the child must stop: falling back to the brain's act
+        # endpoint would put real writes outside TaskRuntime and the journal.
+        try:
+            asyncio.run(dispatch.health())
+        except (TaskControlError, PermissionDenied, OSError) as exc:
+            print(f"aivela.integration.mcp_server: {exc}", file=sys.stderr)
+            return 2
     # Only the MCP protocol may reach stdout; every diagnostic goes to stderr.
     logging.basicConfig(
         stream=sys.stderr,

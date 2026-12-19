@@ -20,15 +20,31 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
 
+from ..tasks.actions import (
+    ActionFailed,
+    ActionRefused,
+    ActiveWriteBindings,
+    NoActiveTask,
+    OriginBusy,
+    ResultUnknown,
+    StaleRevision,
+    classify_action_result,
+)
 from ..tasks.journal import TaskJournal
 
-
-class ActionRefused(RuntimeError):
-    """The action was refused before anything reached the desktop."""
-
-
-class StaleRevision(ActionRefused):
-    """The task moved on: this action belongs to an old version."""
+# Re-exported for the callers that have always imported them from here.
+__all__ = [
+    "ActionFailed",
+    "ActionRefused",
+    "ActiveWriteBindings",
+    "NoActiveTask",
+    "OriginBusy",
+    "ResultUnknown",
+    "StaleRevision",
+    "TaskRuntime",
+    "classify_action_result",
+    "session_act",
+]
 
 
 @dataclass
@@ -133,8 +149,11 @@ class TaskRuntime:
             async with self._writer:  # desktop: one writer at a time
                 self.active_writer = task_id
                 try:
-                    # Checked again right before the write: the version or
-                    # the authorization may have changed while waiting.
+                    # Checked again right before the write: the version, the
+                    # authorization or the pause state may have changed while
+                    # this action waited for the writer.
+                    if task.status != "running":
+                        raise ActionRefused(f"task {task_id} is {task.status}, not running")
                     if task.revision != revision or not self.check_version(task_id, revision):
                         raise StaleRevision(f"task {task_id} changed before its action ran")
                     if not self.authorize(task_id, revision):
@@ -159,8 +178,21 @@ class TaskRuntime:
                         if self.journal is not None:
                             self.journal.mark_failed(action_id, {"error": str(exc)[:200]})
                         raise
+                    # Answering is not succeeding: inspect what each line
+                    # actually did. A denied, refused or failed line is a
+                    # failure; an interrupted or incomplete batch is unknown.
+                    status, problems = classify_action_result(result, len(lines))
+                    if status == "failed":
+                        if self.journal is not None:
+                            self.journal.mark_failed(action_id, {"error": "; ".join(problems)[:200]})
+                        raise ActionFailed(f"the desktop did not perform every line: {'; '.join(problems)[:200]}")
+                    if status == "unknown":
+                        reason = "; ".join(problems)[:200] or "the result is unknown"
+                        if self.journal is not None:
+                            self.journal.mark_unknown(action_id, reason)
+                        raise ResultUnknown(reason)
                     if self.journal is not None:
-                        self.journal.mark_succeeded(action_id, {"result_count": 1})
+                        self.journal.mark_succeeded(action_id, {"result_count": len(lines)})
                     return {"ok": True, "action_id": action_id, "result": result}
                 finally:
                     self.active_writer = None

@@ -34,6 +34,7 @@ from ..desktop_state import DesktopState, DesktopStateSubscriber, scope_from_inf
 from ..runtime.opencode.backend import OpenCodeBackend
 from ..runtime.opencode.client import OpenCodeClient
 from ..runtime.opencode.server import OpenCodeServer, ServerConfig
+from ..tasks.actions import ActiveWriteBindings
 from ..tasks.controller import FAILED, PAUSED, PAUSING, RUNNING, UPDATING, TaskController
 from ..tasks.journal import JournalMigrationError, TaskJournal, open_journal
 from ..tasks.recovery import EXECUTE, NEEDS_HUMAN, OBSERVE, SKIP, Recovery
@@ -41,6 +42,7 @@ from .event_bridge import BackendEventBridge
 from .live import make_live_agent
 from .mcp import ToolPolicy, opencode_mcp_config, restricted_bridge, write_opencode_config
 from .selflock import TaskRuntime, session_act
+from .task_control import TaskControlServer
 
 log = logging.getLogger("aivela.integration.bootstrap")
 
@@ -91,6 +93,8 @@ class Runtime:
     live_agent: object | None = None
     event_bridge: BackendEventBridge | None = None
     local_input_stop: object | None = None
+    task_control: TaskControlServer | None = None
+    active_bindings: ActiveWriteBindings | None = None
     interrupted_actions: list[str] = field(default_factory=list)
     recovery_options: list[dict] = field(default_factory=list)
 
@@ -133,6 +137,7 @@ class Runtime:
         task_control = {
             "enabled": self.controller is not None,
             "journal": self.journal is not None,
+            "dispatch_entry": self.task_control is not None,
             "tasks": len(snapshots),
             "reason": None
             if self.controller is not None
@@ -194,6 +199,13 @@ class Runtime:
                         await self.backend.interrupt(task_id)
                     except Exception as exc:  # noqa: BLE001
                         self.note(f"interrupting {task_id} failed: {exc}"[:200])
+        # 2b. The loopback entry stops accepting new dispatches once the tasks
+        # are frozen; in-flight calls were waited for above.
+        if self.task_control is not None:
+            try:
+                await self.task_control.stop()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"task control stop failed: {exc}"[:200])
         # 3. The record is committed before our own children disappear.
         if self.journal is not None:
             try:
@@ -322,7 +334,35 @@ async def bootstrap(
                 rt.desktop_state.revoke()
     elif table_subscriber is not None or scope is not None:
         rt.note("desktop state is off: desktop_state_enabled is false")
-    # 2. The backend: only an explicit executable starts an OpenCode child.
+    # 2. The task table exists before the OpenCode child starts: the config
+    # names the loopback control entry, and the child may connect as soon as
+    # it is spawned. The act path comes from the caller, or from the real
+    # Session when one was injected.
+    act_path = act if act is not None else (session_act(session) if session is not None else None)
+    if settings.task_control_enabled and rt.journal is not None and act_path is not None:
+        rt.tasks = TaskRuntime(act=act_path, journal=rt.journal, authorize=authorize)
+        rt.active_bindings = ActiveWriteBindings()
+    elif settings.task_control_enabled:
+        rt.note("task control is off: it needs a journal and an act path")
+        settings.task_control_enabled = False
+    # 2b. One loopback task-control entry in this process, bound to the one
+    # Brain session. The MCP child talks to it; it never builds a task table
+    # or a desktop lock of its own.
+    if (
+        rt.tasks is not None
+        and settings.planner_backend == "opencode"
+        and expected_session
+        and session is not None
+    ):
+        rt.task_control = TaskControlServer(
+            rt.tasks,
+            session=session,
+            bindings=rt.active_bindings,
+            expected_session=expected_session,
+        )
+        await rt.task_control.start()
+        rt.note("task dispatch entry listening on 127.0.0.1")
+    # 3. The backend: only an explicit executable starts an OpenCode child.
     if settings.planner_backend == "opencode":
         if not settings.opencode_bin:
             raise ValueError("planner_backend 'opencode' needs opencode_bin (the pinned executable path)")
@@ -338,19 +378,25 @@ async def bootstrap(
         rt.expected_session = expected_session
         # Prepare the restricted config before the child starts: OpenCode
         # reads it once at boot and does not reload it. This also replaces (or
-        # removes) whatever an earlier crashed run left behind.
+        # removes) whatever an earlier crashed run left behind. The config
+        # carries the loopback entry's port and per-run token.
+        control = rt.task_control.info() if rt.task_control is not None else None
         prepared = prepare_opencode_config(
             config.config_dir,
             mcp_port=mcp_port,
             mcp_token=mcp_token,
             mcp_python=mcp_python,
             expected_session=expected_session,
+            task_control=(control.port, control.token) if control is not None else None,
         )
         rt.mcp_config = prepared
         try:
             await rt.server.start()
         except BaseException:
             # A failed startup must not leave a token-bearing config behind.
+            if rt.task_control is not None:
+                await rt.task_control.stop()
+                rt.task_control = None
             if prepared is not None:
                 prepared.unlink(missing_ok=True)
                 rt.mcp_config = None
@@ -360,19 +406,18 @@ async def bootstrap(
         rt.backend = OpenCodeBackend(rt.client)
     elif settings.opencode_bin:
         rt.note("opencode_bin is set but planner_backend is native: nothing is started")
-    # 3. The task table and its single submission path. The act path comes
-    # from the caller, or from the real Session when one was injected.
-    act_path = act if act is not None else (session_act(session) if session is not None else None)
-    if settings.task_control_enabled and rt.journal is not None and act_path is not None:
-        rt.tasks = TaskRuntime(act=act_path, journal=rt.journal, authorize=authorize)
-    elif settings.task_control_enabled:
-        rt.note("task control is off: it needs a journal and an act path")
-        settings.task_control_enabled = False
-    # 3b. Controller: one backend, one runtime, one journal. Native mode has
-    # no delegated backend, so it stays off rather than pretending.
+    # 3b. Controller: one backend, one runtime, one journal, one binding
+    # table. Native mode has no delegated backend, so it stays off rather
+    # than pretending.
     if rt.backend is not None and rt.tasks is not None:
         rt.controller = TaskController(
-            rt.backend, rt.tasks, rt.journal, local_stop=local_stop, pause_grace_s=pause_grace_s
+            rt.backend,
+            rt.tasks,
+            rt.journal,
+            local_stop=local_stop,
+            pause_grace_s=pause_grace_s,
+            bindings=rt.active_bindings,
+            origin=expected_session,
         )
     elif rt.tasks is not None:
         rt.note("task control is limited to direct writes: no OpenCode backend for delegated tasks")
@@ -418,6 +463,7 @@ def prepare_opencode_config(
     mcp_token: str | None = None,
     mcp_python: str | None = None,
     expected_session: str | None = None,
+    task_control: tuple[int, str] | None = None,
 ) -> Path | None:
     """Write this instance's restricted config before OpenCode starts.
 
@@ -431,7 +477,13 @@ def prepare_opencode_config(
         path.unlink(missing_ok=True)
         return None
     python = str(Path(sys.executable).resolve()) if mcp_python is None else mcp_python
-    mcp = opencode_mcp_config(mcp_port, mcp_token, python=python, expected_session=expected_session)
+    mcp = opencode_mcp_config(
+        mcp_port,
+        mcp_token,
+        python=python,
+        expected_session=expected_session,
+        task_control=task_control,
+    )
     return write_opencode_config(config_dir, mcp)
 
 

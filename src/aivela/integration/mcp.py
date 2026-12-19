@@ -105,11 +105,30 @@ class ToolPolicy:
                 raise PermissionDenied("freefall_stop takes no arguments")
 
 
-class RestrictedBridge:
-    """The public Bridge, bound to the Aivela brain, with an op allowlist."""
+class TaskDispatch:
+    """Where a side-effecting op goes instead of the brain Bridge (R2).
 
-    def __init__(self, policy: ToolPolicy | None = None, **bridge_kwargs):
+    The implementation lives in the MCP child but only talks to the loopback
+    task-control entry in the Aivela main process; it holds no task table and
+    no desktop lock of its own. ``act``, ``observe`` and ``stop`` keep the
+    Bridge's operation names, so the tool closures and the policy are
+    unchanged.
+    """
+
+
+class RestrictedBridge:
+    """The public Bridge, bound to the Aivela brain, with an op allowlist.
+
+    With a ``dispatch`` configured, every op that can touch the desktop
+    (``act``, ``observe``, ``stop``) goes through it — in production the
+    loopback task-control entry — and the brain Bridge is never reached
+    directly for those ops. Without one the previous direct path is kept, so
+    the R0 tests and a dispatch-less runtime behave as before.
+    """
+
+    def __init__(self, policy: ToolPolicy | None = None, *, dispatch: TaskDispatch | None = None, **bridge_kwargs):
         self.policy = policy or ToolPolicy()
+        self.dispatch = dispatch
         # Strict by construction: never a silent local Session fallback.
         self.inner = Bridge(strict=True, **bridge_kwargs)
 
@@ -124,13 +143,24 @@ class RestrictedBridge:
 
     async def call(self, op: str, **args) -> Any:
         self.check(op)
+        if self.dispatch is not None and op in ("act", "observe", "stop"):
+            if op == "act":
+                return await self.dispatch.act(args.get("lines"))
+            if op == "observe":
+                return await self.dispatch.observe()
+            return await self.dispatch.stop()
         return await self.inner.call(op, **args)
 
 
-def restricted_bridge(policy: ToolPolicy | None = None, expected_session: str | None = None) -> RestrictedBridge:
+def restricted_bridge(
+    policy: ToolPolicy | None = None,
+    expected_session: str | None = None,
+    *,
+    dispatch: TaskDispatch | None = None,
+) -> RestrictedBridge:
     """The MCP bridge for the model's tools, bound to this brain's session."""
     kwargs = {"expected_session": expected_session} if expected_session else {}
-    return RestrictedBridge(policy, **kwargs)
+    return RestrictedBridge(policy, dispatch=dispatch, **kwargs)
 
 
 def _enforce_policy(m, pipeline: RestrictedBridge) -> None:
@@ -187,23 +217,41 @@ def opencode_mcp_config(
     token: str,
     python: str | None = None,
     expected_session: str | None = None,
+    *,
+    task_control: tuple[int, str] | None = None,
 ) -> dict:
     """The OpenCode MCP server entry that starts this restricted server.
 
     ``python`` is the Brain interpreter's absolute path (the bootstrap passes
     ``sys.executable`` of the running app); ``expected_session`` is the app
     session id the bridge must see in the brain's answer, when the caller
-    knows it."""
+    knows it. ``task_control`` is the ``(port, token)`` of the loopback entry
+    in the Aivela main process; the child writes through it instead of
+    reaching the brain's act endpoint directly."""
     if len(token) < 32 or not token.isascii() or " " in token:
         raise ValueError("the MCP token must be 32+ printable ASCII characters without spaces")
     if expected_session is not None and (
         not isinstance(expected_session, str) or not expected_session.strip() or not expected_session.isascii()
     ):
         raise ValueError("expected_session must be a non-empty ASCII app session id")
+    control_env: dict[str, str] = {}
+    if task_control is not None:
+        if (not isinstance(task_control, tuple | list) or len(task_control) != 2):
+            raise ValueError("task_control must be a (port, token) pair")
+        control_port, control_token = task_control
+        if not isinstance(control_port, int) or not 1 <= control_port <= 65535:
+            raise ValueError("the task-control port must be 1..65535")
+        if not isinstance(control_token, str) or len(control_token) < 32 or not control_token.isascii() or " " in control_token:
+            raise ValueError("the task-control token must be 32+ printable ASCII characters without spaces")
+        control_env = {
+            "AIVELA_TASK_CONTROL_PORT": str(control_port),
+            "AIVELA_TASK_CONTROL_TOKEN": control_token,
+        }
     environment = {
         "FREEFALL_MCP_STRICT": "1",
         "FREEFALL_MCP_TOKEN": token,
         "FREEFALL_PORT": str(port),
+        **control_env,
     }
     if expected_session:
         environment["FREEFALL_MCP_EXPECTED_SESSION"] = expected_session
@@ -333,6 +381,17 @@ def assert_restricted(cfg: dict) -> None:
         session = env.get("FREEFALL_MCP_EXPECTED_SESSION")
         if session is not None and (not isinstance(session, str) or not session.strip() or not session.isascii()):
             raise PermissionDenied("FREEFALL_MCP_EXPECTED_SESSION must be a non-empty ASCII session id")
+        has_control_port = "AIVELA_TASK_CONTROL_PORT" in env
+        has_control_token = "AIVELA_TASK_CONTROL_TOKEN" in env
+        if has_control_port != has_control_token:
+            raise PermissionDenied("the task-control entry needs both its port and its token")
+        if has_control_port:
+            control_port = env.get("AIVELA_TASK_CONTROL_PORT")
+            if not isinstance(control_port, str) or not control_port.isdigit() or not 1 <= int(control_port) <= 65535:
+                raise PermissionDenied("AIVELA_TASK_CONTROL_PORT must be the loopback task-control port")
+            control_token = env.get("AIVELA_TASK_CONTROL_TOKEN")
+            if not isinstance(control_token, str) or len(control_token) < 32 or not control_token.isascii() or " " in control_token:
+                raise PermissionDenied("AIVELA_TASK_CONTROL_TOKEN must be 32+ printable ASCII characters without spaces")
     permission = cfg.get("permission", {})
     if not isinstance(permission, dict):
         raise PermissionDenied("permission must be an object")
