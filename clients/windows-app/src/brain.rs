@@ -22,7 +22,7 @@ use freefall_client_core::protocol::DEFAULT_BRAIN_URL;
 use freefall_client_core::transport::loopback_addr;
 use freefall_windows::brain::{START_WAIT, StartedBrain};
 
-use crate::settings::{KEY_ACCOUNTS, Settings, load_key};
+use crate::settings::{KEY_ACCOUNTS, Settings, brain_data_dir, load_key};
 
 /// How long one probe of a brain port may take.
 const PROBE_WAIT: Duration = Duration::from_secs(1);
@@ -40,6 +40,10 @@ impl BrainHandle {
     /// the brain on the asked loopback port or the next free one (like the
     /// Windows client's `ensure`).
     pub fn start(settings: &Settings, exe: &Path) -> Result<BrainHandle, String> {
+        // R1 gate: the planner and feature switches must describe a runnable
+        // setup before anything starts. OpenCode mode without its executable
+        // is an error here, never a silent native fallback.
+        settings.validate()?;
         if let Ok(url) = std::env::var("FREEFALL_BRAIN_URL")
             && !url.trim().is_empty()
         {
@@ -52,14 +56,18 @@ impl BrainHandle {
             });
         }
         let python = find_python(exe).ok_or_else(|| {
-            "No Python brain found. Set FREEFALL_PYTHON to a Python with Freefall installed \
-             (for a source checkout: .venv\\Scripts\\python.exe), or install the Freefall package."
+            "No Python brain found. Set FREEFALL_PYTHON to a Python with the Freefall brain \
+             package installed (for a source checkout: .venv\\Scripts\\python.exe), or install \
+             Aivela with the MSI."
                 .to_string()
         })?;
+        // The brain's own stores (SQLite tasks, per-app notes) live under
+        // Aivela's tree, not ~/.freefall.
+        let _ = std::fs::create_dir_all(brain_data_dir());
         let asked = loopback_addr(DEFAULT_BRAIN_URL)?;
         let place = owner::place(asked, &|a| owner::listener(a, PROBE_WAIT))?;
         let (addr, token, moved) = match place {
-            // A Freefall brain someone else started: use it, unverified.
+            // Another product's brain someone else started: use it, unverified.
             Place::Use(addr) => {
                 let url = owner::url(addr);
                 return Ok(BrainHandle {
@@ -67,8 +75,8 @@ impl BrainHandle {
                     url,
                     owner_token: None,
                     notes: vec![
-                        "A Freefall brain already runs on this PC; Drive and Live need the brain this app starts. \
-                         Close the other brain and restart Freefall to give it full control."
+                        "Another brain already runs on this PC; Drive and Live need the brain this app \
+                         starts. Close that brain and restart Aivela to give it full control."
                             .into(),
                     ],
                 });
@@ -193,6 +201,15 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
         }
     }
     cmd.env("FREEFALL_APP_KEYS", given.join(","));
+    // R1: planner backend, the OpenCode executable and the two feature
+    // switches, handed over through the same environment channel the brain
+    // already reads. The brain (not this shell) starts the external child.
+    cmd.env("FREEFALL_PLANNER_BACKEND", settings.backend_id());
+    cmd.env("FREEFALL_OPENCODE_BIN", settings.opencode_bin.trim());
+    cmd.env("FREEFALL_DESKTOP_STATE", if settings.desktop_state { "1" } else { "0" });
+    cmd.env("FREEFALL_TASK_CONTROL", if settings.task_control { "1" } else { "0" });
+    // Keep the brain's SQLite store and notes inside Aivela's own folder.
+    cmd.env("FREEFALL_DATA_DIR", brain_data_dir());
     cmd.env("FREEFALL_EXIT_WITH_APP", "1");
     cmd.env("PYTHONUNBUFFERED", "1");
     cmd.env(owner::TOKEN_ENV, token);
@@ -244,6 +261,61 @@ mod tests {
         assert!(
             envs.iter()
                 .any(|(k, v)| k == "FREEFALL_EXIT_WITH_APP" && v.as_deref() == Some("1"))
+        );
+        // R1 switches reach the brain through the environment channel.
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_PLANNER_BACKEND" && v.as_deref() == Some("native"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_DESKTOP_STATE" && v.as_deref() == Some("0"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_TASK_CONTROL" && v.as_deref() == Some("0"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_DATA_DIR" && v.as_deref().is_some_and(|p| p.ends_with("Aivela\\data")))
+        );
+    }
+
+    #[test]
+    fn opencode_settings_reach_the_command() {
+        let s = Settings {
+            backend: "opencode".into(),
+            opencode_bin: "C:\\OC\\opencode.exe".into(),
+            desktop_state: true,
+            task_control: true,
+            ..Settings::default()
+        };
+        let addr: SocketAddr = "127.0.0.1:8765".parse().unwrap();
+        let cmd = command(Path::new("python.exe"), addr, &"a".repeat(64), &s);
+        let envs: Vec<(String, Option<String>)> = cmd
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_PLANNER_BACKEND" && v.as_deref() == Some("opencode"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_OPENCODE_BIN" && v.as_deref() == Some("C:\\OC\\opencode.exe"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_DESKTOP_STATE" && v.as_deref() == Some("1"))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_TASK_CONTROL" && v.as_deref() == Some("1"))
         );
     }
 }

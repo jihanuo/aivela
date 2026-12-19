@@ -1,12 +1,12 @@
-# Build a portable Freefall for Windows folder (no installer, no signing).
+# Build a portable Aivela for Windows folder (no installer, no signing).
 #
-# Stages out\Freefall-win-x64\ with:
+# Stages out\<Product>-win-x64\ with:
 #   aivela.exe              the desktop app (tray, WebView2 popover, voice, overlay)
 #   freefall-windows.exe    the terminal client (preview)
 #   WebView2Loader.dll      next to aivela.exe (wry links WebView2 dynamically)
-#   freefall.ico            tray and window icon
+#   freefall.ico            tray and window icon (internal asset name, kept)
 #   libunwind.dll, libwinpthread-1.dll  only for x86_64-pc-windows-gnullvm builds
-#   Run-Freefall.cmd        starts the app from this folder
+#   Run-<Product>.cmd       starts the app from this folder
 #   README.txt
 #
 # The brain is not bundled here: for an installed copy use the MSI
@@ -18,6 +18,10 @@
 #   pwsh clients/windows-app/packaging/build-portable.ps1
 param(
   [string] $Version = "0.3.0",
+  # Product identity for the folder, launcher and README. Aivela's install
+  # identity is fixed by Freefall.wxs; this script only names the portable
+  # artifacts, so the default is Aivela.
+  [string] $Product = "Aivela",
   [switch] $SkipBuild
 )
 
@@ -28,7 +32,7 @@ $Here = $PSScriptRoot
 $App = (Resolve-Path -LiteralPath (Join-Path $Here "..")).Path
 $Root = (Resolve-Path -LiteralPath (Join-Path $App "..\..")).Path
 $Out = Join-Path $Here "out"
-$Stage = Join-Path $Out "Freefall-win-x64"
+$Stage = Join-Path $Out "$Product-win-x64"
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
 
 if (-not $SkipBuild) {
@@ -68,30 +72,37 @@ foreach ($Dll in @("libunwind.dll", "libwinpthread-1.dll")) {
   }
 }
 
+$RunName = "Run-$Product.cmd"
 $Run = @"
 @echo off
-rem Freefall for Windows (portable). Needs FREEFALL_PYTHON (a Python with
-rem Freefall installed) or an installed brain, unless FREEFALL_BRAIN_URL
-rem names a brain that is already running.
+rem $Product for Windows (portable). Needs FREEFALL_PYTHON (a Python with
+rem the Freefall brain package installed) or an installed brain, unless
+rem FREEFALL_BRAIN_URL names a brain that is already running.
 start "" "%~dp0aivela.exe" %*
 "@
-[IO.File]::WriteAllText((Join-Path $Stage "Run-Freefall.cmd"), ($Run -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+[IO.File]::WriteAllText((Join-Path $Stage $RunName), ($Run -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 
 $Readme = @"
-Freefall $Version for Windows (portable)
+$Product $Version for Windows (portable)
 
-Run-Freefall.cmd starts the desktop app. Look for the leaf icon in the system
-tray. Closing the window keeps Freefall running; quit it from the tray menu.
+$RunName starts the desktop app. Look for the leaf icon in the system
+tray. Closing the window keeps $Product running; quit it from the tray menu.
 
 The brain is not bundled in this folder:
-  - install Freefall with the MSI to get the bundled brain, or
-  - set FREEFALL_PYTHON to a python.exe that has Freefall installed
-    (for a source checkout: .venv\Scripts\python.exe), or
+  - install $Product with the MSI to get the bundled brain, or
+  - set FREEFALL_PYTHON to a python.exe that has the Freefall brain package
+    installed (for a source checkout: .venv\Scripts\python.exe), or
   - set FREEFALL_BRAIN_URL=ws://127.0.0.1:8765/v1/session to use a brain
     started by hand (freefall-brain.cmd).
 
-Settings: %APPDATA%\Freefall\settings.json. API keys: Windows Credential
-Manager. Talk shortcut: hold Ctrl+Alt+Space (configurable in Settings).
+Planner backend: native by default. For OpenCode, edit
+%APPDATA%\$Product\settings.json and set backend="opencode" plus the absolute
+opencode_bin path; the shell refuses to start without that executable and never
+falls back to the native planner silently.
+
+Settings: %APPDATA%\$Product\settings.json. API keys: Windows Credential
+Manager under the Aivela prefix. Talk shortcut: hold Alt+Shift+Space
+(configurable in Settings).
 "@
 [IO.File]::WriteAllText((Join-Path $Stage "README.txt"), ($Readme -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 

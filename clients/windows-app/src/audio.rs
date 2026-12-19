@@ -147,7 +147,7 @@ impl Mic {
         let host = cpal::default_host();
         let device = host
             .default_input_device()
-            .ok_or("no microphone found: connect one and restart Freefall")?;
+            .ok_or("no microphone found: connect one and restart Aivela")?;
         let supported = device.default_input_config().map_err(|e| format!("microphone: {e}"))?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();
@@ -212,7 +212,7 @@ impl Player {
         let host = cpal::default_host();
         let device = host
             .default_output_device()
-            .ok_or("no speaker found: connect one and restart Freefall")?;
+            .ok_or("no speaker found: connect one and restart Aivela")?;
         let supported = device.default_output_config().map_err(|e| format!("speaker: {e}"))?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.config();

@@ -250,6 +250,11 @@ Get-ChildItem -LiteralPath $PyDir -Recurse -Directory -Filter "__pycache__" | Re
 if ($LASTEXITCODE -ne 0) { throw "compileall failed" }
 & $Python -I -B -c "import freefall, sys; print('brain', freefall.__name__, sys.version)"
 if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
+# The shell starts OpenCode's MCP child as `-m aivela.integration.mcp_server`
+# (R0/R1). Prove the package and its stdio entry ship in the bundled brain,
+# so an install cannot silently fall back to a Freefall-only layout.
+& $Python -I -B -c "import aivela.integration.mcp_server as m; print('mcp entry', m.__name__)"
+if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not include aivela.integration.mcp_server" }
 # What mcp needs of the pruned pywin32 (Job Objects for stdio child processes).
 & $Python -I -B -c "import pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('pywin32 ok')"
 if ($LASTEXITCODE -ne 0) { throw "pywin32 as pruned does not import" }

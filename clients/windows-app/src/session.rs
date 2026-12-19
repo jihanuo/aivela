@@ -7,7 +7,7 @@
 //! UI event loop.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -138,23 +138,23 @@ pub enum SessionEvent {
 
 pub type Emit = Box<dyn Fn(SessionEvent) + Send + 'static>;
 
-pub fn spawn(emit: Emit) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {
+pub fn spawn(emit: Emit, consent_file: Option<PathBuf>) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {
     let (tx, rx) = channel();
     let handle = std::thread::Builder::new()
         .name("freefall-session".into())
-        .spawn(move || worker(rx, emit))
+        .spawn(move || worker(rx, emit, consent_file))
         .expect("spawn session worker");
     (tx, handle)
 }
 
-fn worker(rx: Receiver<UiCommand>, emit: Emit) {
+fn worker(rx: Receiver<UiCommand>, emit: Emit, consent_file: Option<PathBuf>) {
     // SAFETY: COM is initialized once on this thread for UI Automation and
     // Windows.Graphics.Capture. A failed init (already initialized) is fine.
     #[cfg(windows)]
     unsafe {
         let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
     }
-    let mut w = Worker::new(emit);
+    let mut w = Worker::new(emit, consent_file);
     loop {
         match rx.recv_timeout(Duration::from_millis(25)) {
             Ok(UiCommand::Shutdown) => break,
@@ -196,12 +196,15 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(emit: Emit) -> Worker {
+    fn new(emit: Emit, consent_file: Option<PathBuf>) -> Worker {
+        // Aivela keeps its own consent record; the core default (~/.freefall)
+        // stays Freefall's. `None` preserves the terminal client's behavior.
+        let consent = consent_file.or_else(consent::default_path);
         Worker {
             emit,
             cfg: None,
             run: None,
-            gate: consent::Gate::new(consent::default_path(), false, Box::new(|_| None)),
+            gate: consent::Gate::new(consent, false, Box::new(|_| None)),
             recipients: Vec::new(),
             pending_text: None,
             active: false,
@@ -404,7 +407,7 @@ impl Worker {
         self.run = None;
         self.seen_results = 0;
         self.cmd_lines.clear();
-        let cfg = self.cfg.clone().ok_or("Freefall is not configured yet")?;
+        let cfg = self.cfg.clone().ok_or("Aivela is not configured yet")?;
         let mode = cfg.mode;
         let target: Option<TargetBinding> = if cfg.private_app.trim().is_empty() {
             None
