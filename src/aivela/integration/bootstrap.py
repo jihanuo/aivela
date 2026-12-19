@@ -15,6 +15,7 @@ explicit executable path is configured.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from ..runtime.opencode.backend import OpenCodeBackend
 from ..runtime.opencode.client import OpenCodeClient
 from ..runtime.opencode.server import OpenCodeServer, ServerConfig
 from ..tasks.journal import JournalMigrationError, TaskJournal, open_journal
-from .mcp import RestrictedBridge, ToolPolicy, opencode_mcp_config, write_opencode_config
+from .mcp import ToolPolicy, opencode_mcp_config, restricted_bridge, write_opencode_config
 from .selflock import TaskRuntime
 
 PLANNER_BACKENDS = ("native", "opencode")
@@ -60,6 +61,7 @@ class Runtime:
     backend: OpenCodeBackend | None = None
     tasks: TaskRuntime | None = None
     mcp_config: Path | None = None
+    expected_session: str | None = None
     notes: list[str] = field(default_factory=list)
 
     def note(self, text: str) -> None:
@@ -72,6 +74,10 @@ class Runtime:
             await self.client.aclose()
         if self.server is not None:
             await self.server.stop()
+        # The config carries the brain token; remove it once its child is gone.
+        if self.mcp_config is not None:
+            self.mcp_config.unlink(missing_ok=True)
+            self.mcp_config = None
 
 
 async def bootstrap(
@@ -85,6 +91,8 @@ async def bootstrap(
     mcp_port: int | None = None,
     mcp_token: str | None = None,
     tool_policy: ToolPolicy | None = None,
+    mcp_python: str | None = None,
+    expected_session: str | None = None,
 ) -> Runtime:
     """Wire the runtime. Every step is optional and independent; the native
     planner needs nothing but a Session and still works when all else fails."""
@@ -114,14 +122,29 @@ async def bootstrap(
             data_dir=Path(data_dir or ".") / "opencode-data",
         )
         rt.server = OpenCodeServer(config)
-        await rt.server.start()
+        rt.expected_session = expected_session
+        # Prepare the restricted config before the child starts: OpenCode
+        # reads it once at boot and does not reload it. This also replaces (or
+        # removes) whatever an earlier crashed run left behind.
+        prepared = prepare_opencode_config(
+            config.config_dir,
+            mcp_port=mcp_port,
+            mcp_token=mcp_token,
+            mcp_python=mcp_python,
+            expected_session=expected_session,
+        )
+        rt.mcp_config = prepared
+        try:
+            await rt.server.start()
+        except BaseException:
+            # A failed startup must not leave a token-bearing config behind.
+            if prepared is not None:
+                prepared.unlink(missing_ok=True)
+                rt.mcp_config = None
+            raise
         rt.client = OpenCodeClient(rt.server.base_url, rt.server.password)
         rt.client.check_version(await rt.client.health())
         rt.backend = OpenCodeBackend(rt.client)
-        if mcp_port is not None and mcp_token is not None:
-            policy = tool_policy or ToolPolicy()
-            write_opencode_config(config.config_dir, opencode_mcp_config(mcp_port, mcp_token))
-            rt.mcp_config = config.config_dir / "opencode.json"
     elif settings.opencode_bin:
         rt.note("opencode_bin is set but planner_backend is native: nothing is started")
     # 3. The task table: only with a journal to record actions in.
@@ -133,7 +156,25 @@ async def bootstrap(
     return rt
 
 
-def restricted_bridge(policy: ToolPolicy | None = None, expected_session: str | None = None) -> RestrictedBridge:
-    """The MCP bridge for the model's tools, bound to this brain's session."""
-    kwargs = {"expected_session": expected_session} if expected_session else {}
-    return RestrictedBridge(policy, **kwargs)
+def prepare_opencode_config(
+    config_dir: str | Path,
+    *,
+    mcp_port: int | None = None,
+    mcp_token: str | None = None,
+    mcp_python: str | None = None,
+    expected_session: str | None = None,
+) -> Path | None:
+    """Write this instance's restricted config before OpenCode starts.
+
+    Returns the written path, or None when no MCP server is configured and a
+    stale ``opencode.json`` was removed instead. ``write_opencode_config``
+    runs ``assert_restricted`` before anything reaches disk. The interpreter is
+    the Brain process's own absolute executable unless the caller pinned one.
+    """
+    path = Path(config_dir) / "opencode.json"
+    if mcp_port is None or mcp_token is None:
+        path.unlink(missing_ok=True)
+        return None
+    python = str(Path(sys.executable).resolve()) if mcp_python is None else mcp_python
+    mcp = opencode_mcp_config(mcp_port, mcp_token, python=python, expected_session=expected_session)
+    return write_opencode_config(config_dir, mcp)

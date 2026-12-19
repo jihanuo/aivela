@@ -1,0 +1,104 @@
+"""The OpenCode MCP child's stdio entry (R0).
+
+OpenCode starts this module for the ``aivela-desktop`` MCP server. It rebuilds
+the restricted Freefall server from the environment the bootstrap prepared and
+runs it over stdio: protocol on stdout, diagnostics on stderr. It creates no
+desktop Session of its own: the strict bridge reaches the Brain's app session
+through the brain control endpoint, or refuses the call.
+
+The environment is the contract with ``opencode_mcp_config``:
+
+- ``FREEFALL_MCP_STRICT``: must be on; a non-strict child is refused.
+- ``FREEFALL_MCP_TOKEN``: must match the brain endpoint's per-run token.
+- ``FREEFALL_PORT``: the brain control port, i.e. the endpoint file
+  ``control-<port>.json`` under the user profile.
+- ``FREEFALL_MCP_EXPECTED_SESSION``: optional, the app session id the brain's
+  answer must name. An expected session implies strict binding.
+
+A missing, malformed or stale endpoint, a token that does not match, or an
+unknown port refuses startup: there is no local fallback session.
+"""
+
+from __future__ import annotations
+
+import hmac
+import logging
+import os
+import sys
+
+from freefall.mcp import Bridge
+from freefall.server import socket_path
+
+from .mcp import ToolPolicy, build, restricted_bridge
+
+STRICT_ENV = "FREEFALL_MCP_STRICT"
+TOKEN_ENV = "FREEFALL_MCP_TOKEN"
+PORT_ENV = "FREEFALL_PORT"
+SESSION_ENV = "FREEFALL_MCP_EXPECTED_SESSION"
+
+_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def _verify_endpoint(port: int, token: str) -> None:
+    """Refuse unless the brain endpoint for `port` exists and carries `token`.
+
+    ``FREEFALL_PORT`` names the endpoint *file* (``control-<port>.json``, the
+    port the Brain serves on); the file itself names the random loopback port
+    its control listener bound. That asymmetry is why the port is not compared
+    here: reading this exact file and matching its per-run token is the bind.
+    """
+    path = socket_path(port)
+    try:
+        _, endpoint_token = Bridge._endpoint(path)
+    except OSError as exc:
+        raise ValueError(f"no brain endpoint at {path.name}: the app is not running") from exc
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{path.name} is not a brain endpoint") from exc
+    if not isinstance(endpoint_token, str) or not hmac.compare_digest(endpoint_token.encode(), token.encode()):
+        raise ValueError(f"{path.name} belongs to another brain run: its token does not match")
+
+
+def bridge_from_env(environ: dict[str, str] | None = None):
+    """The restricted bridge the environment describes, or ValueError.
+
+    Testable without spawning a server: this is the whole configuration path
+    of the entry, including the endpoint/token handshake check.
+    """
+    env = dict(os.environ if environ is None else environ)
+    strict = env.get(STRICT_ENV, "").strip().lower()
+    if strict not in _TRUE:
+        raise ValueError(f"{STRICT_ENV} must be enabled: this server never runs without strict mode")
+    token = env.get(TOKEN_ENV, "")
+    if len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token:
+        raise ValueError(f"{TOKEN_ENV} must be 32+ printable ASCII characters without spaces")
+    raw_port = env.get(PORT_ENV, "").strip()
+    if not raw_port.isdigit() or not 1 <= int(raw_port) <= 65535:
+        raise ValueError(f"{PORT_ENV} must be the brain control port")
+    port = int(raw_port)
+    expected_session = None
+    if SESSION_ENV in env:
+        raw_session = env[SESSION_ENV]
+        if not isinstance(raw_session, str) or not raw_session.strip() or not raw_session.isascii():
+            raise ValueError(f"{SESSION_ENV} must be a non-empty ASCII app session id")
+        expected_session = raw_session.strip()
+    _verify_endpoint(port, token)
+    return restricted_bridge(ToolPolicy(), expected_session=expected_session)
+
+
+def main() -> int:
+    try:
+        bridge = bridge_from_env()
+    except ValueError as exc:
+        print(f"aivela.integration.mcp_server: {exc}", file=sys.stderr)
+        return 2
+    # Only the MCP protocol may reach stdout; every diagnostic goes to stderr.
+    logging.basicConfig(
+        stream=sys.stderr,
+        level=os.environ.get("FREEFALL_MCP_LOG_LEVEL", "WARNING").upper(),
+    )
+    build(bridge).run()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
