@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..runtime.opencode.events import NormalizedEvent
+from .actions import ActiveWriteBindings, OriginBusy
 from .journal import TaskJournal
 
 log = logging.getLogger("aivela.tasks.controller")
@@ -100,6 +101,8 @@ class TaskController:
         *,
         local_stop=None,
         pause_grace_s: float = 2.0,
+        bindings: ActiveWriteBindings | None = None,
+        origin: str | None = None,
     ):
         self.backend = backend
         self.runtime = runtime
@@ -109,6 +112,11 @@ class TaskController:
         # assumed: the public Session owns that path.
         self.local_stop = local_stop
         self.pause_grace_s = pause_grace_s
+        # R2: which Brain session's MCP calls may write. The binding is set
+        # here (the trusted submission path) and consumed by the loopback task
+        # control entry; it is never taken from the model.
+        self.bindings = bindings
+        self.origin = origin
         self.states: dict[str, ControlState] = {}
         self._completion_waiters: dict[str, list[asyncio.Future]] = {}
 
@@ -116,6 +124,11 @@ class TaskController:
     async def start(self, text: str, *, task_id: str | None = None, constraints: dict | None = None) -> dict:
         """Start a task: the backend owns the session, the runtime owns
         dispatch, the journal records the actions."""
+        # At most one active write task per Brain session. Refused before a
+        # session is created, so a second concurrent task cannot leave an
+        # orphan behind or steal the binding.
+        if self.bindings is not None and self.origin is not None and self.bindings.busy(self.origin):
+            raise OriginBusy(f"the Brain session {self.origin} already has an active write task")
         submitted = await self.backend.submit(text, task_id=task_id)
         task_id = submitted["task_id"]
         self.states[task_id] = ControlState(task_id, constraints=dict(constraints or {}))
@@ -125,6 +138,8 @@ class TaskController:
         self.runtime.adopt(task_id, submitted["session_id"], revision=0)
         if self.journal is not None:
             self.journal.bind_session(task_id, "opencode", submitted["session_id"], RUNNING, 0)
+        if self.bindings is not None and self.origin is not None:
+            self.bindings.bind(self.origin, task_id, 0)
         return self.snapshot(task_id)
 
     # ---------------------------------------------------------------- helpers
@@ -138,9 +153,14 @@ class TaskController:
         return self._state(task_id).snapshot()
 
     def _set(self, state: ControlState, status: str) -> None:
-        if state.status in TERMINAL and status not in TERMINAL:
+        previous = state.status
+        if previous in TERMINAL and status not in TERMINAL:
             return  # a late event never revives a finished task
         state.status = status
+        if status in TERMINAL and previous not in TERMINAL and self.bindings is not None:
+            # The task ended: its MCP origin has no active write task any more,
+            # so late requests are refused instead of attaching to a new task.
+            self.bindings.release(state.task_id)
         try:
             self.runtime.update(state.task_id, state.revision, status="running" if status == RUNNING else status)
         except KeyError:
@@ -246,6 +266,10 @@ class TaskController:
         if self.journal is not None:
             self.journal.add_revision(task_id, state.revision, state.constraints, reason)
         self.runtime.update(task_id, state.revision, status=UPDATING)
+        if self.bindings is not None and self.origin is not None:
+            # The revision the dispatch may use moves with the task; an old
+            # request keeps the old revision and is refused, never re-labelled.
+            self.bindings.bind(self.origin, task_id, state.revision)
         # The action in flight is checked; nothing new dispatches while frozen.
         await self._wait_writer(task_id, self.pause_grace_s)
         try:
@@ -288,6 +312,9 @@ class TaskController:
             state.errors.append(f"resume: {exc}"[:200])
             return {**state.snapshot(), "resumed": False}
         self._set(state, RUNNING)
+        if self.bindings is not None and self.origin is not None:
+            # resume may have started a fresh turn and bumped the revision.
+            self.bindings.bind(self.origin, task_id, self.runtime.get(task_id).revision)
         return {**state.snapshot(), "resumed": True, "backend": result}
 
     # ----------------------------------------------------------------- cancel
@@ -358,3 +385,5 @@ class TaskController:
     # ------------------------------------------------------------------ clear
     def forget(self, task_id: str) -> None:
         self.states.pop(task_id, None)
+        if self.bindings is not None:
+            self.bindings.release(task_id)

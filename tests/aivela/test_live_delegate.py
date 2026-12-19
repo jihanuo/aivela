@@ -5,7 +5,9 @@ import asyncio
 from types import SimpleNamespace
 
 from aivela.integration.live import OpenCodeDelegate, make_live_agent
+from aivela.integration.selflock import ActiveWriteBindings, TaskRuntime
 from aivela.runtime.opencode.backend import OpenCodeBackend
+from aivela.tasks.controller import TaskController
 from aivela.tasks.journal import TaskJournal
 from freefall.clock import SessionClock
 from freefall.live.agent import NativeDelegate
@@ -137,3 +139,76 @@ def test_the_opencode_path_requires_a_backend():
         make_live_agent(session(), NoteBackend(), None, None, planner_backend="opencode")
     with pytest.raises(ValueError, match="native or opencode"):
         make_live_agent(session(), NoteBackend(), None, None, planner_backend="other")
+
+
+class Recorder:
+    async def __call__(self, lines):
+        return [f"{line} (ok)" for line in lines]
+
+
+def test_delegate_submit_and_controller_start_share_one_creation_path(tmp_path):
+    """R2: one submission path, one backend session, one runtime binding."""
+
+    async def run():
+        journal, store = journal_for(tmp_path)
+        client = FakeClient()
+        backend = OpenCodeBackend(client)
+        runtime = TaskRuntime(act=Recorder(), journal=journal)
+        bindings = ActiveWriteBindings()
+        controller = TaskController(backend, runtime, journal, bindings=bindings, origin="s_app")
+        delegate = OpenCodeDelegate(backend, journal, runtime=runtime, controller=controller)
+        submitted: list[str] = []
+        original_submit = backend.submit
+
+        async def counted_submit(text, **kwargs):
+            submitted.append(text)
+            return await original_submit(text, **kwargs)
+
+        backend.submit = counted_submit
+        agent = make_live_agent(
+            session(),
+            NoteBackend(),
+            None,
+            None,
+            planner_backend="opencode",
+            opencode_backend=backend,
+            journal=journal,
+            runtime=runtime,
+            controller=controller,
+        )
+        try:
+            result = await agent.tool_task("delegate", text="write 10 records")
+            task_id = result["task_id"]
+            # The delegate did not submit behind the controller's back.
+            assert submitted == ["write 10 records"]
+            assert len(client.sessions) == 1
+            assert len([call for call in client.calls if call[0] == "create_session"]) == 1
+            # One control state and one runtime binding, both from this start.
+            assert task_id in controller.states and task_id in runtime.tasks
+            sid = backend._state(task_id).session_id
+            assert runtime.get(task_id).session_id == sid
+            assert bindings.active("s_app") == (task_id, 0)
+        finally:
+            await backend.close()
+            store.close()
+
+    asyncio.run(run())
+
+
+def test_the_delegate_without_a_controller_still_creates_exactly_one_session(tmp_path):
+    async def run():
+        journal, store = journal_for(tmp_path)
+        client = FakeClient()
+        backend = OpenCodeBackend(client)
+        runtime = TaskRuntime(act=Recorder(), journal=journal)
+        delegate = OpenCodeDelegate(backend, journal, runtime=runtime)
+        try:
+            result = await delegate.submit("write 10 records")
+            assert result["task_id"] in runtime.tasks
+            assert len(client.sessions) == 1
+            assert len([call for call in client.calls if call[0] == "create_session"]) == 1
+        finally:
+            await backend.close()
+            store.close()
+
+    asyncio.run(run())
