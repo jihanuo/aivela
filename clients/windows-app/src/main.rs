@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Freefall for Windows: the desktop app.
+//! Aivela for Windows: the desktop app.
 //!
 //! A tray app with a WebView2 popover (onboarding, settings, command box,
 //! task steps, history), a floating confirmation card, a global push-to-talk
@@ -36,7 +36,10 @@ use audio::Mic;
 use brain::BrainHandle;
 use hotkey::{Hotkey, HotkeyEvent, HotkeyMonitor};
 use session::{AppInfo, Configure, SessionEvent, UiCommand};
-use settings::{KEY_ACCOUNTS, PROVIDERS, Settings, delete_key, set_launch_at_login, settings_for_ui, store_key};
+use settings::{
+    KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, set_launch_at_login,
+    settings_for_ui, store_key,
+};
 use tray::{Tray, TrayEvent};
 
 const MAIN_HTML: &str = include_str!("../ui/index.html");
@@ -191,6 +194,10 @@ impl UiState {
                 "state": self.brain_state,
                 "error": self.brain_error,
                 "notes": self.brain_notes,
+                "mode": self.settings.backend_id(),
+                "opencode_bin": self.settings.opencode_bin,
+                "desktop_state": self.settings.desktop_state,
+                "task_control": self.settings.task_control,
             },
             "session": {
                 "phase": self.session_phase,
@@ -392,8 +399,8 @@ fn main() {
         None => {
             if !tray::signal_existing() {
                 tray::message_box(
-                    "Freefall",
-                    "Freefall is already running. Look for the leaf icon in the system tray.",
+                    "Aivela",
+                    "Aivela is already running. Look for the leaf icon in the system tray.",
                 );
             }
             return;
@@ -427,16 +434,27 @@ fn main() {
     })
     .ok();
 
-    // Global push-to-talk shortcut.
-    let mut hotkey_monitor = start_hotkey(&settings.hotkey, proxy.clone());
+    // Global push-to-talk shortcut. A chord another product (or another
+    // program) already holds is reported in the UI, not just stderr.
+    let mut hotkey_error: Option<String> = None;
+    let mut hotkey_monitor: Option<HotkeyMonitor> = match start_hotkey(&settings.hotkey, proxy.clone()) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            hotkey_error = Some(e);
+            None
+        }
+    };
 
     // Session worker.
-    let (session_tx, _session_join) = session::spawn(Box::new({
-        let p = proxy.clone();
-        move |ev| {
-            let _ = p.send_event(MainMsg::Session(ev));
-        }
-    }));
+    let (session_tx, _session_join) = session::spawn(
+        Box::new({
+            let p = proxy.clone();
+            move |ev| {
+                let _ = p.send_event(MainMsg::Session(ev));
+            }
+        }),
+        Some(consent_path()),
+    );
 
     // Microphone (built paused; PTT and Live play/pause it).
     let mic: Option<Mic> = {
@@ -476,7 +494,7 @@ fn main() {
 
     // Main popover window (frameless dark card like the Mac app).
     let main_window = WindowBuilder::new()
-        .with_title("Freefall")
+        .with_title("Aivela")
         .with_inner_size(LogicalSize::new(860.0, 660.0))
         .with_min_inner_size(LogicalSize::new(760.0, 560.0))
         .with_resizable(true)
@@ -486,7 +504,7 @@ fn main() {
         .with_window_icon(window_icon.clone())
         .build(&event_loop)
         .expect("main window");
-    round_corners("Freefall");
+    round_corners("Aivela");
 
     let main_webview = WebViewBuilder::new()
         .with_html(MAIN_HTML)
@@ -504,7 +522,7 @@ fn main() {
 
     // Floating confirmation card (shown only while a confirmation waits).
     let confirm_window = WindowBuilder::new()
-        .with_title("Freefall Confirmation")
+        .with_title("Aivela Confirmation")
         .with_inner_size(LogicalSize::new(480.0, 176.0))
         .with_resizable(false)
         .with_decorations(false)
@@ -513,7 +531,7 @@ fn main() {
         .with_window_icon(window_icon)
         .build(&event_loop)
         .expect("confirm window");
-    round_corners("Freefall Confirmation");
+    round_corners("Aivela Confirmation");
     let confirm_webview = WebViewBuilder::new()
         .with_html(CONFIRM_HTML)
         .with_ipc_handler({
@@ -542,7 +560,7 @@ fn main() {
         })
         .unwrap_or((0, 0, 1920, 1080));
     let overlay_window = WindowBuilder::new()
-        .with_title("Freefall Overlay")
+        .with_title("Aivela Overlay")
         .with_inner_size(tao::dpi::PhysicalSize::new(ov_w as u32, ov_h as u32))
         .with_position(PhysicalPosition::new(ov_x, ov_y))
         .with_resizable(false)
@@ -556,7 +574,7 @@ fn main() {
         .expect("overlay window");
     let _ = overlay_window.set_ignore_cursor_events(true);
     if std::env::var_os("FREEFALL_OVERLAY_CAPTURABLE").is_none() {
-        exclude_from_capture("Freefall Overlay");
+        exclude_from_capture("Aivela Overlay");
     }
     let overlay_webview = WebViewBuilder::new()
         .with_html(OVERLAY_HTML)
@@ -573,6 +591,27 @@ fn main() {
         .expect("overlay webview");
 
     let mut state = UiState::new(settings.clone(), mic_available, hotkey_label);
+    if let Some(e) = hotkey_error {
+        state.entry("error", e);
+    }
+    if hotkey_clash_with_freefall(&state.settings.hotkey) {
+        state.entry(
+            "system",
+            format!(
+                "Talk shortcut {} is also Freefall's configured chord: both products will hear it. Pick another shortcut in Settings.",
+                state.settings.hotkey
+            ),
+        );
+    }
+    {
+        let backend = state.settings.backend_id();
+        let detail = if state.settings.is_opencode() {
+            format!("Planner backend: {backend} ({})", state.settings.opencode_bin.trim())
+        } else {
+            format!("Planner backend: {backend}")
+        };
+        state.entry("system", detail);
+    }
     let mut brain: Option<BrainHandle> = None;
     let mut ui_ready = false;
     let mut confirm_ready = false;
@@ -590,7 +629,7 @@ fn main() {
             Event::WindowEvent { window_id, event, .. }
                 if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) =>
             {
-                // Closing the window keeps Freefall in the tray.
+                // Closing the window keeps Aivela in the tray.
                 main_window.set_visible(false);
             }
             Event::UserEvent(msg) => {
@@ -609,8 +648,9 @@ fn main() {
                     MainMsg::Brain(Err(e)) => {
                         brain = None;
                         state.brain_state = "error".into();
-                        state.brain_error = Some(e);
+                        state.brain_error = Some(e.clone());
                         state.session_detail = "Brain not available".into();
+                        state.entry("error", format!("Brain did not start: {e}"));
                     }
                     MainMsg::Watch => {
                         if let Some(b) = brain.as_mut() {
@@ -880,7 +920,7 @@ fn main() {
                                     state.ptt_error = None;
                                     let _ = session_tx.send(UiCommand::PttStart);
                                 } else {
-                                    state.entry("error", "No microphone found: connect one and restart Freefall.");
+                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
                                 }
                             }
                         }
@@ -1031,7 +1071,7 @@ fn main() {
                                         speak,
                                     });
                                 } else {
-                                    state.entry("error", "No microphone found: connect one and restart Freefall.");
+                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
                                 }
                             } else {
                                 live_on = false;
@@ -1054,7 +1094,7 @@ fn main() {
                                     state.ptt_error = None;
                                     let _ = session_tx.send(UiCommand::PttStart);
                                 } else {
-                                    state.entry("error", "No microphone found: connect one and restart Freefall.");
+                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
                                 }
                             }
                         }
@@ -1095,8 +1135,14 @@ fn main() {
                                 let _ = state.settings.save();
                                 if let Ok(hk) = Hotkey::parse(&state.settings.hotkey) {
                                     state.hotkey_label = hk.label();
-                                    hotkey_monitor.take();
-                                    hotkey_monitor = start_hotkey(&state.settings.hotkey, proxy.clone());
+                                }
+                                hotkey_monitor.take();
+                                match start_hotkey(&state.settings.hotkey, proxy.clone()) {
+                                    Ok(m) => hotkey_monitor = Some(m),
+                                    Err(e) => {
+                                        hotkey_monitor = None;
+                                        state.entry("error", e);
+                                    }
                                 }
                                 if brain_changed {
                                     brain.take();
@@ -1156,17 +1202,18 @@ fn send_configure(tx: &Sender<UiCommand>, settings: &Settings, brain: Option<&Br
     }
 }
 
-fn start_hotkey(spec: &str, proxy: EventLoopProxy<MainMsg>) -> Option<HotkeyMonitor> {
-    let hotkey = Hotkey::parse(spec).ok()?;
-    match HotkeyMonitor::start(hotkey, move |ev| {
+fn start_hotkey(spec: &str, proxy: EventLoopProxy<MainMsg>) -> Result<HotkeyMonitor, String> {
+    let hotkey =
+        Hotkey::parse(spec).map_err(|e| format!("invalid talk shortcut {spec:?}: {e}. Pick another in Settings."))?;
+    HotkeyMonitor::start(hotkey, move |ev| {
         let _ = proxy.send_event(MainMsg::Hotkey(ev));
-    }) {
-        Ok(m) => Some(m),
-        Err(e) => {
-            eprintln!("hotkey: {e}");
-            None
-        }
-    }
+    })
+    .map_err(|e| {
+        format!(
+            "cannot use talk shortcut {}: {e}. Pick another in Settings.",
+            hotkey.label()
+        )
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1217,6 +1264,10 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.model.clone(),
         settings.stt.clone(),
         settings.stt_language.clone(),
+        settings.backend_id(),
+        settings.opencode_bin.clone(),
+        settings.desktop_state,
+        settings.task_control,
     );
     let mut key_changed = false;
 
@@ -1300,6 +1351,21 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         Hotkey::parse(&spec)?;
         settings.hotkey = spec;
     }
+    // R1 planner and feature switches: stored here, validated before they can
+    // reach the brain (an OpenCode path that does not exist is an error).
+    if let Some(backend) = v.get("backend").and_then(Value::as_str) {
+        settings.backend = backend.trim().to_ascii_lowercase();
+    }
+    if let Some(bin) = v.get("opencode_bin").and_then(Value::as_str) {
+        settings.opencode_bin = bin.trim().to_string();
+    }
+    if let Some(b) = v.get("desktop_state").and_then(Value::as_bool) {
+        settings.desktop_state = b;
+    }
+    if let Some(b) = v.get("task_control").and_then(Value::as_bool) {
+        settings.task_control = b;
+    }
+    settings.validate()?;
     if settings.provider_def().scripted && !matches!(settings.mode.as_str(), "dry-run" | "guide") {
         settings.mode = "dry-run".into();
     }
@@ -1314,6 +1380,37 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.model.clone(),
         settings.stt.clone(),
         settings.stt_language.clone(),
+        settings.backend_id(),
+        settings.opencode_bin.clone(),
+        settings.desktop_state,
+        settings.task_control,
     );
     Ok(key_changed || before != after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_settings_detects_backend_and_feature_changes() {
+        let mut s = Settings::default();
+        // No change: no brain restart.
+        assert!(!apply_settings(&mut s, &json!({"backend": "native"})).unwrap());
+        // A switch to OpenCode without its executable is refused, so it can
+        // never silently run with a missing path.
+        let err = apply_settings(&mut s, &json!({"backend": "opencode"})).unwrap_err();
+        assert!(err.contains("needs the OpenCode executable path"), "{err}");
+        assert_eq!(s.backend_id(), "opencode");
+        let err = apply_settings(&mut s, &json!({"opencode_bin": "C:\\nope\\oc.exe"})).unwrap_err();
+        assert!(err.contains("OpenCode executable not found"), "{err}");
+        // Back to a valid native setup for the toggle checks.
+        s.backend = "native".into();
+        s.opencode_bin.clear();
+        // The toggles are stored and reported as changes (restarting the brain).
+        assert!(apply_settings(&mut s, &json!({"desktop_state": true})).unwrap());
+        assert!(s.desktop_state);
+        assert!(apply_settings(&mut s, &json!({"task_control": true})).unwrap());
+        assert!(s.task_control);
+    }
 }

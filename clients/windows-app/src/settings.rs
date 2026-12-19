@@ -1,8 +1,14 @@
 //! App settings, the provider catalog and API keys.
 //!
-//! Non-secret settings live in `%APPDATA%\Freefall\settings.json`; API keys
-//! live in the Windows Credential Manager (never in a file) and are handed
+//! Non-secret settings live in `%APPDATA%\Aivela\settings.json` (Aivela's own
+//! folder, separate from Freefall's); API keys live in the Windows Credential
+//! Manager under Aivela's own target prefix (never in a file) and are handed
 //! only to the brain child process this app starts, as environment variables.
+//!
+//! Planner and feature switches (R1): `backend` (`native` default, or
+//! `opencode`), `opencode_bin`, `desktop_state` and `task_control` are read
+//! here and passed to the brain through its existing environment channel; the
+//! brain alone decides whether an external OpenCode child is started.
 
 use std::path::PathBuf;
 
@@ -100,9 +106,22 @@ pub const KEY_ACCOUNTS: [&str; 6] = [
     "DEEPGRAM_API_KEY",
 ];
 
+/// The planner backend ids [`Settings::validate`] accepts.
+pub const BACKEND_NATIVE: &str = "native";
+pub const BACKEND_OPENCODE: &str = "opencode";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Planner backend: [`BACKEND_NATIVE`] (default) or [`BACKEND_OPENCODE`].
+    pub backend: String,
+    /// Absolute path of the OpenCode executable. Required when `backend` is
+    /// `opencode`; never used in native mode.
+    pub opencode_bin: String,
+    /// Expose the structured desktop state and its tools to the planner.
+    pub desktop_state: bool,
+    /// Enable the background task table and its action journal.
+    pub task_control: bool,
     /// Provider id from [`PROVIDERS`].
     pub provider: String,
     /// Model name for the provider (without the `vendor:` prefix).
@@ -123,11 +142,13 @@ pub struct Settings {
     pub voice_replies: bool,
     /// Let the model speak during Live.
     pub live_speak: bool,
-    /// Start Freefall when you sign in to Windows.
+    /// Start Aivela when you sign in to Windows.
     pub launch_at_login: bool,
     /// The first-run setup was completed.
     pub onboarded: bool,
     /// Push-to-talk shortcut: "ctrl+alt+space", "ctrl+shift+space", "alt+shift+space", "f9"...
+    /// Aivela defaults to Alt+Shift+Space so a Freefall install on the same PC
+    /// keeps its own Ctrl+Alt+Space chord; both can run side by side.
     pub hotkey: String,
     /// Keep the main window on top of other windows.
     pub always_on_top: bool,
@@ -136,6 +157,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            backend: BACKEND_NATIVE.into(),
+            opencode_bin: String::new(),
+            desktop_state: false,
+            task_control: false,
             provider: "demo".into(),
             model: "demo".into(),
             stt: "off".into(),
@@ -148,7 +173,7 @@ impl Default for Settings {
             live_speak: true,
             launch_at_login: false,
             onboarded: false,
-            hotkey: "ctrl+alt+space".into(),
+            hotkey: "alt+shift+space".into(),
             always_on_top: false,
         }
     }
@@ -160,6 +185,44 @@ impl Settings {
             .iter()
             .find(|p| p.id == self.provider)
             .unwrap_or(&PROVIDERS[PROVIDERS.len() - 1])
+    }
+
+    /// The backend id as the brain expects it: trimmed, lower-case.
+    pub fn backend_id(&self) -> String {
+        self.backend.trim().to_ascii_lowercase()
+    }
+
+    /// Whether the user asked for the external OpenCode planner.
+    pub fn is_opencode(&self) -> bool {
+        self.backend_id() == BACKEND_OPENCODE
+    }
+
+    /// Refuse a configuration that would start the wrong planner or silently
+    /// fall back to it (guide 3.2): an unknown backend, or `opencode` without
+    /// an executable that exists, is an actionable error, not a silent retry.
+    pub fn validate(&self) -> Result<(), String> {
+        let backend = self.backend_id();
+        if backend != BACKEND_NATIVE && backend != BACKEND_OPENCODE {
+            return Err(format!(
+                "unknown backend {:?}: expected \"{}\" or \"{}\" (Settings)",
+                self.backend, BACKEND_NATIVE, BACKEND_OPENCODE
+            ));
+        }
+        if backend == BACKEND_OPENCODE {
+            let bin = self.opencode_bin.trim();
+            if bin.is_empty() {
+                return Err(format!(
+                    "backend \"{BACKEND_OPENCODE}\" needs the OpenCode executable path: set it in Settings under Backend (for example OpenCode 1.19.6's absolute path).",
+                ));
+            }
+            let path = PathBuf::from(bin);
+            if !path.is_file() {
+                return Err(format!(
+                    "OpenCode executable not found: {bin}. Install OpenCode (the pinned version is 1.19.6) or pick its absolute path in Settings; Aivela will not fall back to the native planner.",
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// `vendor:model` as `serve --app-provider` wants it.
@@ -239,6 +302,8 @@ impl Settings {
     }
 }
 
+/// Aivela's own per-user folder (`%APPDATA%\Aivela`), so its settings never
+/// mix with Freefall's `%APPDATA%\Freefall`.
 pub fn appdata_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .filter(|v| !v.is_empty())
@@ -249,7 +314,56 @@ pub fn appdata_dir() -> PathBuf {
                 .map(PathBuf::from)
         })
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("Freefall")
+    base.join("Aivela")
+}
+
+/// The brain's data folder under Aivela's own tree. Passed as
+/// `FREEFALL_DATA_DIR` so the brain keeps its SQLite store and per-app notes
+/// out of `~/.freefall`, which stays Freefall's.
+pub fn brain_data_dir() -> PathBuf {
+    appdata_dir().join("data")
+}
+
+/// Aivela's consent record (`%APPDATA%\Aivela\client-consent.json`). The
+/// session worker writes Drive/live consent here instead of the shared
+/// `~/.freefall/client-consent.json`, so accepting a recipient in one product
+/// never pre-accepts it in the other.
+pub fn consent_path() -> PathBuf {
+    appdata_dir().join("client-consent.json")
+}
+
+/// Freefall's settings file, read only to warn when both products are
+/// configured with the same talk chord. Missing or unreadable: no warning.
+fn freefall_settings_path() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)?;
+    Some(base.join("Freefall").join("settings.json"))
+}
+
+/// True when the other product (Freefall) is configured with our exact talk
+/// chord. Both use a low-level keyboard hook, so Windows does not report a
+/// registration conflict; this is the check that makes the clash visible.
+pub fn hotkey_clash_with_freefall(our_hotkey: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Other {
+        #[serde(default)]
+        hotkey: String,
+    }
+    let ours = our_hotkey.trim();
+    if ours.is_empty() {
+        return false;
+    }
+    let Some(path) = freefall_settings_path() else {
+        return false;
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(other) = serde_json::from_str::<Other>(&text) else {
+        return false;
+    };
+    !other.hotkey.trim().is_empty() && other.hotkey.trim().eq_ignore_ascii_case(ours)
 }
 
 pub fn settings_path() -> PathBuf {
@@ -269,8 +383,14 @@ mod creds {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    /// Aivela's own Credential Manager target prefix. Freefall keeps
+    /// `Freefall:{env}`; the two products never read each other's keys.
+    pub fn cred_target(env: &str) -> String {
+        format!("Aivela:{env}")
+    }
+
     pub fn store(env: &str, secret: &str) -> Result<(), String> {
-        let mut target = wide(&format!("Freefall:{env}"));
+        let mut target = wide(&cred_target(env));
         let mut blob = secret.as_bytes().to_vec();
         let cred = CREDENTIALW {
             Type: CRED_TYPE_GENERIC,
@@ -285,7 +405,7 @@ mod creds {
     }
 
     pub fn load(env: &str) -> Option<String> {
-        let target = wide(&format!("Freefall:{env}"));
+        let target = wide(&cred_target(env));
         let mut ptr: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: the target is NUL-terminated; ptr is freed with CredFree below.
         if unsafe {
@@ -319,7 +439,7 @@ mod creds {
     }
 
     pub fn delete(env: &str) -> Result<(), String> {
-        let target = wide(&format!("Freefall:{env}"));
+        let target = wide(&cred_target(env));
         // SAFETY: NUL-terminated target.
         match unsafe { CredDeleteW(windows::core::PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) } {
             Ok(()) => Ok(()),
@@ -374,8 +494,12 @@ pub fn delete_key(_env: &str) -> Result<(), String> {
 
 // ---------------------------------------------------------------- Launch at login
 
+/// The name of Aivela's `HKCU\...\Run` value. Freefall owns the separate
+/// `Freefall` value; each product starts (or does not start) itself.
+pub const RUN_VALUE_NAME: &str = "Aivela";
+
 /// Add or remove the `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-/// value so Freefall starts when the user signs in.
+/// value so Aivela starts when the user signs in.
 #[cfg(windows)]
 pub fn set_launch_at_login(enabled: bool) -> Result<(), String> {
     use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -389,7 +513,7 @@ pub fn set_launch_at_login(enabled: bool) -> Result<(), String> {
     }
 
     let subkey = wide(r"Software\Microsoft\Windows\CurrentVersion\Run");
-    let name = wide("Freefall");
+    let name = wide(RUN_VALUE_NAME);
     let mut key = windows::Win32::System::Registry::HKEY::default();
     // SAFETY: valid NUL-terminated strings and out pointer.
     let rc = unsafe {
@@ -464,6 +588,10 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "deepgram_key_saved": load_key("DEEPGRAM_API_KEY").is_some(),
         "needs_key": s.needs_key(),
         "spec": s.provider_spec(),
+        "backend": s.backend_id(),
+        "opencode_bin": s.opencode_bin,
+        "desktop_state": s.desktop_state,
+        "task_control": s.task_control,
     })
 }
 
@@ -500,5 +628,99 @@ mod tests {
         assert!(s.provider_def().scripted);
         assert!(!s.needs_key());
         assert_eq!(s.stt_spec(), "off");
+    }
+
+    #[test]
+    fn defaults_are_native_with_the_feature_switches_off() {
+        let s = Settings::default();
+        assert_eq!(s.backend, "native");
+        assert_eq!(s.backend_id(), "native");
+        assert!(!s.is_opencode());
+        assert!(s.opencode_bin.is_empty());
+        assert!(!s.desktop_state);
+        assert!(!s.task_control);
+        assert_eq!(s.hotkey, "alt+shift+space");
+        assert!(s.validate().is_ok(), "native mode never needs OpenCode");
+    }
+
+    #[test]
+    fn parses_the_backend_fields_and_keeps_missing_ones_default() {
+        let s: Settings = serde_json::from_str(
+            r#"{"backend":"opencode","opencode_bin":"C:\\OC\\opencode.exe","desktop_state":true,"task_control":true}"#,
+        )
+        .unwrap();
+        assert_eq!(s.backend_id(), "opencode");
+        assert!(s.is_opencode());
+        assert!(s.desktop_state);
+        assert!(s.task_control);
+        // Fields the file does not name keep their defaults.
+        assert_eq!(s.provider, "demo");
+        assert_eq!(s.hotkey, "alt+shift+space");
+        // A path that does not exist is an error, not a fallback.
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("OpenCode executable not found"), "{err}");
+    }
+
+    #[test]
+    fn opencode_without_a_path_is_an_actionable_error() {
+        let mut s = Settings::default();
+        s.backend = "OpenCode".into();
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("needs the OpenCode executable path"), "{err}");
+        assert!(s.is_opencode(), "backend id is case-insensitive");
+    }
+
+    #[test]
+    fn unknown_backend_is_refused() {
+        let mut s = Settings::default();
+        s.backend = "codex".into();
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("unknown backend"), "{err}");
+    }
+
+    #[test]
+    fn native_mode_ignores_a_stale_opencode_path() {
+        let mut s = Settings::default();
+        s.opencode_bin = "C:\\does-not-exist\\opencode.exe".into();
+        assert!(s.validate().is_ok());
+    }
+
+    #[test]
+    fn settings_round_trip_through_json() {
+        let mut s = Settings::default();
+        s.backend = "opencode".into();
+        s.opencode_bin = "C:\\OC\\opencode.exe".into();
+        s.desktop_state = true;
+        s.task_control = true;
+        let text = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.backend_id(), "opencode");
+        assert_eq!(back.opencode_bin, s.opencode_bin);
+        assert!(back.desktop_state && back.task_control);
+    }
+
+    #[test]
+    fn appdata_dir_is_aivela_not_freefall() {
+        let dir = appdata_dir();
+        assert!(dir.ends_with("Aivela"), "{}", dir.display());
+        assert!(!dir.to_string_lossy().contains("Freefall"));
+        assert_eq!(
+            settings_path().file_name().and_then(|n| n.to_str()),
+            Some("settings.json")
+        );
+        assert!(brain_data_dir().ends_with("data"));
+        assert!(consent_path().ends_with("client-consent.json"));
+        assert!(consent_path().to_string_lossy().contains("Aivela"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn credential_targets_use_the_aivela_prefix() {
+        assert_eq!(creds::cred_target("OPENAI_API_KEY"), "Aivela:OPENAI_API_KEY");
+    }
+
+    #[test]
+    fn run_value_name_is_aivela() {
+        assert_eq!(RUN_VALUE_NAME, "Aivela");
     }
 }

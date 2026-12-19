@@ -22,22 +22,22 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-pub const TRAY_CLASS: &str = "FreefallTrayClass";
-const TRAY_TITLE: &str = "FreefallTray";
+pub const TRAY_CLASS: &str = "AivelaTrayClass";
+const TRAY_TITLE: &str = "AivelaTray";
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_APP_SHOW: u32 = WM_APP + 2;
 const CMD_OPEN: usize = 1;
 const CMD_STOP: usize = 2;
 const CMD_QUIT: usize = 3;
-const MUTEX_NAME: &str = "Local\\FreefallAppWindows";
+const MUTEX_NAME: &str = "Local\\AivelaAppWindows";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
-    /// Left click or "Open Freefall": show the main window.
+    /// Left click or "Open Aivela": show the main window.
     Show,
     /// "Stop": stop the running task / live voice.
     Stop,
-    /// "Quit Freefall": exit.
+    /// "Quit Aivela": exit.
     Quit,
 }
 
@@ -75,10 +75,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 // SAFETY: a menu built for this one call, tracked and destroyed.
                 unsafe {
                     if let Ok(menu) = CreatePopupMenu() {
-                        let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN, w!("Open Freefall"));
+                        let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN, w!("Open Aivela"));
                         let _ = AppendMenuW(menu, MF_STRING, CMD_STOP, w!("Stop"));
                         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                        let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit Freefall"));
+                        let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit Aivela"));
                         let mut pt = POINT::default();
                         let _ = GetCursorPos(&mut pt);
                         // Required so the menu closes when the user clicks elsewhere.
@@ -134,7 +134,9 @@ pub fn signal_existing() -> bool {
     false
 }
 
-/// Hold the single-instance mutex for as long as Freefall runs.
+/// Hold the single-instance mutex for as long as Aivela runs. The name is
+/// Aivela's own: a Freefall instance uses `Local\\FreefallAppWindows` and the
+/// two products start side by side.
 pub struct InstanceLock {
     _handle: windows::Win32::Foundation::HANDLE,
 }
@@ -225,7 +227,7 @@ impl Tray {
                         uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
                         uCallbackMessage: WM_TRAY,
                         hIcon: hicon,
-                        szTip: wide_into("Freefall"),
+                        szTip: wide_into("Aivela"),
                         ..Default::default()
                     };
                     // SAFETY: nid is fully initialized for the add call.
@@ -281,5 +283,23 @@ pub fn message_box(title: &str, text: &str) {
     // SAFETY: both strings are NUL-terminated; MB_OK shows and returns after OK.
     unsafe {
         MessageBoxW(None, PCWSTR(m.as_ptr()), PCWSTR(t.as_ptr()), MB_OK | MB_ICONINFORMATION);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_class_and_window_are_aivela_specific() {
+        assert_eq!(TRAY_CLASS, "AivelaTrayClass");
+        assert_eq!(TRAY_TITLE, "AivelaTray");
+        assert_ne!(TRAY_CLASS, "FreefallTrayClass");
+    }
+
+    #[test]
+    fn single_instance_mutex_is_aivela_specific() {
+        assert_eq!(MUTEX_NAME, "Local\\AivelaAppWindows");
+        assert_ne!(MUTEX_NAME, "Local\\FreefallAppWindows");
     }
 }
