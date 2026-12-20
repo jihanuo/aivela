@@ -427,6 +427,11 @@ async def bootstrap(
         rt.recovery = Recovery(rt.journal, rt.backend)
         rt.interrupted_actions = rt.recovery.mark_interrupted()
         rt.recovery_options = build_recovery_plan(rt.recovery, recovery_evidence)
+    # 3d. The UI v1.2 read/control surface: the entry was started before the
+    # controller existed (the child may connect at once), so it is handed the
+    # real objects here. Until then its capabilities report them as absent.
+    if rt.task_control is not None:
+        rt.task_control.attach(controller=rt.controller, desktop_state=rt.desktop_state, recovery=rt.recovery)
     # 4. The live agent, when the app gave us its backend. Delegation goes
     # through the same controller and task mapping.
     if session is not None and live_backend is not None:

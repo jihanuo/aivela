@@ -206,6 +206,12 @@ class TaskController:
             out["remaining"] = max(0, expected - len(writes))
         return out
 
+    def progress(self, task_id: str) -> dict:
+        """Verified facts for one task (the same journal counts ``status``
+        uses). A read-only public view for callers that must not reach into
+        ``_progress``: the loopback entry builds the UI's status from it."""
+        return self._progress(self._state(task_id))
+
     # ----------------------------------------------------------------- status
     async def status(self, task_id: str) -> dict:
         """Answer "where are we" from verified facts. Reads only: no new
