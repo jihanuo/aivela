@@ -2,9 +2,9 @@
 
 # Aivela
 
-**Talk, it clicks.** Aivela is an open-source desktop voice-and-screen agent: it sees your screen, understands what you ask in plain speech, and acts inside your apps — with any model, local or cloud.
+**A Windows assistant that keeps your place.** Aivela is an open-source desktop voice-and-screen agent: it checks its target again after a window changes, follows instructions you change mid-task, and reviews saved work before resuming — with any model, local or cloud.
 
-🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](zh/index.html)
+🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-2f8bfd" alt="MIT License">
@@ -21,17 +21,19 @@ Most AI tools wait for you to type into a chat box. Aivela works like a desktop 
 - **It acts.** It clicks, types, scrolls and drags in your real apps — in the background without moving your pointer, or with real mouse and keyboard in Drive mode.
 - **It stays safe.** Dry-run is the default; risky actions ask on a countdown confirmation card that never approves itself; Private mode binds one app and fails closed; Esc twice stops everything.
 
-The interface is a fresh, light-first teal-to-sky-blue **assistant dashboard** — not a chat app: a slim icon rail, a command bar, a current-task timeline, an answer card and an activity feed, with History and Settings as in-app views and an optional dark theme.
+The interface is a fresh, light-first teal-to-sky-blue **agent assistant dashboard**: a slim icon rail, a command bar, a current-task timeline, an answer card and an activity feed, with History and Settings as in-app views and an optional dark theme.
 
 ## Status
 
-Aivela is a new independent agent product being launched on top of our working open-source Windows desktop agent. The product identity, first preview build and final repository layout are in progress. See the [website](https://jihanuo.github.io/aivela/) for the full vision, feature overview and roadmap.
+The website and this README share the same three-state table. Nothing is called shipped unless a build or a recording proves it.
 
-| Phase | What | Status |
+| State | What it means | Items |
 |---|---|---|
-| Foundation | Open-source Windows desktop agent (voice, screen capture, UI Automation, confirmations, overlay, brain lifecycle) | Working |
-| Next | Aivela rebrand, icon, onboarding, signed installer, first public preview build | In progress |
-| Then | Richer overlay drawings, multi-monitor support, routines, improved app memory and Live loop | Planned |
+| Source preview | Public source and build scripts; no signed installer yet | App, runtime, task control, recovery, docs |
+| Being verified | Covered by tests and fixtures; real-machine recordings pending | Changing requirements mid-task; reviewing unfinished work after restart |
+| In development | Planned, not promised | Signed installer, multi-monitor overlays, richer drawing grammar, smoother Live loop |
+
+Known limits: live voice needs a compatible model service; cloud providers may cost money; control coverage depends on what each app exposes through UI Automation. See the [website](https://jihanuo.github.io/aivela/) for the demo, scenarios and technical detail.
 
 ## Planned capabilities
 

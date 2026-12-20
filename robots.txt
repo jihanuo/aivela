@@ -1,0 +1,5 @@
+# The published site is the root landing page (index.html) and its Chinese
+# version (zh/). The inherited docs/ tree is kept in the repository for
+# history but must not be indexed as a second homepage.
+User-agent: *
+Disallow: /docs/
