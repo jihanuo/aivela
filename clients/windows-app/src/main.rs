@@ -701,9 +701,12 @@ fn main() {
         }
     };
 
-    // Session worker.
-    // The control bridge owns the receiving end of forwarded task controls.
-    let (control_tx, _control_rx) = std::sync::mpsc::channel();
+    // Session worker and the Aivela control bridge. The bridge owns both
+    // receivers: forwarded task-control requests from the worker and the
+    // runtime endpoint updates (runtime.ready / runtime.stopped) the owner
+    // session validated. Nothing is discovered from environment variables.
+    let (control_tx, control_rx) = std::sync::mpsc::channel();
+    let (runtime_tx, runtime_rx) = std::sync::mpsc::channel();
     let (session_tx, _session_join) = session::spawn_with_hooks_and_consent(
         Box::new({
             let p = proxy.clone();
@@ -713,6 +716,7 @@ fn main() {
         }),
         session::SpawnHooks {
             control: Some(control_tx),
+            runtime: Some(runtime_tx),
             stop_voice: None,
         },
         Some(consent_path()),
@@ -733,11 +737,12 @@ fn main() {
     };
     let mic_available = mic.is_some();
 
-    // The Aivela control bridge: it polls the loopback entry only when the
-    // environment names one, and reports why when it does not.
+    // The Aivela control bridge: forwards control intents to the endpoint
+    // the brain publishes on the owner channel, and polls status/watch once
+    // a runtime generation is ready. Until then the UI keeps Stop only.
     let mut control = {
         let tx = session_tx.clone();
-        match control_bridge::Bridge::start(tx) {
+        match control_bridge::Bridge::start(tx, control_rx, runtime_rx) {
             Ok(b) => Some(b),
             Err(e) => {
                 eprintln!("task control: {e}");
@@ -1232,6 +1237,7 @@ fn main() {
                             title,
                             verified_count,
                             total,
+                            source,
                         } => {
                             let mapped = interaction::phase_from_str(&phase);
                             if mapped == TaskPhase::Idle && matches!(phase.as_str(), "stopped" | "cancelled") {
@@ -1252,7 +1258,7 @@ fn main() {
                                     title,
                                     verified_count,
                                     total,
-                                    source: interaction::TaskSource::Session,
+                                    source: interaction::TaskSource::parse(&source),
                                 }), Instant::now());
                                 apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                                 schedule_tick(&interaction);

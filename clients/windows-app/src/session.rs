@@ -25,6 +25,7 @@ use freefall_windows::win::{self, monitor::Monitor};
 use serde_json::Value;
 
 use crate::audio::Player;
+use crate::control_bridge::{BridgeUpdate, Endpoint};
 
 /// A task-control request the worker forwards to the Aivela bridge. The
 /// bridge owns the transport; the worker only checks capability, task id and
@@ -183,6 +184,13 @@ pub enum UiCommand {
         error: Option<String>,
         phase: String,
     },
+    /// A follow target from the bridge, in table/frame pixels. The worker
+    /// maps it with the newest real capture mapping and emits Overlay
+    /// upsert/remove; missing mapping or an invalid rect removes it.
+    PublishAnnotation {
+        annotation_id: String,
+        update: Option<Value>,
+    },
     Shutdown,
 }
 
@@ -287,6 +295,9 @@ pub enum SessionEvent {
         title: String,
         verified_count: Option<u64>,
         total: Option<u64>,
+        /// "aivela" for the external controller, "session" for Freefall's own
+        /// task updates.
+        source: String,
     },
     /// Answer to a [`UiCommand::TaskControl`]. `accepted` means the
     /// controller was called; it does not mean the op is done.
@@ -317,6 +328,9 @@ pub struct SpawnHooks {
     /// Where forwarded task-control requests go (the Aivela bridge owns the
     /// receiving end). `None` means task control is refused.
     pub control: Option<Sender<ControlRequest>>,
+    /// Where validated `runtime.ready`/`runtime.stopped` updates go (the
+    /// Aivela bridge owns the endpoint for the current generation).
+    pub runtime: Option<Sender<BridgeUpdate>>,
     /// Silences the SAPI voice for [`UiCommand::StopSpeaking`]. The speaker
     /// lives in `main.rs`, so the worker cannot reach it directly; this hook
     /// is called on the worker thread. `None` means only the PCM player is
@@ -338,6 +352,7 @@ pub fn spawn_with_control(
         emit,
         SpawnHooks {
             control,
+            runtime: None,
             stop_voice: None,
         },
     )
@@ -502,6 +517,13 @@ struct Worker {
     task_phase: String,
     /// Where forwarded control requests go (the Aivela bridge).
     control: Option<Sender<ControlRequest>>,
+    /// Where validated runtime endpoints/updates go (the Aivela bridge).
+    runtime: Option<Sender<BridgeUpdate>>,
+    /// The brain session id from `session.created`, checked against
+    /// `runtime.ready.control.origin`.
+    session_id: Option<String>,
+    /// Highest accepted runtime generation for this brain connection.
+    runtime_generation: u64,
     /// Silences the SAPI voice for `StopSpeaking` (owned by `main.rs`).
     stop_voice: Option<Box<dyn Fn() + Send + 'static>>,
     /// Monotonic sequence for overlay commands from this worker.
@@ -538,6 +560,9 @@ impl Worker {
             external_task: None,
             task_phase: "unknown".into(),
             control: hooks.control,
+            runtime: hooks.runtime,
+            session_id: None,
+            runtime_generation: 0,
             stop_voice: hooks.stop_voice,
             overlay_seq: 0,
         }
@@ -656,6 +681,7 @@ impl Worker {
             UiCommand::Configure(cfg) => {
                 if self.cfg.as_ref() != Some(&cfg) {
                     let had_run = self.run.is_some();
+                    self.runtime_stopped(None);
                     self.run = None;
                     self.cfg = Some(cfg);
                     self.active = false;
@@ -664,9 +690,13 @@ impl Worker {
                     self.seen_results = 0;
                     self.cmd_lines.clear();
                     self.clear_confirms();
-                    // A new Configure is a new brain: Freefall offers no task
-                    // control (only Stop), so every button is disabled until
-                    // an external bridge publishes otherwise (contract 6.1).
+                    // A new Configure is a new brain: every capability is
+                    // disabled until an external bridge publishes otherwise
+                    // (contract 6.1). A restarted brain starts its runtime
+                    // generation count over, so this connection's counter
+                    // resets too.
+                    self.session_id = None;
+                    self.runtime_generation = 0;
                     self.publish_capabilities(Capabilities::NONE);
                     self.external_task = None;
                     self.task_phase = "unknown".into();
@@ -838,15 +868,38 @@ impl Worker {
                             title: t.title,
                             verified_count: t.verified_count,
                             total: t.total,
+                            source: "aivela".into(),
                         });
                     }
                     None => {
                         // No task: forget the id so a stale control cannot
-                        // match a newly published one.
-                        self.external_task = None;
+                        // match a newly published one. If the last live task
+                        // vanished without a terminal phase, tell the UI it
+                        // is unknown instead of leaving a stale view.
+                        let previous = self.external_task.take();
+                        let was_live = self.external_task.is_none()
+                            && !matches!(
+                                self.task_phase.as_str(),
+                                "done" | "completed" | "failed" | "cancelled" | "canceled" | "stopped" | "aborted" | "unknown"
+                            );
+                        if let Some((id, revision)) = previous
+                            && was_live
+                        {
+                            self.task_phase = "unknown".into();
+                            self.emit(SessionEvent::TaskState {
+                                id,
+                                revision,
+                                phase: "unknown".into(),
+                                title: String::new(),
+                                verified_count: None,
+                                total: None,
+                                source: "aivela".into(),
+                            });
+                        }
                     }
                 }
             }
+            UiCommand::PublishAnnotation { annotation_id, update } => self.publish_annotation(annotation_id, update),
             UiCommand::PublishCapabilities(c) => self.publish_capabilities(c),
             UiCommand::ControlResult {
                 task_id,
@@ -945,6 +998,7 @@ impl Worker {
     }
 
     fn on_created(&mut self, created: &SessionCreated, cfg: &Configure) {
+        self.session_id = Some(created.session.clone());
         let line = disclosure::line(created, &disclosure::env_base_url);
         let mut recipients = disclosure::recipients(created, &disclosure::env_base_url);
         if let Some(remote) = disclosure::brain_recipient(&cfg.brain_url) {
@@ -1135,6 +1189,7 @@ impl Worker {
             }
         }
         if drop_run {
+            self.runtime_stopped(None);
             self.run = None;
             self.clear_confirms();
             self.active = false;
@@ -1263,6 +1318,7 @@ impl Worker {
                     title: t.title.clone(),
                     verified_count: None,
                     total: None,
+                    source: "session".into(),
                 });
                 self.emit(SessionEvent::Task {
                     id,
@@ -1327,8 +1383,143 @@ impl Worker {
                 }
                 self.draw(value);
             }
+            BrainEvent::RuntimeReady(r) => {
+                // The endpoint is only accepted on an owner-verified brain
+                // connection, for this exact session, over loopback, with a
+                // fresh generation and a well-formed per-run token. The token
+                // goes to the bridge only, never to the UI/logs.
+                let owner = self.cfg.as_ref().is_some_and(|c| c.owner_token.is_some());
+                let session_ok = self.session_id.as_deref() == Some(r.control.origin.as_str());
+                let host_ok = matches!(r.control.host.as_str(), "127.0.0.1" | "localhost");
+                let token_ok = r.control.token.len() >= 32
+                    && r.control.token.chars().all(|c| c.is_ascii_graphic());
+                let generation_ok = r.generation > self.runtime_generation;
+                if owner
+                    && session_ok
+                    && host_ok
+                    && token_ok
+                    && generation_ok
+                    && r.control.port != 0
+                    && let Some(tx) = &self.runtime
+                {
+                    self.runtime_generation = r.generation;
+                    let _ = tx.send(BridgeUpdate::Ready(Endpoint {
+                        host: r.control.host,
+                        port: r.control.port,
+                        token: r.control.token,
+                        origin: r.control.origin,
+                        generation: r.generation,
+                    }));
+                } else {
+                    let why = if !owner {
+                        "brain connection is not owner-verified"
+                    } else if !session_ok {
+                        "origin is not this session"
+                    } else if !host_ok {
+                        "control host is not loopback"
+                    } else if !token_ok || r.control.port == 0 {
+                        "control endpoint is malformed"
+                    } else if !generation_ok {
+                        "generation is stale"
+                    } else {
+                        "bridge is not connected"
+                    };
+                    self.emit(SessionEvent::Log(format!("runtime.ready refused: {why}")));
+                }
+            }
+            BrainEvent::RuntimeStopped(s) => {
+                if s.generation >= self.runtime_generation {
+                    self.runtime_stopped(Some(s.generation));
+                }
+            }
             BrainEvent::SessionCreated(_) | BrainEvent::AxQuery(_) | BrainEvent::Other(_) => {}
         }
+    }
+
+    /// A runtime stopped, failed or its connection went away: withdraw the
+    /// bridge endpoint, disable the capabilities and make a live external
+    /// task visibly unknown instead of leaving the last view in place.
+    fn runtime_stopped(&mut self, generation: Option<u64>) {
+        if let Some(tx) = &self.runtime {
+            let _ = tx.send(BridgeUpdate::Stopped { generation });
+        }
+        if !self.capabilities.all_false() {
+            self.publish_capabilities(Capabilities::NONE);
+        }
+        let was_live = !matches!(
+            self.task_phase.as_str(),
+            "done" | "completed" | "failed" | "cancelled" | "canceled" | "stopped" | "aborted" | "unknown"
+        );
+        if let Some((id, revision)) = self.external_task.take()
+            && was_live
+        {
+            self.emit(SessionEvent::TaskState {
+                id,
+                revision,
+                phase: "unknown".into(),
+                title: String::new(),
+                verified_count: None,
+                total: None,
+                source: "aivela".into(),
+            });
+        }
+        self.task_phase = "unknown".into();
+    }
+
+    /// Map a bridge follow target from table/frame pixels to global physical
+    /// pixels with the real newest capture mapping, then emit the overlay
+    /// command. No mapping, no target app, an invalid rect or an expired
+    /// target removes the annotation instead of guessing a position.
+    fn publish_annotation(&mut self, annotation_id: String, update: Option<Value>) {
+        let mut upsert = None;
+        if let Some(update) = update
+            && self.cfg.as_ref().is_some_and(|c| !c.private_app.trim().is_empty())
+            && let Some(run) = self.run.as_ref()
+            && let Some((region, frame)) = run.client.latest_mapping()
+        {
+            let rect = annotation_rect(&update);
+            let fw = frame[0] as f64;
+            let fh = frame[1] as f64;
+            let valid = region.iter().all(|v| v.is_finite())
+                && region[2] > 0.0
+                && region[3] > 0.0
+                && fw > 0.0
+                && fh > 0.0;
+            if valid
+                && let Some([rx, ry, rw, rh]) = rect
+                && rw > 0.0
+                && rh > 0.0
+            {
+                let sx = region[2] / fw;
+                let sy = region[3] / fh;
+                let gx = region[0] + rx * sx;
+                let gy = region[1] + ry * sy;
+                let gw = rw * sx;
+                let gh = rh * sy;
+                if [gx, gy, gw, gh].iter().all(|v| v.is_finite() && v.abs() < 1.0e7) {
+                    self.overlay_seq += 1;
+                    let seq = self.overlay_seq;
+                    let label = update.get("label").and_then(Value::as_str).unwrap_or("");
+                    upsert = Some(OverlayCommand::Upsert(serde_json::json!({
+                        "op": "upsert",
+                        "annotation_id": annotation_id,
+                        "rect": {
+                            "x": gx.round() as i32,
+                            "y": gy.round() as i32,
+                            "w": gw.round().max(1.0) as i32,
+                            "h": gh.round().max(1.0) as i32,
+                        },
+                        "label": label,
+                        "style": "outline",
+                        "ttl_ms": 1200,
+                        "generation": 0,
+                        "seq": seq,
+                    })));
+                }
+            }
+        }
+        let cmd = upsert.unwrap_or(OverlayCommand::Remove(annotation_id));
+        self.emit(SessionEvent::Overlay(cmd));
     }
 
     /// One drawing from the brain: emit the Manager's `Draw` (unchanged) and
@@ -1484,6 +1675,26 @@ fn draw_from_line(line: &str) -> Option<Value> {
     }
 }
 
+/// A table/frame-space rectangle from a follow update: either `[x,y,w,h]`
+/// or `{x,y,w,h}`; finite numbers only.
+fn annotation_rect(update: &Value) -> Option<[f64; 4]> {
+    let rect = update.get("rect")?;
+    let nums: Vec<f64> = if let Some(arr) = rect.as_array() {
+        arr.iter().map(Value::as_f64).collect::<Option<Vec<_>>>()?
+    } else if rect.is_object() {
+        ["x", "y", "w", "h"]
+            .iter()
+            .map(|k| rect.get(*k).and_then(Value::as_f64))
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        return None;
+    };
+    if nums.len() != 4 || nums.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    Some([nums[0], nums[1], nums[2], nums[3]])
+}
+
 /// Map a Freefall `TaskUpdated.state` onto the contract phase vocabulary
 /// (contract section 5). `active` is the running task; `queued`, `done` and
 /// `stopped` pass through; anything else is `unknown`.
@@ -1613,6 +1824,7 @@ mod tests {
             emit,
             SpawnHooks {
                 control: Some(ctl_tx),
+                runtime: None,
                 stop_voice: None,
             },
             None,
@@ -1652,6 +1864,7 @@ mod tests {
             emit,
             SpawnHooks {
                 control: None,
+                runtime: None,
                 stop_voice: Some(Box::new(move || {
                     let _ = voice_tx.send(());
                 })),
@@ -1697,5 +1910,146 @@ mod tests {
         ));
         w.sync_capture();
         assert!(rx.try_recv().is_err(), "unchanged capture emits nothing");
+    }
+
+    fn owner_worker() -> (
+        Worker,
+        std::sync::mpsc::Receiver<BridgeUpdate>,
+        std::sync::mpsc::Receiver<SessionEvent>,
+    ) {
+        let (emit, rx) = emit_into();
+        let (rt_tx, rt_rx) = channel();
+        let mut w = Worker::new(
+            emit,
+            SpawnHooks {
+                runtime: Some(rt_tx),
+                ..SpawnHooks::default()
+            },
+            None,
+        );
+        w.cfg = Some(Configure {
+            brain_url: "ws://127.0.0.1:8765/v1/session".into(),
+            owner_token: Some("owner-token-for-test".into()),
+            mode: Mode::DryRun,
+            private_app: String::new(),
+            drive_consent: false,
+        });
+        w.session_id = Some("s_1".into());
+        (w, rt_rx, rx)
+    }
+
+    fn ready(generation: u64, host: &str, token_len: usize, origin: &str) -> BrainEvent {
+        BrainEvent::RuntimeReady(freefall_client_core::protocol::RuntimeReady {
+            generation,
+            backend: Some("opencode".into()),
+            control: freefall_client_core::protocol::RuntimeControl {
+                host: host.into(),
+                port: 5000,
+                token: "a".repeat(token_len),
+                origin: origin.into(),
+            },
+            capabilities: None,
+        })
+    }
+
+    #[test]
+    fn runtime_ready_needs_owner_session_loopback_token_and_generation() {
+        let (mut w, rt_rx, _rx) = owner_worker();
+        // Wrong origin, non-loopback host, short token: all ignored.
+        w.on_brain_event(ready(1, "127.0.0.1", 32, "s_other"));
+        w.on_brain_event(ready(1, "10.0.0.5", 32, "s_1"));
+        w.on_brain_event(ready(1, "127.0.0.1", 12, "s_1"));
+        assert!(rt_rx.try_recv().is_err(), "no invalid endpoint reaches the bridge");
+        // The valid one reaches the bridge with its generation.
+        w.on_brain_event(ready(1, "127.0.0.1", 32, "s_1"));
+        match rt_rx.try_recv().unwrap() {
+            BridgeUpdate::Ready(ep) => {
+                assert_eq!((ep.host.as_str(), ep.port, ep.origin.as_str(), ep.generation), ("127.0.0.1", 5000, "s_1", 1));
+                assert_eq!(ep.token.len(), 32);
+                assert!(!format!("{ep:?}").contains("aaaaaaaa"));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // Replaying an old generation is refused; a newer one is accepted.
+        w.on_brain_event(ready(1, "127.0.0.1", 32, "s_1"));
+        assert!(rt_rx.try_recv().is_err());
+        w.on_brain_event(ready(2, "localhost", 32, "s_1"));
+        assert!(matches!(rt_rx.try_recv().unwrap(), BridgeUpdate::Ready(ep) if ep.generation == 2));
+
+        // A non-owner connection never starts a runtime.
+        let (mut w2, rt_rx2, _rx2) = owner_worker();
+        w2.cfg.as_mut().unwrap().owner_token = None;
+        w2.on_brain_event(ready(1, "127.0.0.1", 32, "s_1"));
+        assert!(rt_rx2.try_recv().is_err());
+    }
+
+    #[test]
+    fn runtime_stopped_clears_capabilities_and_marks_a_live_task_unknown() {
+        let (mut w, rt_rx, rx) = owner_worker();
+        w.publish_capabilities(Capabilities {
+            pause: true,
+            resume: true,
+            revise: true,
+            cancel: true,
+            target_tracking: true,
+        });
+        w.external_task = Some(("t1".into(), 3));
+        w.task_phase = "running".into();
+        w.on_brain_event(BrainEvent::RuntimeStopped(
+            freefall_client_core::protocol::RuntimeStopped {
+                generation: 1,
+                reason: "session closed".into(),
+            },
+        ));
+        assert!(matches!(rt_rx.try_recv().unwrap(), BridgeUpdate::Stopped { generation: Some(1) }));
+        let mut state = None;
+        let mut cleared_caps = false;
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                SessionEvent::Capabilities { pause, resume, revise, cancel, target_tracking } => {
+                    cleared_caps = !(pause || resume || revise || cancel || target_tracking);
+                }
+                SessionEvent::TaskState { id, revision, phase, source, .. } => {
+                    state = Some((id, revision, phase, source));
+                }
+                _ => {}
+            }
+        }
+        assert!(cleared_caps, "capabilities are withdrawn");
+        assert_eq!(state, Some(("t1".into(), 3, "unknown".into(), "aivela".into())));
+    }
+
+    #[test]
+    fn published_external_task_is_marked_with_its_source() {
+        let (mut w, _rt_rx, rx) = owner_worker();
+        w.on_command(UiCommand::PublishTask(Some(ExternalTask {
+            id: "t1".into(),
+            revision: 4,
+            phase: "running".into(),
+            title: "Fill the form".into(),
+            verified_count: Some(1),
+            total: Some(3),
+        })));
+        match rx.try_recv().unwrap() {
+            SessionEvent::TaskState { id, revision, phase, source, verified_count, total, .. } => {
+                assert_eq!((id.as_str(), revision, phase.as_str(), source.as_str()), ("t1", 4, "running", "aivela"));
+                assert_eq!((verified_count, total), (Some(1), Some(3)));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn annotation_rect_accepts_arrays_and_objects_only() {
+        assert_eq!(
+            annotation_rect(&serde_json::json!({"rect": [1, 2, 30, 40]})),
+            Some([1.0, 2.0, 30.0, 40.0])
+        );
+        assert_eq!(
+            annotation_rect(&serde_json::json!({"rect": {"x": 1, "y": 2, "w": 30, "h": 40}})),
+            Some([1.0, 2.0, 30.0, 40.0])
+        );
+        assert_eq!(annotation_rect(&serde_json::json!({"rect": [1, 2, 3]})), None);
+        assert_eq!(annotation_rect(&serde_json::json!({"rect": "x"})), None);
     }
 }
