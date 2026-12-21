@@ -5,12 +5,15 @@
 //! Manager under Aivela's own target prefix (never in a file) and are handed
 //! only to the brain child process this app starts, as environment variables.
 //!
-//! Planner and feature switches (R1): `backend` (`native` default, or
-//! `opencode`), `opencode_bin`, `desktop_state` and `task_control` are read
-//! here and passed to the brain through its existing environment channel; the
-//! brain alone decides whether an external OpenCode child is started.
+//! Production defaults: OpenCode 1.19.6 planner, DeepSeek `deepseek-flash`
+//! text/vision, DeepSeek ASR, structured desktop state and task control on.
+//! `backend`, `opencode_bin`, `desktop_state` and `task_control` are read here
+//! and passed to the brain through its existing environment channel; the brain
+//! alone decides whether an external OpenCode child is started. When
+//! `opencode_bin` is empty, [`discover_opencode`] checks environment overrides,
+//! next to the executable, PATH and common install folders before startup.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -173,13 +176,13 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            backend: BACKEND_NATIVE.into(),
+            backend: BACKEND_OPENCODE.into(),
             opencode_bin: String::new(),
-            desktop_state: false,
-            task_control: false,
-            provider: "demo".into(),
-            model: "demo".into(),
-            stt: "off".into(),
+            desktop_state: true,
+            task_control: true,
+            provider: "deepseek".into(),
+            model: "deepseek-flash".into(),
+            stt: "deepseek:asr".into(),
             stt_language: String::new(),
             mode: "dry-run".into(),
             private_app: String::new(),
@@ -307,12 +310,26 @@ impl Settings {
         }
     }
 
+    /// Fill an empty OpenCode path from the environment or common install
+    /// locations. An explicit non-empty path is never replaced, so a typo
+    /// stays an actionable `validate` error instead of silently using another
+    /// copy.
+    pub fn fill_discovered_opencode(&mut self) {
+        if self.is_opencode() && self.opencode_bin.trim().is_empty()
+            && let Some(path) = discover_opencode()
+        {
+            self.opencode_bin = path.to_string_lossy().into_owned();
+        }
+    }
+
     pub fn load() -> Settings {
         let path = settings_path();
-        std::fs::read_to_string(&path)
+        let mut settings = std::fs::read_to_string(&path)
             .ok()
             .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        settings.fill_discovered_opencode();
+        settings
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -323,6 +340,73 @@ impl Settings {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
     }
+}
+
+fn first_existing(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Locate an OpenCode executable without requiring the user to type a path:
+/// explicit environment overrides (`AIVELA_OPENCODE_BIN`, then
+/// `FREEFALL_OPENCODE_BIN`), beside the app, PATH, and the usual Windows
+/// install locations. Returns None when nothing is installed; startup then
+/// reports the actionable missing-path error instead of falling back.
+pub fn discover_opencode() -> Option<PathBuf> {
+    for name in ["AIVELA_OPENCODE_BIN", "FREEFALL_OPENCODE_BIN"] {
+        if let Some(v) = std::env::var_os(name)
+            && !v.is_empty()
+        {
+            // An explicit override is returned as-is even when it is missing:
+            // validate() then names that exact path, instead of silently
+            // picking another installed copy.
+            return Some(PathBuf::from(v));
+        }
+    }
+    let mut candidates = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent().map(Path::to_path_buf);
+        for _ in 0..3 {
+            let Some(d) = dir else { break };
+            for rel in [
+                "opencode.exe",
+                "opencode/opencode.exe",
+                "bin/opencode.exe",
+                "resources/opencode.exe",
+            ] {
+                candidates.push(d.join(rel));
+            }
+            dir = d.parent().map(Path::to_path_buf);
+        }
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            for name in ["opencode.exe", "opencode.cmd", "opencode.bat"] {
+                candidates.push(dir.join(name));
+            }
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        let local = PathBuf::from(local);
+        candidates.push(local.join("Programs").join("opencode").join("opencode.exe"));
+        candidates.push(local.join("opencode").join("opencode.exe"));
+        candidates.push(local.join("Microsoft").join("WinGet").join("Links").join("opencode.exe"));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
+        let home = PathBuf::from(home);
+        candidates.push(home.join(".opencode").join("bin").join("opencode.exe"));
+        candidates.push(home.join(".bun").join("bin").join("opencode.exe"));
+        candidates.push(home.join("scoop").join("shims").join("opencode.exe"));
+        candidates.push(home.join("AppData").join("Roaming").join("npm").join("opencode.exe"));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA").filter(|v| !v.is_empty()) {
+        candidates.push(PathBuf::from(appdata).join("npm").join("opencode.exe"));
+    }
+    for var in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(root) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+            candidates.push(PathBuf::from(root).join("OpenCode").join("opencode.exe"));
+        }
+    }
+    first_existing(candidates)
 }
 
 /// Aivela's own per-user folder (`%APPDATA%\Aivela`), so its settings never
@@ -631,7 +715,8 @@ mod tests {
     #[test]
     fn provider_spec_and_brain_args() {
         let mut s = Settings::default();
-        assert_eq!(s.provider_spec(), "fake:demo");
+        assert_eq!(s.provider_spec(), "deepseek:deepseek-flash");
+        assert_eq!(s.stt_spec(), "deepseek:asr");
         s.provider = "openai".into();
         s.model = "gpt-6-luna".into();
         assert_eq!(s.provider_spec(), "openai:gpt-6-luna");
@@ -652,24 +737,31 @@ mod tests {
     }
 
     #[test]
-    fn default_provider_is_scripted_demo() {
+    fn default_provider_is_deepseek_flash_with_deepseek_asr() {
         let s = Settings::default();
-        assert!(s.provider_def().scripted);
-        assert!(!s.needs_key());
-        assert_eq!(s.stt_spec(), "off");
+        assert_eq!(s.provider, "deepseek");
+        assert_eq!(s.model, "deepseek-flash");
+        assert!(!s.provider_def().scripted);
+        assert_eq!(s.provider_def().key_env, Some("DEEPSEEK_API_KEY"));
+        assert_eq!(s.stt, "deepseek:asr");
+        assert_eq!(s.stt_spec(), "deepseek:asr");
+        assert_eq!(s.key_envs(), ["DEEPSEEK_API_KEY"]);
     }
 
     #[test]
-    fn defaults_are_native_with_the_feature_switches_off() {
+    fn defaults_are_production_opencode_with_desktop_features_on() {
         let s = Settings::default();
-        assert_eq!(s.backend, "native");
-        assert_eq!(s.backend_id(), "native");
-        assert!(!s.is_opencode());
+        assert_eq!(s.backend, "opencode");
+        assert_eq!(s.backend_id(), "opencode");
+        assert!(s.is_opencode());
         assert!(s.opencode_bin.is_empty());
-        assert!(!s.desktop_state);
-        assert!(!s.task_control);
+        assert!(s.desktop_state);
+        assert!(s.task_control);
         assert_eq!(s.hotkey, "alt+shift+space");
-        assert!(s.validate().is_ok(), "native mode never needs OpenCode");
+        // Discovery happens in load(); until a path exists, validation names
+        // the missing executable instead of falling back.
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("needs the OpenCode executable path"), "{err}");
     }
 
     #[test]
@@ -682,12 +774,38 @@ mod tests {
         assert!(s.is_opencode());
         assert!(s.desktop_state);
         assert!(s.task_control);
-        // Fields the file does not name keep their defaults.
-        assert_eq!(s.provider, "demo");
+        // Fields the file does not name keep their production defaults.
+        assert_eq!(s.provider, "deepseek");
+        assert_eq!(s.model, "deepseek-flash");
+        assert_eq!(s.stt, "deepseek:asr");
         assert_eq!(s.hotkey, "alt+shift+space");
         // A path that does not exist is an error, not a fallback.
         let err = s.validate().unwrap_err();
         assert!(err.contains("OpenCode executable not found"), "{err}");
+    }
+
+    #[test]
+    fn old_settings_files_keep_their_explicit_values() {
+        let s: Settings = serde_json::from_str(
+            r#"{"backend":"native","provider":"demo","model":"demo","stt":"off","desktop_state":false,"task_control":false}"#,
+        )
+        .unwrap();
+        assert_eq!(s.backend_id(), "native");
+        assert_eq!(s.provider, "demo");
+        assert_eq!(s.stt, "off");
+        assert!(!s.desktop_state && !s.task_control);
+        assert!(s.validate().is_ok());
+    }
+
+    #[test]
+    fn first_existing_skips_missing_entries_and_returns_a_file() {
+        let dir = std::env::temp_dir().join(format!("aivela-discover-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("opencode.exe");
+        std::fs::write(&file, b"MZ").unwrap();
+        let found = first_existing(vec![dir.join("missing.exe"), file.clone()]);
+        assert_eq!(found, Some(file));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -710,6 +828,7 @@ mod tests {
     #[test]
     fn native_mode_ignores_a_stale_opencode_path() {
         let mut s = Settings::default();
+        s.backend = "native".into();
         s.opencode_bin = "C:\\does-not-exist\\opencode.exe".into();
         assert!(s.validate().is_ok());
     }

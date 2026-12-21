@@ -2266,6 +2266,7 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("task_control").and_then(Value::as_bool) {
         settings.task_control = b;
     }
+    settings.fill_discovered_opencode();
     settings.validate()?;
     if settings.provider_def().scripted && !matches!(settings.mode.as_str(), "dry-run" | "guide") {
         settings.mode = "dry-run".into();
@@ -2296,21 +2297,27 @@ mod tests {
     #[test]
     fn apply_settings_detects_backend_and_feature_changes() {
         let mut s = Settings::default();
+        // Production default is OpenCode: switching to native restarts the brain.
+        assert!(apply_settings(&mut s, &json!({"backend": "native"})).unwrap());
+        assert_eq!(s.backend_id(), "native");
         // No change: no brain restart.
         assert!(!apply_settings(&mut s, &json!({"backend": "native"})).unwrap());
-        // A switch to OpenCode without its executable is refused, so it can
-        // never silently run with a missing path.
+        // A broken OpenCode path is refused, so it can never silently run
+        // with a missing executable.
+        s.backend = "opencode".into();
+        s.opencode_bin = "C:\\nope\\oc.exe".into();
         let err = apply_settings(&mut s, &json!({"backend": "opencode"})).unwrap_err();
-        assert!(err.contains("needs the OpenCode executable path"), "{err}");
-        assert_eq!(s.backend_id(), "opencode");
-        let err = apply_settings(&mut s, &json!({"opencode_bin": "C:\\nope\\oc.exe"})).unwrap_err();
         assert!(err.contains("OpenCode executable not found"), "{err}");
         // Back to a valid native setup for the toggle checks.
         s.backend = "native".into();
         s.opencode_bin.clear();
         // The toggles are stored and reported as changes (restarting the brain).
+        assert!(apply_settings(&mut s, &json!({"desktop_state": false})).unwrap());
+        assert!(!s.desktop_state);
         assert!(apply_settings(&mut s, &json!({"desktop_state": true})).unwrap());
         assert!(s.desktop_state);
+        assert!(apply_settings(&mut s, &json!({"task_control": false})).unwrap());
+        assert!(!s.task_control);
         assert!(apply_settings(&mut s, &json!({"task_control": true})).unwrap());
         assert!(s.task_control);
     }

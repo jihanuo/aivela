@@ -34,6 +34,7 @@ import hashlib
 import json
 import logging
 import os
+import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -124,6 +125,66 @@ def _provider_model(cfg) -> tuple[str, str]:
     return provider, model
 
 
+def _discover_opencode() -> str | None:
+    """Find an OpenCode executable when ``FREEFALL_OPENCODE_BIN`` is not set:
+    explicit environment overrides (``AIVELA_OPENCODE_BIN``, then
+    ``FREEFALL_OPENCODE_BIN``), PATH, next to the running interpreter, and the
+    usual Windows install folders. An explicit non-empty override is returned
+    as-is so a typo still fails loudly at startup instead of silently using
+    another copy."""
+    for name in ("AIVELA_OPENCODE_BIN", "FREEFALL_OPENCODE_BIN"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    found = shutil.which("opencode") or shutil.which("opencode.exe")
+    if found:
+        return found
+    candidates: list[Path] = []
+    try:
+        exe = Path(sys.executable).resolve()
+        for parent in list(exe.parents)[:3]:
+            candidates.extend(
+                [
+                    parent / "opencode.exe",
+                    parent / "opencode" / "opencode.exe",
+                    parent / "bin" / "opencode.exe",
+                    parent / "resources" / "opencode.exe",
+                ]
+            )
+    except OSError:
+        pass
+    local = os.environ.get("LOCALAPPDATA", "").strip()
+    if local:
+        root = Path(local)
+        candidates.extend(
+            [
+                root / "Programs" / "opencode" / "opencode.exe",
+                root / "opencode" / "opencode.exe",
+                root / "Microsoft" / "WinGet" / "Links" / "opencode.exe",
+            ]
+        )
+    home = Path.home()
+    candidates.extend(
+        [
+            home / ".opencode" / "bin" / "opencode.exe",
+            home / ".bun" / "bin" / "opencode.exe",
+            home / "scoop" / "shims" / "opencode.exe",
+            home / "AppData" / "Roaming" / "npm" / "opencode.exe",
+        ]
+    )
+    for var in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(var, "").strip()
+        if root:
+            candidates.append(Path(root) / "OpenCode" / "opencode.exe")
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return str(candidate)
+        except OSError:
+            continue
+    return None
+
+
 def _parse_config(cfg) -> _RuntimeConfig:
     raw_backend = os.environ.get("FREEFALL_PLANNER_BACKEND")
     if raw_backend is None or not raw_backend.strip():
@@ -137,6 +198,8 @@ def _parse_config(cfg) -> _RuntimeConfig:
     opencode_bin = os.environ.get("FREEFALL_OPENCODE_BIN")
     if opencode_bin is not None:
         opencode_bin = opencode_bin.strip() or None
+    if backend == "opencode" and not opencode_bin:
+        opencode_bin = _discover_opencode()
     if backend == "opencode" and not opencode_bin:
         raise ValueError("planner backend opencode needs FREEFALL_OPENCODE_BIN")
     data_dir_raw = os.environ.get("FREEFALL_DATA_DIR") or getattr(cfg, "data_dir", None)
@@ -229,6 +292,28 @@ def _read_mcp_token(port) -> str:
     ):
         raise ValueError(f"brain control endpoint {path.name} carries no usable token")
     return token
+
+
+def _missing_credential(provider: str) -> str | None:
+    """The provider's required credential env var when it is unset/empty.
+
+    Reports the variable name only, never a value. The caller turns it into a
+    clean MissingKey runtime failure rather than starting a runtime that
+    would fail every model call."""
+    provider_mod = None
+    try:
+        from ..runtime.opencode import provider as provider_mod
+    except ImportError:
+        return None
+    lookup = getattr(provider_mod, "provider_credential_env", None)
+    if not callable(lookup):
+        return None
+    name = lookup(provider)
+    if not isinstance(name, str) or not name:
+        return None
+    if os.environ.get(name, "").strip():
+        return None
+    return name
 
 
 def _secrets_for(slot: _RuntimeSlot, extra: list[str] | None = None) -> list[str]:
@@ -564,6 +649,11 @@ class RuntimeHook:
                 self._install_task_router(slot, session)
             try:
                 runtime_cfg = _parse_config(self.cfg)
+                missing_env = _missing_credential(runtime_cfg.provider)
+                if missing_env:
+                    raise RuntimeError(
+                        f"MissingKey: {missing_env} is not set; save the API key in Aivela Settings and retry"
+                    )
                 mcp_token = _read_mcp_token(ws_port)
                 slot.secrets.append(mcp_token)
                 from freefall.tasks import TaskStore

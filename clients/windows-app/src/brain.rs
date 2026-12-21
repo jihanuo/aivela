@@ -236,6 +236,9 @@ mod tests {
     #[test]
     fn the_command_names_the_model_voice_and_owner_token() {
         let s = Settings {
+            backend: "native".into(),
+            desktop_state: false,
+            task_control: false,
             provider: "openai".into(),
             model: "gpt-6-luna".into(),
             stt: "openai:gpt-4o-mini-transcribe".into(),
@@ -292,14 +295,15 @@ mod tests {
     #[test]
     fn opencode_settings_reach_the_command() {
         let s = Settings {
-            backend: "opencode".into(),
             opencode_bin: "C:\\OC\\opencode.exe".into(),
-            desktop_state: true,
-            task_control: true,
             ..Settings::default()
         };
         let addr: SocketAddr = "127.0.0.1:8765".parse().unwrap();
         let cmd = command(Path::new("python.exe"), addr, &"a".repeat(64), &s);
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let joined = args.join(" ");
+        assert!(joined.contains("--app-provider deepseek:deepseek-flash"), "{joined}");
+        assert!(joined.contains("--stt deepseek:asr"), "{joined}");
         let envs: Vec<(String, Option<String>)> = cmd
             .get_envs()
             .map(|(k, v)| {

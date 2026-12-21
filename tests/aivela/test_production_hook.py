@@ -77,6 +77,9 @@ def configure_env(
     monkeypatch.setenv("FREEFALL_TASK_CONTROL", task_control)
     monkeypatch.setenv("FREEFALL_DATA_DIR", str(data_dir or (tmp_path / "data")))
     monkeypatch.setenv("FREEFALL_RUNTIME_HOOK", "aivela.integration.production:hook")
+    # Production startup requires the provider credential; these tests never
+    # call the network, so a dummy value satisfies the MissingKey gate.
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test-dummy-hook-000000000000")
     if endpoint_path is None:
         endpoint = tmp_path / f"control-{WS_PORT}.json"
         endpoint.write_text(json.dumps({"port": 54321, "token": token}), encoding="utf-8")
@@ -603,6 +606,8 @@ def test_env_flags_default_and_validation_and_provider_parsing(monkeypatch, tmp_
     with pytest.raises(ValueError, match="FREEFALL_PLANNER_BACKEND"):
         production._parse_config(cfg)
     monkeypatch.setenv("FREEFALL_PLANNER_BACKEND", "opencode")
+    monkeypatch.delenv("AIVELA_OPENCODE_BIN", raising=False)
+    monkeypatch.setattr(production, "_discover_opencode", lambda: None)
     with pytest.raises(ValueError, match="FREEFALL_OPENCODE_BIN"):
         production._parse_config(cfg)
 
@@ -692,3 +697,53 @@ def test_brain_command_loads_the_aivela_runtime_hook():
         "FREEFALL_OWNER_TOKEN",
     ):
         assert f'"{name}"' in source
+
+
+def test_opencode_is_discovered_when_the_bin_env_is_absent(monkeypatch, tmp_path):
+    exe = tmp_path / "opencode.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.delenv("FREEFALL_OPENCODE_BIN", raising=False)
+    monkeypatch.delenv("AIVELA_OPENCODE_BIN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("PATHEXT", ".EXE;.CMD;.BAT")
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.delenv("ProgramFiles", raising=False)
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    assert Path(production._discover_opencode()).resolve() == exe.resolve()
+    monkeypatch.setenv("FREEFALL_PLANNER_BACKEND", "opencode")
+    monkeypatch.setenv("FREEFALL_DATA_DIR", str(tmp_path / "data"))
+    parsed = production._parse_config(SimpleNamespace(provider="", data_dir=str(tmp_path / "data")))
+    assert Path(parsed.opencode_bin).resolve() == exe.resolve()
+    # An explicit AIVELA_OPENCODE_BIN override wins over PATH.
+    other = tmp_path / "other" / "opencode.exe"
+    other.parent.mkdir()
+    other.write_bytes(b"MZ")
+    monkeypatch.setenv("AIVELA_OPENCODE_BIN", str(other))
+    assert production._discover_opencode() == str(other)
+
+
+def test_missing_provider_key_stops_runtime_without_bootstrap(monkeypatch, tmp_path):
+    async def run():
+        cfg, _ = configure_env(monkeypatch, tmp_path)
+        monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+        calls = []
+
+        async def spy(settings, **kwargs):
+            calls.append(True)
+            raise AssertionError("bootstrap must not run without the provider key")
+
+        monkeypatch.setattr(production, "bootstrap", spy)
+        hook = production.hook(cfg, host="127.0.0.1", port=WS_PORT)
+        session = FakeSession(target_app="Notepad")
+        await hook.session_ready(session, host="127.0.0.1", port=WS_PORT)
+        assert calls == []
+        assert session.of("runtime.ready") == []
+        stopped = session.of("runtime.stopped")
+        assert len(stopped) == 1
+        assert "MissingKey" in stopped[0]["reason"]
+        assert "DEEPSEEK_API_KEY" in stopped[0]["reason"]
+        assert hook.runtime is None
+
+    asyncio.run(run())

@@ -581,7 +581,7 @@ let settingsMounted = false;
 let lastAppsSig = '';
 let onbInit = false;
 let onbStep = 1;
-let onbProvider = 'demo';
+let onbProvider = 'deepseek';
 let modalDriveMode = null;
 
 function esc(s) {
@@ -1017,10 +1017,10 @@ function openSettings() {
               <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>OpenCode agent runtime (recommended)</option>
               <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>Native planner (legacy)</option>
             </select>
-            <div class="hint">OpenCode runs the model loop and calls the restricted desktop tools. It needs the OpenCode 1.19.6 executable below.</div>
+            <div class="hint">OpenCode runs the model loop and calls the restricted desktop tools. The 1.19.6 executable is detected automatically when left blank.</div>
           </div>
           <div class="field"><label>OpenCode executable</label>
-            <input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="C:\\path\\to\\opencode.exe" autocomplete="off" spellcheck="false">
+            <input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="Auto-detected, or C:\\path\\to\\opencode.exe" autocomplete="off" spellcheck="false">
           </div>
           ${switchRow('stDesktopState', 'Structured desktop state', 'Expose the target app controls to the model and follow highlighted elements', s.desktop_state)}
           ${switchRow('stTaskControl', 'Task control and journal', 'Pause, resume, revise or cancel background tasks with an action journal', s.task_control)}
@@ -1115,7 +1115,7 @@ function openSettings() {
       cmd: 'save_settings',
       provider: $('stProvider').value,
       model: $('stModel').value,
-      backend: $('stBackend') ? $('stBackend').value : (s.backend || 'native'),
+      backend: $('stBackend') ? $('stBackend').value : (s.backend || 'opencode'),
       opencode_bin: $('stOpencodeBin') ? $('stOpencodeBin').value : (s.opencode_bin || ''),
       desktop_state: $('stDesktopState') ? $('stDesktopState').checked : !!s.desktop_state,
       task_control: $('stTaskControl') ? $('stTaskControl').checked : !!s.task_control,
@@ -1173,8 +1173,8 @@ function switchRow(id, title, desc, checked) {
 function renderOnboarding() {
   if (!onbInit) {
     onbInit = true;
-    onbProvider = S.settings.provider || 'demo';
-    const p = S.providers.find((x) => x.id === onbProvider) || S.providers[S.providers.length - 1];
+    onbProvider = S.settings.provider || 'deepseek';
+    const p = S.providers.find((x) => x.id === onbProvider) || S.providers.find((x) => x.id === 'deepseek') || S.providers[0];
     $('onbModel').value = p.scripted ? 'demo' : (S.settings.model || p.default_model);
     $('onbProviders').innerHTML = S.providers.map((x) =>
       `<button class="chipbtn" data-onb-provider="${esc(x.id)}">${esc(x.name)}</button>`).join('');
@@ -1191,7 +1191,7 @@ function renderOnboarding() {
     if (p.scripted) text = 'The Demo model is scripted and offline: nothing leaves your computer.';
     else if (p.vendor === 'ollama') text = 'Local (Ollama) runs on this PC: your screen, text and voice stay on this computer.';
     else {
-      const stt = onbProvider === 'openai' ? ' and speech-to-text audio' : '';
+      const stt = (onbProvider === 'openai' || onbProvider === 'deepseek') ? ' and speech-to-text audio' : '';
       text = `Aivela sends your screen, the text you type and the text of the app you use to ${p.name}${stt} while it runs.`;
     }
     $('onbDisclosure').textContent = text;
