@@ -174,7 +174,8 @@ async def main_checks(tmp: pathlib.Path):
         # mask, never a filtered full-colour tile.
         marks = json.loads(await eval_js(ws, "JSON.stringify(Array.from(document.querySelectorAll('.brand-mark')).map(e => getComputedStyle(e).webkitMaskImage))", 200))
         assert len(marks) >= 2, f"brand marks missing: {marks}"
-        assert any("M34.2 10.5" in m for m in marks), f"wrong brand mask: {marks}"
+        assert any("M35.5 8.5" in m for m in marks), f"wrong brand mask: {marks}"
+        assert any("M10.5 54" in m for m in marks), f"sail arc missing from brand mask: {marks}"
         filtered = await eval_js(ws, "Array.from(document.querySelectorAll('.hero-avatar img, .rail-avatar img, .answer-avatar img')).length", 201)
         assert filtered == 0, "full-colour logo images still filtered into avatars"
         await shot(ws, "home-light.png", 210)
@@ -304,7 +305,7 @@ async def main_checks(tmp: pathlib.Path):
         await asyncio.sleep(0.3)
         await shot(ws, "onboarding-2.png", 302)
         marks = json.loads(await eval_js(ws, "JSON.stringify(Array.from(document.querySelectorAll('.brand-mark')).map(e => getComputedStyle(e).webkitMaskImage))", 303))
-        assert any("M34.2 10.5" in m for m in marks), f"onboarding brand mask missing: {marks}"
+        assert any("M35.5 8.5" in m for m in marks), f"onboarding brand mask missing: {marks}"
     finally:
         await close_app(app, ws)
 

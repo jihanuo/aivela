@@ -11,7 +11,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
     background: #ffffff;
-    color: #1c2a3a;
+    color: #263430;
     font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
     font-size: calc(14px * var(--ff-type-scale));
     user-select: none;
@@ -29,30 +29,31 @@
   #card::before {
     content: "";
     position: absolute;
-    left: 0; right: 0; top: 0;
-    height: 4px;
-    background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 52%, #4f8dfd 100%);
+    left: 12px; right: 12px; top: 0;
+    height: 3px;
+    border-radius: 0 0 999px 999px;
+    background: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%);
   }
   #card.show { display: flex; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .label { display: flex; align-items: center; gap: 7px; font-size: .786em; letter-spacing: .08em; text-transform: uppercase; color: #5f7c99; font-weight: 700; }
-  .label .shield { width: 16px; height: 16px; flex: none; color: #11b5a4; }
-  .timer { font-variant-numeric: tabular-nums; font-size: .857em; font-weight: 650; color: #3d6b96; background: #eef6fc; padding: 3px 10px; border-radius: 999px; }
+  .label { display: flex; align-items: center; gap: 7px; font-size: .786em; letter-spacing: .08em; text-transform: uppercase; color: #657c76; font-weight: 700; }
+  .label .shield { width: 16px; height: 16px; flex: none; color: #3d8273; }
+  .timer { font-variant-numeric: tabular-nums; font-size: .857em; font-weight: 650; color: #456f7e; background: #eef4f3; padding: 3px 10px; border-radius: 999px; }
   .timer[hidden] { display: none; }
-  .timer.low { color: #c0392b; background: #fdecea; }
-  #summary { font-size: 1.107em; font-weight: 700; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #17293c; }
+  .timer.low { color: #a85259; background: #f7e8e9; }
+  #summary { font-size: 1.107em; font-weight: 700; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #22302c; }
   .row { display: flex; gap: 9px; justify-content: flex-end; }
   button {
-    border: none; border-radius: 11px; padding: 8px 18px; font: inherit; font-weight: 650; font-size: .929em;
+    border: none; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 650; font-size: .929em;
     cursor: pointer; transition: filter .12s, background .12s;
   }
   button:disabled { opacity: .45; cursor: default; }
-  button:focus-visible { outline: 2px solid #2f8bfd; outline-offset: 2px; }
-  #cancel { background: #eef3f8; color: #405a74; }
-  #cancel:hover:not(:disabled) { background: #e2ebf4; }
-  #approve { background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 52%, #4f8dfd 100%); color: #fff; box-shadow: 0 5px 14px rgba(47, 139, 253, .28); }
+  button:focus-visible { outline: 2px solid #477b92; outline-offset: 2px; }
+  #cancel { background: #eef3f1; color: #465a54; }
+  #cancel:hover:not(:disabled) { background: #e1eae7; }
+  #approve { background: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%); color: #fff; box-shadow: 0 5px 14px rgba(63, 126, 123, .22); }
   #approve:hover:not(:disabled) { filter: brightness(1.05); }
-  .hint { font-size: .786em; color: #8a9db2; text-align: right; }
+  .hint { font-size: .786em; color: #7b8f89; text-align: right; }
 </style>
 </head>
 <body>
