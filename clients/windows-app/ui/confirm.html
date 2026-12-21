@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <style>
-  /* Typography scale for high-DPI displays: Rust pushes the monitor scale in
-     `window.__ffConfirm({... scale})`; 125 % / 150 % get slightly larger text
-     so the card reads the same at arm's length. Layout stays DIP-sized. */
+  /* v2 confirmation card: 380x210 DIP, anchored above the floating pill.
+     Safety invariants (unchanged): only these buttons answer; closing sends
+     nothing; Esc is not handled here (Esc twice is the global stop). */
   :root { --ff-type-scale: 1; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
@@ -13,43 +13,43 @@
     background: #ffffff;
     color: #263430;
     font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-    font-size: calc(14px * var(--ff-type-scale));
+    font-size: calc(13px * var(--ff-type-scale));
     user-select: none;
   }
   #card {
     height: 100%;
-    padding: 14px 20px 12px;
+    padding: 15px 18px 13px;
     display: none;
     flex-direction: column;
     justify-content: center;
-    gap: 9px;
+    gap: 7px;
     position: relative;
     overflow: hidden;
   }
   #card::before {
     content: "";
     position: absolute;
-    left: 12px; right: 12px; top: 0;
+    left: 14px; right: 14px; top: 0;
     height: 3px;
     border-radius: 0 0 999px 999px;
     background: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%);
   }
   #card.show { display: flex; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .label { display: flex; align-items: center; gap: 7px; font-size: .786em; letter-spacing: .08em; text-transform: uppercase; color: #657c76; font-weight: 700; }
-  .label .shield { width: 16px; height: 16px; flex: none; color: #3d8273; }
+  .label { display: flex; align-items: center; gap: 7px; font-size: .786em; letter-spacing: .07em; text-transform: uppercase; color: #657c76; font-weight: 700; }
+  .label .shield { width: 15px; height: 15px; flex: none; color: #3d8273; }
   .timer { font-variant-numeric: tabular-nums; font-size: .857em; font-weight: 650; color: #456f7e; background: #eef4f3; padding: 3px 10px; border-radius: 999px; }
   .timer[hidden] { display: none; }
   .timer.low { color: #a85259; background: #f7e8e9; }
-  #summary { font-size: 1.107em; font-weight: 700; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #22302c; }
-  .row { display: flex; gap: 9px; justify-content: flex-end; }
+  #summary { font-size: 1.08em; font-weight: 700; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #22302c; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 3px; }
   button {
     border: none; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 650; font-size: .929em;
     cursor: pointer; transition: filter .12s, background .12s;
   }
   button:disabled { opacity: .45; cursor: default; }
   button:focus-visible { outline: 2px solid #477b92; outline-offset: 2px; }
-  #cancel { background: #eef3f1; color: #465a54; }
+  #cancel { background: #eef3f1; color: #465a54; border: 1px solid #e3ece9; }
   #cancel:hover:not(:disabled) { background: #e1eae7; }
   #approve { background: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%); color: #fff; box-shadow: 0 5px 14px rgba(63, 126, 123, .22); }
   #approve:hover:not(:disabled) { filter: brightness(1.05); }
@@ -123,20 +123,13 @@
   const approve = document.getElementById('approve');
 
   function typeScale(scale) {
-    // The card is DIP-sized; nudge the type up so the 125/150 % monitors do
-    // not look cramped. Unknown or absurd values fall back to 100 %.
     if (typeof scale !== 'number' || !isFinite(scale) || scale <= 0) return 1;
     if (scale >= 1.75) return 1.18;
     if (scale >= 1.5) return 1.12;
     if (scale >= 1.25) return 1.06;
     return 1;
   }
-
-  function stopTimer() {
-    clearInterval(timerId);
-    timerId = null;
-  }
-
+  function stopTimer() { clearInterval(timerId); timerId = null; }
   function tick() {
     if (!current || !current.timed) return;
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -149,7 +142,6 @@
       timer.textContent = 'Expired';
     }
   }
-
   window.__ffConfirm = function (c) {
     if (!c || !c.show) {
       current = null;
@@ -159,7 +151,6 @@
     }
     applyLang(c.language);
     if (c.id !== answeredId) {
-      // A new confirmation: both buttons are answerable again.
       cancel.disabled = false;
       approve.disabled = false;
     }
@@ -171,8 +162,6 @@
       delete card.dataset.displayIndex;
     }
     document.documentElement.style.setProperty('--ff-type-scale', String(typeScale(c.scale)));
-    // countdown_s <= 0 (or missing) means the card has no timer at all; hiding
-    // the pill avoids a "0 s" that looks like an expired card.
     current.timed = typeof c.countdown_s === 'number' && isFinite(c.countdown_s) && c.countdown_s > 0;
     timer.hidden = !current.timed;
     stopTimer();
@@ -187,11 +176,8 @@
     }
     card.classList.add('show');
     window.focus();
-    // Move keyboard focus into the alert dialog so a screen reader announces
-    // it. Focusing the card never answers: only the buttons do.
-    try { card.focus(); } catch (_) { /* focus is best effort */ }
+    try { card.focus(); } catch (_) {}
   };
-
   function answer(ok) {
     if (!current || !current.id || answeredId === current.id) return;
     if (cancel.disabled && approve.disabled) return;

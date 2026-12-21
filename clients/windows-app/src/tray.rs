@@ -26,18 +26,18 @@ pub const TRAY_CLASS: &str = "AivelaTrayClass";
 const TRAY_TITLE: &str = "AivelaTray";
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_APP_SHOW: u32 = WM_APP + 2;
-const CMD_OPEN: usize = 1;
-const CMD_QUICK: usize = 2;
+const CMD_QUICK: usize = 1;
+const CMD_SETTINGS: usize = 2;
 const CMD_STOP: usize = 3;
 const CMD_QUIT: usize = 4;
 const MUTEX_NAME: &str = "Local\\AivelaAppWindows";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
-    /// Left click or "Open Aivela": show the main window.
-    Show,
-    /// "Quick input": open the floating quick panel without the Manager.
+    /// Left click or "Open input bar": show the focusable input pill.
     Quick,
+    /// "Settings...": open the settings & history window.
+    Settings,
     /// "Stop": stop the running task / live voice.
     Stop,
     /// "Quit Aivela": exit.
@@ -48,8 +48,8 @@ pub enum TrayEvent {
 /// mapping is testable without a window procedure.
 fn command_event(id: usize) -> Option<TrayEvent> {
     match id {
-        CMD_OPEN => Some(TrayEvent::Show),
         CMD_QUICK => Some(TrayEvent::Quick),
+        CMD_SETTINGS => Some(TrayEvent::Settings),
         CMD_STOP => Some(TrayEvent::Stop),
         CMD_QUIT => Some(TrayEvent::Quit),
         _ => None,
@@ -85,13 +85,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             // SAFETY: lparam carries the notification event in its low word.
             let event = (lparam.0 & 0xFFFF) as u32;
             if event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK {
-                emit(TrayEvent::Show);
+                emit(TrayEvent::Quick);
             } else if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
                 // SAFETY: a menu built for this one call, tracked and destroyed.
                 unsafe {
                     if let Ok(menu) = CreatePopupMenu() {
-                        let _ = AppendMenuW(menu, MF_STRING, CMD_OPEN, w!("Open Aivela"));
-                        let _ = AppendMenuW(menu, MF_STRING, CMD_QUICK, w!("Quick input"));
+                        let _ = AppendMenuW(menu, MF_STRING, CMD_QUICK, w!("Open input bar"));
+                        let _ = AppendMenuW(menu, MF_STRING, CMD_SETTINGS, w!("Settings..."));
                         let _ = AppendMenuW(menu, MF_STRING, CMD_STOP, w!("Stop"));
                         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                         let _ = AppendMenuW(menu, MF_STRING, CMD_QUIT, w!("Quit Aivela"));
@@ -320,14 +320,14 @@ mod tests {
     #[test]
     fn menu_items_map_to_events() {
         // The four items the menu adds, and the Windows ids they carry.
-        assert_eq!(command_event(CMD_OPEN), Some(TrayEvent::Show));
         assert_eq!(command_event(CMD_QUICK), Some(TrayEvent::Quick));
+        assert_eq!(command_event(CMD_SETTINGS), Some(TrayEvent::Settings));
         assert_eq!(command_event(CMD_STOP), Some(TrayEvent::Stop));
         assert_eq!(command_event(CMD_QUIT), Some(TrayEvent::Quit));
         assert_eq!(command_event(0), None);
         assert_eq!(command_event(99), None);
-        // Ids must not collide, or "Quick input" would open the Manager.
-        let ids = [CMD_OPEN, CMD_QUICK, CMD_STOP, CMD_QUIT];
+        // Ids must not collide, or "Open input bar" would open Settings.
+        let ids = [CMD_QUICK, CMD_SETTINGS, CMD_STOP, CMD_QUIT];
         for (i, a) in ids.iter().enumerate() {
             for b in &ids[i + 1..] {
                 assert_ne!(a, b);

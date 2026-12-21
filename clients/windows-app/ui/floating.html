@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-view="icon">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,89 +7,127 @@
 <!-- FF_STYLE_BEGIN -->
 <style>
 /* In release builds `src/floating.rs` replaces this whole block with the text
-   of ui/floating.css between the FF_STYLE_BEGIN / FF_STYLE_END markers, so the
-   window never needs the source directory. The block here is only a marker and
-   a readable standalone fallback. */
-.placeholder { display: none; }
+   of ui/floating.css between the FF_STYLE_BEGIN / FF_STYLE_END markers. The
+   block here is a readable standalone fallback. */
 </style>
 <!-- FF_STYLE_END -->
 </head>
 <body>
-<!-- One document, three views (icon, capsule, quick); the active one has
-     `data-active`. The host switches with window.__floating.mode("..."). -->
-<div id="view-icon" class="view" data-view="icon" hidden>
-  <button id="icon-btn" class="icon-btn" type="button" aria-label="Open Aivela quick panel" aria-haspopup="dialog" tabindex="0">
-    <span class="icon-mark" aria-hidden="true"></span>
-  </button>
-  <span id="icon-ring" class="icon-ring" aria-hidden="true"></span>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sail" viewBox="0 0 64 64">
+    <path d="M35.5 8.5 C46 18.5 53.5 33.5 51.5 47.5 C43 48 34.5 45.5 28.5 41 C30.5 29.5 32.5 18.5 35.5 8.5 Z" fill="currentColor"/>
+    <path d="M10.5 54 C22 47 42 47 53.5 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+</svg>
 
-<div id="view-capsule" class="view" data-view="capsule" hidden>
-  <div id="capsule" class="capsule" role="group" aria-label="Aivela status">
-    <span id="cap-mic" class="cap-mic" data-mic="off" aria-hidden="true">
-      <svg class="mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
-      <span class="bars" id="cap-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    </span>
-    <div class="cap-body">
-      <div class="cap-headline">
-        <div id="cap-title" class="cap-title">Aivela</div>
-        <span id="cap-screen" class="cap-screen" hidden aria-label="Screen capture active">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-          <span class="cap-screen-label">Sharing</span>
-        </span>
+<!-- Primary floating surface: icon / input bar / task pill + attached cards -->
+<div id="pillRoot" class="root primary hidden">
+  <div id="popStack" class="pop-stack">
+    <section id="taskPanel" class="card panel hidden" role="region" aria-label="Task details">
+      <div class="eyebrow" id="tpEyebrow"></div>
+      <div class="card-title" id="tpTitle"></div>
+      <div class="meta" id="tpMeta"></div>
+      <div class="timeline" id="tpTimeline"></div>
+      <div class="evidence" id="tpEvidence"></div>
+      <div class="card-foot">
+        <button id="tpPause" class="btn ghost small" type="button"></button>
+        <button id="tpStop" class="btn danger small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="tpClose" class="btn ghost small" type="button"></button>
       </div>
-      <div id="cap-sub" class="cap-sub" hidden></div>
-    </div>
-    <div class="cap-actions">
-      <button id="cap-confirm" class="cap-btn cap-btn-ghost" type="button" hidden aria-label="Needs your confirmation: open the confirmation card" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-        <span id="cap-confirm-label">Confirm</span>
+    </section>
+
+    <section id="resultCard" class="card result hidden" role="status" aria-live="polite">
+      <div class="card-head">
+        <div class="head-copy">
+          <div class="eyebrow" id="rcEyebrow"></div>
+          <div class="card-title" id="rcTitle"></div>
+        </div>
+        <span class="phase done" id="rcPhase"></span>
+      </div>
+      <div class="result-text" id="rcText"></div>
+      <div class="result-actions">
+        <button id="rcDetails" class="btn ghost small" type="button"></button>
+        <button id="rcAgain" class="btn ghost small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="rcClose" class="btn ghost small" type="button"></button>
+      </div>
+    </section>
+
+    <section id="errorCard" class="card result err hidden" role="alert">
+      <div class="card-head">
+        <div class="head-copy">
+          <div class="eyebrow" id="ecEyebrow"></div>
+          <div class="card-title" id="ecTitle"></div>
+        </div>
+        <span class="phase err" id="ecPhase"></span>
+      </div>
+      <div class="result-text" id="ecText"></div>
+      <div class="result-actions">
+        <button id="ecSettings" class="btn primary small" type="button"></button>
+        <button id="ecRetry" class="btn ghost small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="ecClose" class="btn ghost small" type="button"></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="pill-row" id="pillRow">
+    <button id="iconBtn" class="icon-btn hidden" type="button" aria-label="Ask Aivela">
+      <span class="brand-tile"><svg><use href="#sail"/></svg></span>
+      <span class="icon-dot" id="iconDot" aria-hidden="true"></span>
+    </button>
+    <button id="barPill" class="pill pill-bar" type="button" aria-label="Ask Aivela">
+      <span class="brand-tile sm"><svg><use href="#sail"/></svg></span>
+      <span class="bar-text" id="barText"></span>
+      <span class="capture-chip hidden" id="cap-screen" aria-label="Screen capture active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </span>
+      <span class="round-btn bar-mic" id="barMic" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </span>
+    </button>
+    <div id="taskPill" class="pill pill-task hidden">
+      <span class="orb" id="taskOrb" aria-hidden="true">
+        <svg id="taskOrbIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+      </span>
+      <button class="task-copy" id="taskCopy" type="button" aria-label="Task details">
+        <span class="task-title" id="taskTitle"></span>
+        <span class="task-sub"><span class="sub-dot" id="taskDot"></span><span id="taskSubText"></span></span>
       </button>
-      <button id="cap-pause" class="cap-btn cap-btn-ghost" type="button" hidden aria-label="Pause the task" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14"/><path d="M15 5v14"/></svg>
-      </button>
-      <button id="cap-resume" class="cap-btn cap-btn-ghost" type="button" hidden aria-label="Resume the task" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 4 13 8-13 8Z"/></svg>
-      </button>
-      <button id="cap-stop" class="cap-btn cap-btn-stop" type="button" hidden aria-label="Stop" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-      </button>
+      <div class="task-actions">
+        <button id="taskPause" class="round-btn" type="button" aria-label="Pause">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>
+        </button>
+        <button id="taskStop" class="round-btn stop" type="button" aria-label="Stop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+        </button>
+      </div>
     </div>
   </div>
 </div>
 
-<div id="view-quick" class="view" data-view="quick" hidden>
-  <form id="quick" class="quick" role="dialog" aria-label="Ask Aivela">
-    <div class="quick-head">
-      <span class="quick-brand" aria-hidden="true"><span class="icon-mark"></span></span>
+<!-- Focusable input window (quick view id kept for composition tests) -->
+<div id="view-quick" class="root input hidden">
+  <div id="inputWrap" class="input-wrap">
+    <div id="scopePop" class="scope-pop hidden" role="dialog" aria-label="Scope"></div>
+    <form id="inputForm" class="pill pill-input" aria-label="Ask Aivela">
+      <span class="brand-tile sm"><svg><use href="#sail"/></svg></span>
       <label class="sr-only" for="q-input">Ask Aivela</label>
-      <input id="q-input" class="q-input" type="text" autocomplete="off" spellcheck="false" maxlength="4000"
-             placeholder="Ask Aivela&hellip;" enterkeyhint="send" tabindex="0">
-      <button id="q-send" class="q-send" type="submit" aria-label="Send" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
-      </button>
-    </div>
-    <div class="quick-body" role="log" aria-label="Conversation" aria-live="polite"></div>
-    <div class="quick-foot">
-      <button id="q-live" class="q-toggle" type="button" aria-pressed="false" aria-label="Live listening" tabindex="0" disabled>
-        <span class="live-dot" aria-hidden="true"></span>
-        <span id="q-toggle-label" class="q-toggle-label">Live</span>
-      </button>
-      <span id="q-capture" class="q-capture" hidden aria-label="Screen capture active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-        <span id="q-capture-label">Sharing</span>
+      <input id="q-input" class="q-input" type="text" autocomplete="off" spellcheck="false" maxlength="4000" enterkeyhint="send">
+      <button type="button" id="scopeChip" class="scope-chip" aria-haspopup="dialog"><span id="scopeChipLabel"></span><span class="caret" aria-hidden="true">▾</span></button>
+      <span class="capture-chip hidden" id="q-capture" aria-label="Screen capture active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
       </span>
-      <span id="q-status" class="q-status" role="status" aria-live="polite">Ready</span>
-      <span class="q-spacer"></span>
-      <button id="q-stop" class="q-stop" type="button" aria-label="Stop everything" tabindex="0" disabled>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-        <span id="q-stop-label">Stop</span>
+      <button type="button" id="q-live" class="round-btn live hidden" aria-label="Live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span></button>
+      <button type="button" id="q-mic" class="round-btn" aria-label="Hold to talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
-      <button id="q-close" class="q-close" type="button" aria-label="Close (Escape)" tabindex="0">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      <button type="submit" id="q-send" class="send-btn" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
       </button>
-    </div>
-  </form>
+    </form>
+  </div>
 </div>
 
 <div id="offline" class="offline" hidden>Host not connected</div>
@@ -97,7 +135,7 @@
 <script>
 /* In release builds `src/floating.rs` replaces this block with the text of
    ui/floating.js between the FF_SCRIPT_BEGIN / FF_SCRIPT_END markers. */
-window.__floating = { state() {}, mode() {}, quick_closed() {} };
+window.__floating = { state() {}, mode() {}, quick_closed() {}, prefill() {} };
 document.getElementById('offline').hidden = false;
 </script>
 <!-- FF_SCRIPT_END -->

@@ -851,8 +851,9 @@ pub fn compute_surface(state: &Interaction, settings: &PresentationSettings) -> 
         _ => {}
     }
     match settings.idle_visibility {
+        IdleVisibility::Bar | IdleVisibility::Unknown => Surface::Capsule,
         IdleVisibility::Icon => Surface::Icon,
-        IdleVisibility::Hidden | IdleVisibility::Unknown => Surface::Hidden,
+        IdleVisibility::Tray => Surface::Hidden,
     }
 }
 
@@ -1221,9 +1222,12 @@ mod tests {
         let mut state = Interaction::new();
         let t0 = at(0);
 
-        // Idle: hidden by default, icon when asked.
-        assert_eq!(state.surface(), Surface::Hidden);
-        assert_eq!(surfaced(&state, &settings), "hidden");
+        // Idle: the input bar by default, icon when asked, tray-only hides.
+        let mut tray = settings.clone();
+        tray.idle_visibility = IdleVisibility::Tray;
+        assert_eq!(state.surface(), Surface::Capsule);
+        assert_eq!(surfaced(&state, &settings), "capsule");
+        assert_eq!(surfaced(&state, &tray), "hidden");
         assert_eq!(surfaced(&state, &icon), "icon");
 
         // Work in progress holds the capsule, even in icon mode.
@@ -1251,8 +1255,9 @@ mod tests {
         let t3 = t0 + RESULT_TTL;
         let fired = state.reduce_at(InteractionEvent::Tick(t3), t3);
         assert!(fired.changed);
-        assert!(fired.effects.iter().any(|e| matches!(e, Effect::HideAll)));
-        assert_eq!(surfaced(&state, &settings), "hidden");
+        assert!(!fired.effects.iter().any(|e| matches!(e, Effect::HideAll)));
+        assert_eq!(surfaced(&state, &settings), "capsule", "result expires back to the input bar");
+        assert_eq!(surfaced(&state, &tray), "hidden");
         assert!(snapshot(&state, &settings, 0.0)["notice"].is_null());
 
         // A manual open is not a transient stage: it stays.
@@ -1262,7 +1267,7 @@ mod tests {
         state.reduce_at(InteractionEvent::Tick(later), later);
         assert_eq!(surfaced(&state, &settings), "capsule", "manual open stays");
         state.reduce_at(InteractionEvent::Close(Surface::Capsule), later);
-        assert_eq!(surfaced(&state, &settings), "hidden");
+        assert_eq!(surfaced(&state, &settings), "capsule");
     }
 
     /// T03, negative half: errors, paused and needs-approval never schedule a

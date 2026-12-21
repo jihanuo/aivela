@@ -1,695 +1,772 @@
 'use strict';
 /*
- * Aivela floating shell: icon, capsule and quick panel in one document.
+ * Aivela v2 floating shell: IME-style input bar, task pill and compact cards.
  *
  * The host (src/floating.rs) drives this file with:
- *   window.__floating.state(snapshot)   one snapshot, contract section 4
- *   window.__floating.mode("icon"|"capsule"|"quick")
- *   window.__floating.quick_closed()    the panel lost focus or was closed
+ *   window.__floating.state(snapshot)   contract snapshot + rich UI fields
+ *   window.__floating.mode("...")       view hint from the host
+ *   window.__floating.quick_closed()    the input pill lost focus / was closed
+ *   window.__floating.prefill(text)     pre-fill the input pill ("Use again")
  *
- * Every intent goes out as JSON through window.ipc.postMessage, exactly the
- * section 10 command table. Nothing here approves anything: the confirm
- * button only opens the confirm card (open_confirmation).
- *
- * Text from the snapshot is written with textContent only. There is no
- * innerHTML in this file, so no escaping helper is needed; if one is ever
- * added, it must escape &, <, >, "
- * first and only be used for static templates.
+ * Two windows share this document: the primary window (`pillRoot`) renders
+ * the idle icon/bar, the running task pill and the cards above it; the
+ * focusable quick window (`view-quick`) renders the input pill. Every intent
+ * goes out as JSON through window.ipc.postMessage. Nothing here approves a
+ * confirmation: only the separate confirm card can.
  */
 (function () {
   var HOST = !!(window.ipc && typeof window.ipc.postMessage === 'function');
-
-  var MAX_SUBMIT = 4000;
+  var INPUT_WINDOW = window.__floating_initial === 'quick';
+  if (INPUT_WINDOW) { try { document.title = 'Aivela Floating Quick'; } catch (e) {} }
   var ACTIVE_PHASES = {
     planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1,
-    pausing: 1, paused: 1, recovering: 1, cancelling: 1
+    pausing: 1, paused: 1, recovering: 1, cancelling: 1, updating: 1
   };
-  var PAUSABLE_PHASES = {
-    planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1
-  };
-
   var FL_TEXT = {
     en: {
-      ready: 'Ready', needsConfirm: 'Needs your confirmation', openCardApproval: 'Open the card to approve',
-      working: 'Working', somethingWrong: 'Something went wrong', listening: 'Listening',
-      releaseToSend: 'Release to send', live: 'Live', aivelaListening: 'Aivela is listening',
-      micUnavailable: 'Microphone unavailable', connectRestart: 'Connect one and restart',
-      sharingScreen: 'Sharing screen', screenCaptureActive: 'Screen capture active', sharing: 'Sharing',
-      confirm: 'Confirm', stop: 'Stop', ask: 'Ask Aivela', askPlaceholder: 'Ask Aivela…', send: 'Send',
-      conversation: 'Conversation', liveListening: 'Live listening', stopEverything: 'Stop everything',
-      closeEscape: 'Close (Escape)', offline: 'Host not connected',
-      emptyQuick: 'Ask Aivela to do something on this PC.', openQuick: 'Open Aivela quick panel',
-      status: 'Aivela status', needsConfirmOpen: 'Needs your confirmation: open the confirmation card',
-      pauseTask: 'Pause the task', resumeTask: 'Resume the task',
-      liveNotConfigured: 'Live voice is not configured — enable it in Settings',
-      verifiedN: '{done} verified', ofTotal: '{done} of {total}',
-      'phase.planning': 'Planning', 'phase.running': 'Working', 'phase.waiting': 'Waiting',
-      'phase.needs_approval': 'Needs your confirmation', 'phase.revising': 'Revising the plan',
-      'phase.pausing': 'Pausing', 'phase.paused': 'Paused', 'phase.recovering': 'Recovering',
-      'phase.cancelling': 'Stopping', 'phase.completed': 'Done', 'phase.failed': 'Failed',
-      'phase.cancelled': 'Stopped'
+      ask: 'Ask Aivela…',
+      listening: 'Listening… release to speak',
+      live: 'Live',
+      liveListening: 'Live · listening',
+      fullScreen: 'Full screen',
+      app: 'App',
+      task: 'Task',
+      working: 'Working',
+      waiting: 'Waiting for confirmation',
+      paused: 'Paused',
+      done: 'Done',
+      failed: 'Failed',
+      stopped: 'Stopped',
+      unknown: 'Result unknown',
+      currentRun: 'Current run',
+      lastRun: 'Last run',
+      steps: 'Steps',
+      noSteps: 'No steps recorded yet.',
+      evidence: 'Evidence',
+      verified: '{done} / {total} verified',
+      verifiedN: '{done} verified',
+      journal: '{n} in journal',
+      localChecks: 'Checks stay on this PC',
+      pause: 'Pause', resume: 'Resume', stop: 'Stop', close: 'Close', revise: 'Revise…',
+      completedEyebrow: 'Completed', errorEyebrow: 'Could not start', errorTask: 'Task failed',
+      result: 'Result', engineNotReady: 'The smart engine is not ready',
+      viewReceipt: 'View receipt', useAgain: 'Use again', openSettings: 'Open settings', retry: 'Retry',
+      dismiss: 'Dismiss', liveOff: 'Live voice is off',
+      scopeTitle: 'Target app', modeTitle: 'Mode',
+      modes: { 'dry-run': 'Preview only', 'background': 'In-app', 'drive': 'Control PC', 'guide': 'Show me' },
+      modeHints: { 'dry-run': 'Plan only', 'background': 'Inside one app', 'drive': 'Real input', 'guide': 'Show, not act' },
+      phases: {
+        idle: 'Idle', planning: 'Planning', running: 'Working', waiting: 'Waiting', needs_approval: 'Needs approval',
+        revising: 'Revising', pausing: 'Pausing', paused: 'Paused', recovering: 'Recovering', cancelling: 'Stopping',
+        completed: 'Completed', failed: 'Failed', unknown: 'Result unknown', updating: 'Updating', done: 'Completed',
+        cancelled: 'Cancelled', stopped: 'Stopped'
+      },
+      ops: { act: 'Act', observe: 'Observe', plan: 'Plan', verify: 'Verify', confirm: 'Confirm', recover: 'Recover' },
+      statuses: { succeeded: 'succeeded', failed: 'failed', running: 'running', pending: 'pending', awaiting_confirm: 'awaiting confirmation' },
+      selectApp: 'Choose app', driveLocked: 'Enable in Settings first',
+      sharing: 'Sharing', offline: 'Host not connected', micUnavailable: 'Microphone unavailable',
+      liveNotConfigured: 'Live voice is not configured — enable it in Settings'
     },
     'zh-CN': {
-      ready: '就绪', needsConfirm: '需要你的确认', openCardApproval: '打开确认卡片进行批准',
-      working: '执行中', somethingWrong: '出了点问题', listening: '正在聆听',
-      releaseToSend: '松开即发送', live: '实时语音', aivelaListening: 'Aivela 正在聆听',
-      micUnavailable: '麦克风不可用', connectRestart: '请连接麦克风并重启',
-      sharingScreen: '正在共享屏幕', screenCaptureActive: '屏幕采集进行中', sharing: '共享中',
-      confirm: '确认', stop: '停止', ask: '询问 Aivela', askPlaceholder: '问问 Aivela…', send: '发送',
-      conversation: '对话', liveListening: '实时聆听', stopEverything: '停止一切',
-      closeEscape: '关闭（Esc）', offline: '未连接到主程序',
-      emptyQuick: '让 Aivela 在这台电脑上做点什么。', openQuick: '打开 Aivela 快捷面板',
-      status: 'Aivela 状态', needsConfirmOpen: '需要你的确认：打开确认卡片',
-      pauseTask: '暂停任务', resumeTask: '继续任务',
-      liveNotConfigured: '实时语音尚未配置——请在设置中开启',
-      verifiedN: '已验证 {done} 项', ofTotal: '{done} / {total}',
-      'phase.planning': '规划中', 'phase.running': '执行中', 'phase.waiting': '等待中',
-      'phase.needs_approval': '需要你的确认', 'phase.revising': '调整计划',
-      'phase.pausing': '暂停中', 'phase.paused': '已暂停', 'phase.recovering': '恢复中',
-      'phase.cancelling': '停止中', 'phase.completed': '已完成', 'phase.failed': '失败',
-      'phase.cancelled': '已停止'
+      ask: '让 Aivela 做点什么…',
+      listening: '正在聆听… 松开快捷键结束',
+      live: '实时语音',
+      liveListening: '实时语音 · 聆听中',
+      fullScreen: '全屏',
+      app: '应用',
+      task: '任务',
+      working: '执行中',
+      waiting: '等待确认',
+      paused: '已暂停',
+      done: '已完成',
+      failed: '失败',
+      stopped: '已停止',
+      unknown: '结果未知',
+      currentRun: '正在执行',
+      lastRun: '最近任务',
+      steps: '执行步骤',
+      noSteps: '暂无步骤记录。',
+      evidence: '执行证据',
+      verified: '{done} / {total} 已验证',
+      verifiedN: '已验证 {done} 项',
+      journal: '日志 {n} 条',
+      localChecks: '校验在本机完成',
+      pause: '暂停', resume: '继续', stop: '停止', close: '关闭', revise: '修改…',
+      completedEyebrow: '已完成', errorEyebrow: '无法开始', errorTask: '任务失败',
+      result: '结果', engineNotReady: '智能引擎未就绪',
+      viewReceipt: '查看回执', useAgain: '再次使用', openSettings: '打开设置', retry: '重试',
+      dismiss: '关闭', liveOff: '实时语音已关闭',
+      scopeTitle: '目标应用', modeTitle: '模式',
+      modes: { 'dry-run': '仅预览', 'background': '应用内', 'drive': '控制电脑', 'guide': '演示给我看' },
+      modeHints: { 'dry-run': '只规划不操作', 'background': '只在一个应用内', 'drive': '真实鼠标键盘', 'guide': '只讲解不执行' },
+      phases: {
+        idle: '空闲', planning: '规划中', running: '执行中', waiting: '等待中', needs_approval: '等待确认',
+        revising: '调整计划', pausing: '暂停中', paused: '已暂停', recovering: '恢复中', cancelling: '停止中',
+        completed: '已完成', failed: '失败', unknown: '结果未知', updating: '更新中', done: '已完成',
+        cancelled: '已取消', stopped: '已停止'
+      },
+      ops: { act: '执行', observe: '观察', plan: '规划', verify: '验证', confirm: '确认', recover: '恢复' },
+      statuses: { succeeded: '成功', failed: '失败', running: '执行中', pending: '等待中', awaiting_confirm: '等待确认' },
+      selectApp: '选择应用', driveLocked: '请先在设置中启用',
+      sharing: '共享中', offline: '未连接到主程序', micUnavailable: '麦克风不可用',
+      liveNotConfigured: '实时语音尚未配置——请在设置中开启'
     }
   };
-  var flLangActive = '';
+  var snap = {};
+  var panelOpen = false;
+  var scopeOpen = false;
+  var lastSize = { primary: '', input: '' };
+  var liveOnLocal = false;
 
+  function send(cmd) {
+    if (!HOST) return;
+    try { window.ipc.postMessage(JSON.stringify(cmd)); } catch (e) {}
+  }
+  function str(v) { return typeof v === 'string' ? v : ''; }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function tf(key, vars) {
+    var lang = flLang();
+    var table = FL_TEXT[lang] || FL_TEXT.en;
+    var root = table, fallback = FL_TEXT.en;
+    var parts = String(key).split('.');
+    for (var i = 0; i < parts.length; i++) {
+      root = root && typeof root === 'object' ? root[parts[i]] : undefined;
+      fallback = fallback && typeof fallback === 'object' ? fallback[parts[i]] : undefined;
+    }
+    var out = root != null ? root : (fallback != null ? fallback : key);
+    if (typeof out !== 'string') out = String(out);
+    if (vars) {
+      Object.keys(vars).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return out;
+  }
   function flLang() {
     var raw = str(snap.language).toLowerCase();
     if (raw.indexOf('zh') === 0) return 'zh-CN';
     if (raw.indexOf('en') === 0) return 'en';
     try { return String(navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh-CN' : 'en'; } catch (e) { return 'en'; }
   }
-
-  function ft(key, vars) {
-    var lang = flLang();
-    var table = FL_TEXT[lang] || FL_TEXT.en;
-    var out = Object.prototype.hasOwnProperty.call(table, key) ? table[key]
-      : (Object.prototype.hasOwnProperty.call(FL_TEXT.en, key) ? FL_TEXT.en[key] : key);
-    if (vars) {
-      Object.keys(vars).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
-    }
-    return out;
-  }
-
-  function applyStaticLabels() {
-    var lang = flLang();
-    if (lang === flLangActive) return;
-    flLangActive = lang;
-    root.setAttribute('lang', lang);
-    function setAria(id, key) { var n = document.getElementById(id); if (n) n.setAttribute('aria-label', ft(key)); }
-    function setText(id, key) { var n = document.getElementById(id); if (n) n.textContent = ft(key); }
-    setAria('icon-btn', 'openQuick');
-    setAria('capsule', 'status');
-    setAria('cap-screen', 'screenCaptureActive');
-    setAria('cap-confirm', 'needsConfirmOpen');
-    setAria('cap-pause', 'pauseTask');
-    setAria('cap-resume', 'resumeTask');
-    setAria('cap-stop', 'stop');
-    setText('cap-confirm-label', 'confirm');
-    setAria('quick', 'ask');
-    var sr = document.querySelector('#quick label.sr-only');
-    if (sr) sr.textContent = ft('ask');
-    var qi = document.getElementById('q-input');
-    if (qi) qi.setAttribute('placeholder', ft('askPlaceholder'));
-    setAria('q-send', 'send');
-    var bodyEl = document.querySelector('.quick-body');
-    if (bodyEl) bodyEl.setAttribute('aria-label', ft('conversation'));
-    setAria('q-live', 'liveListening');
-    setText('q-toggle-label', 'live');
-    setAria('q-capture', 'screenCaptureActive');
-    setAria('q-stop', 'stopEverything');
-    setText('q-stop-label', 'stop');
-    setAria('q-close', 'closeEscape');
-    setText('offline', 'offline');
-  }
-
-  var root = document.documentElement;
-  var views = {
-    icon: document.getElementById('view-icon'),
-    capsule: document.getElementById('view-capsule'),
-    quick: document.getElementById('view-quick')
-  };
-
-  var el = {
-    iconBtn: document.getElementById('icon-btn'),
-    ring: document.getElementById('icon-ring'),
-
-    capsule: document.getElementById('capsule'),
-    capMic: document.getElementById('cap-mic'),
-    capBars: document.getElementById('cap-bars'),
-    capTitle: document.getElementById('cap-title'),
-    capSub: document.getElementById('cap-sub'),
-    capScreen: document.getElementById('cap-screen'),
-    capScreenLabel: document.getElementById('cap-screen-label'),
-    capConfirm: document.getElementById('cap-confirm'),
-    capPause: document.getElementById('cap-pause'),
-    capResume: document.getElementById('cap-resume'),
-    capStop: document.getElementById('cap-stop'),
-
-    quick: document.getElementById('quick'),
-    qInput: document.getElementById('q-input'),
-    qSend: document.getElementById('q-send'),
-    qLive: document.getElementById('q-live'),
-    qCapture: document.getElementById('q-capture'),
-    qCaptureLabel: document.getElementById('q-capture-label'),
-    qStatus: document.getElementById('q-status'),
-    qStop: document.getElementById('q-stop'),
-    qClose: document.getElementById('q-close'),
-    offline: document.getElementById('offline')
-  };
-
-  var body = document.querySelector('.quick-body') || null;
-
-  var snap = {};
-  var view = 'icon';
-  // The focusable quick window is always the quick view; it must not follow a
-  // snapshot whose computed surface is, say, capsule.
-  var fixed = false;
-  var level = 0;
-  var barPhase = 0;
-  var echo = [];
-  var darkQuery = null;
-  var reducedQuery = null;
-
-  /* ------------------------------------------------------------- helpers */
-
-  function send(cmd) {
-    if (!HOST) {
-      // Standalone preview: there is no host, so there is nothing to send.
-      return;
-    }
-    try { window.ipc.postMessage(JSON.stringify(cmd)); } catch (e) {}
-  }
-
-  function str(v) {
-    return typeof v === 'string' ? v : '';
-  }
-
-  function num(v) {
-    var n = Number(v);
-    return isFinite(n) ? n : 0;
-  }
-
-  function normSurface(s) {
-    s = str(s).toLowerCase().replace(/[\s_-]/g, '');
-    if (s === 'icon' || s === 'capsule' || s === 'quick' || s === 'quickpanel' || s === 'panel') {
-      return s === 'quick' || s === 'quickpanel' || s === 'panel' ? 'quick' : s;
-    }
-    // "hidden" and "manager" are handled by the host (window visibility); the
-    // document keeps whatever view it has.
-    return '';
-  }
-
-  function phase() {
-    var t = snap.task;
-    return t && typeof t === 'object' ? str(t.phase).toLowerCase() : '';
-  }
-
-  function taskActive() {
-    return !!(snap.task && ACTIVE_PHASES[phase()]);
-  }
-
-  function confirmPending() {
-    if (snap.confirmation_pending === true) return true;
-    return phase() === 'needs_approval';
-  }
-
-  function micState() {
-    var m = str(snap.mic).toLowerCase();
-    return m || 'off';
-  }
-
-  function micActive() {
-    var m = micState();
-    return m === 'listening' || m === 'starting';
-  }
-
-  function screenState() {
-    var s = snap.screen;
-    if (!s || typeof s !== 'object') return 'off';
-    return str(s.state).toLowerCase() || 'off';
-  }
-
-  function screenScope() {
-    var s = snap.screen;
-    if (!s || typeof s !== 'object') return '';
-    return str(s.scope_label).trim();
-  }
-
-  function captureActive() {
-    return screenState() === 'streaming';
-  }
-
-  function caps() {
-    var c = snap.capabilities;
-    return c && typeof c === 'object' ? c : {};
-  }
-
-  function taskId() {
-    return snap.task && typeof snap.task === 'object' ? str(snap.task.id) : '';
-  }
-
-  function taskRevision() {
-    var t = snap.task;
-    return t && typeof t === 'object' ? num(t.revision) : 0;
-  }
-
-  function notice() {
-    var n = snap.notice;
-    return n && typeof n === 'object' ? n : null;
-  }
-
-  function noticeText() {
-    var n = notice();
-    return n ? str(n.text) : '';
-  }
-
-  function progressText() {
-    var t = snap.task;
-    if (!t || typeof t !== 'object') return '';
-    var done = t.verified_count;
-    var total = t.total;
-    if (done == null && total == null) return '';
-    if (total == null) return ft('verifiedN', { done: done });
-    return ft('ofTotal', { done: num(done), total: num(total) });
-  }
-
+  function $(id) { return document.getElementById(id); }
   function phaseLabel(p) {
-    if (!p) return '';
-    var key = 'phase.' + p;
-    if (Object.prototype.hasOwnProperty.call(FL_TEXT.en, key)) return ft(key);
-    return '';
+    var v = tf('phases.' + p);
+    return v === 'phases.' + p ? str(p) : v;
   }
-
-  /* --------------------------------------------------------------- theme */
-
-  function prefersDark() {
-    try { return !!(darkQuery && darkQuery.matches); } catch (e) { return false; }
+  function modeLabel(m) {
+    var v = tf('modes.' + m);
+    return v === 'modes.' + m ? str(m) : v;
   }
-
-  function prefersReduced() {
-    try { return !!(reducedQuery && reducedQuery.matches); } catch (e) { return false; }
+  function opLabel(op) {
+    var p = str(op).split(':')[0].split('/')[0].toLowerCase();
+    var v = tf('ops.' + p);
+    return v === 'ops.' + p ? 'Act' : v;
   }
-
   function applyTheme() {
     var want = str(snap.theme).toLowerCase();
-    var dark = want === 'dark' || (want !== 'light' && prefersDark());
-    root.setAttribute('data-theme', dark ? 'dark' : 'light');
-    var reduced = snap.reduced_motion === true || prefersReduced();
-    if (reduced) root.setAttribute('data-reduced-motion', '1');
-    else root.removeAttribute('data-reduced-motion');
+    var dark;
+    try {
+      dark = want === 'dark' || (want !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (e) { dark = want === 'dark'; }
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if (snap.reduced_motion === true) document.documentElement.setAttribute('data-reduced-motion', '1');
+    else document.documentElement.removeAttribute('data-reduced-motion');
   }
 
-  try {
-    if (window.matchMedia) {
-      darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-      var onPref = function () { applyTheme(); };
-      if (darkQuery.addEventListener) darkQuery.addEventListener('change', onPref);
-      if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', onPref);
+  function currentTask() {
+    var task = snap.task;
+    if (!task || typeof task !== 'object') return null;
+    return task;
+  }
+  function taskActive(task) { return !!(task && ACTIVE_PHASES[str(task.phase).toLowerCase()]); }
+  function richRun(id) {
+    var run = snap.run;
+    if (!run || typeof run !== 'object') return null;
+    if (id != null && str(run.id) !== str(id)) return null;
+    return run;
+  }
+  function progressText(task) {
+    if (!task) return '';
+    var done = task.verified_count, total = task.total;
+    if (done == null && total == null) return '';
+    if (total == null) return tf('verifiedN', { done: done });
+    return tf('verified', { done: num(done), total: num(total) });
+  }
+  function translateChromeTexts() {
+    var tr = $('barText');
+    if (tr) tr.textContent = tf('ask');
+    var qi = $('q-input');
+    if (qi) {
+      qi.setAttribute('placeholder', listening ? tf('listening') : tf('ask'));
+      qi.setAttribute('aria-label', tf('ask'));
     }
-  } catch (e) {}
+    var form = $('inputForm');
+    if (form) form.setAttribute('aria-label', tf('ask'));
+    var sendBtn = $('q-send');
+    if (sendBtn) sendBtn.setAttribute('aria-label', tf('ask') ? 'Send' : 'Send');
+    ['tpClose', 'rcClose', 'ecClose'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.textContent = tf('close');
+    });
+    var live = $('q-live');
+    if (live) live.setAttribute('aria-label', tf('live'));
+  }
 
-  /* ---------------------------------------------------------------- view */
+  /* ---------------- input window ---------------- */
+  var listening = false;
 
-  function setView(name) {
-    view = views[name] ? name : 'icon';
-    root.setAttribute('data-view', view);
-    Object.keys(views).forEach(function (k) {
-      var n = views[k];
-      if (!n) return;
-      if (k === view) {
-        n.removeAttribute('hidden');
-        n.setAttribute('data-active', '');
+  function renderScopePop() {
+    var pop = $('scopePop');
+    if (!pop) return;
+    while (pop.firstChild) pop.removeChild(pop.firstChild);
+    if (!scopeOpen) { pop.classList.add('hidden'); return; }
+    pop.classList.remove('hidden');
+    var apps = Array.isArray(snap.apps) ? snap.apps : [];
+    var currentApp = str(snap.private_app);
+    var title = document.createElement('div');
+    title.className = 'sp-title';
+    title.textContent = tf('app');
+    pop.appendChild(title);
+    var full = document.createElement('button');
+    full.type = 'button';
+    full.className = 'sp-item' + (currentApp === '' ? ' on' : '');
+    full.textContent = tf('fullScreen');
+    full.addEventListener('click', function () {
+      send({ cmd: 'set_private', app: '' });
+      closeScope();
+    });
+    pop.appendChild(full);
+    apps.slice(0, 6).forEach(function (a) {
+      var exe = str(a.exe), ttl = str(a.title);
+      if (!exe) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sp-item' + (currentApp.toLowerCase() === exe.toLowerCase() ? ' on' : '');
+      b.textContent = exe;
+      if (ttl && ttl.toLowerCase() !== exe.toLowerCase()) {
+        var small = document.createElement('small');
+        small.textContent = ttl.slice(0, 22);
+        b.appendChild(small);
+      }
+      b.addEventListener('click', function () {
+        send({ cmd: 'set_private', app: exe });
+        closeScope();
+      });
+      pop.appendChild(b);
+    });
+    if (!apps.length) {
+      var none = document.createElement('div');
+      none.className = 'sp-title';
+      none.textContent = tf('selectApp');
+      pop.appendChild(none);
+    }
+    var sep = document.createElement('div');
+    sep.className = 'sp-sep';
+    pop.appendChild(sep);
+    var mt = document.createElement('div');
+    mt.className = 'sp-title';
+    mt.textContent = tf('modeTitle');
+    pop.appendChild(mt);
+    var currentMode = str(snap.mode) || 'dry-run';
+    ['dry-run', 'background', 'drive', 'guide'].forEach(function (m) {
+      var enabled = m !== 'drive' || snap.drive_consent === true;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sp-item' + (currentMode === m ? ' on' : '');
+      b.disabled = !enabled;
+      if (!enabled) b.title = tf('driveLocked');
+      b.textContent = modeLabel(m);
+      var small = document.createElement('small');
+      small.textContent = enabled ? tf('modeHints.' + m) : tf('driveLocked');
+      b.appendChild(small);
+      b.addEventListener('click', function () {
+        if (!enabled) return;
+        send({ cmd: 'set_mode', mode: m });
+        closeScope();
+      });
+      pop.appendChild(b);
+    });
+  }
+  function closeScope() {
+    if (!scopeOpen) return;
+    scopeOpen = false;
+    renderScopePop();
+    syncSize();
+  }
+  function openScope() {
+    scopeOpen = true;
+    renderScopePop();
+    requestAnimationFrame(syncSize);
+  }
+
+  function renderInput() {
+    var root = $('view-quick');
+    root.classList.remove('hidden');
+    var pill = $('inputForm');
+    var input = $('q-input');
+    var live = $('q-live');
+    if (listening) {
+      pill.classList.add('listening');
+      input.disabled = false;
+      input.placeholder = tf('listening');
+      input.value = input.value || '';
+    } else {
+      pill.classList.remove('listening');
+      input.placeholder = tf('ask');
+    }
+    var label = str(snap.private_app) || tf('fullScreen');
+    var chip = $('scopeChipLabel');
+    if (chip) chip.textContent = label;
+    var capture = snap.screen && snap.screen.state === 'streaming';
+    var qc = $('q-capture');
+    if (qc) qc.classList.toggle('hidden', !capture);
+    var canLive = snap.live_available === true || snap.live_enabled === true;
+    var liveNow = snap.live_enabled === true || liveOnLocal;
+    if (live) {
+      live.classList.toggle('hidden', !canLive);
+      live.setAttribute('aria-pressed', liveNow ? 'true' : 'false');
+      var mic = str(snap.mic).toLowerCase();
+      live.disabled = mic === 'unavailable' || mic === 'error' || (snap.live_available === false && !snap.live_enabled);
+      live.title = snap.live_available === false && !snap.live_enabled ? tf('liveNotConfigured') : tf('live');
+    }
+    var sendBtn = $('q-send');
+    if (sendBtn) sendBtn.disabled = input.value.trim().length === 0;
+    renderScopePop();
+    requestAnimationFrame(syncSize);
+  }
+
+  function prefill(text) {
+    var input = $('q-input');
+    if (!input) return;
+    input.value = str(text);
+    try { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    renderInput();
+  }
+
+  /* ---------------- primary window ---------------- */
+  function clearChildren(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+  function chip(text, cls) {
+    var s = document.createElement('span');
+    s.className = 'chip' + (cls ? ' ' + cls : '');
+    s.textContent = text;
+    return s;
+  }
+  function checkSvg() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'm5 12 5 5L20 7');
+    svg.appendChild(p);
+    return svg;
+  }
+  function stepKind(status) {
+    var s = str(status).toLowerCase();
+    if (['succeeded', 'success', 'ok', 'done', 'completed', 'verified'].indexOf(s) >= 0) return 'ok';
+    if (['failed', 'error', 'denied', 'rejected', 'timeout'].indexOf(s) >= 0) return 'err';
+    if (['pending', 'running', 'in_progress', 'queued'].indexOf(s) >= 0) return 'run';
+    if (['awaiting_confirm', 'needs_approval', 'waiting'].indexOf(s) >= 0) return 'run';
+    return 'idle';
+  }
+  function evidenceText(ev) {
+    if (ev == null) return '';
+    if (typeof ev === 'string') return ev.slice(0, 80);
+    if (Array.isArray(ev)) return ev.length ? ev.length + ' items' : '';
+    if (typeof ev !== 'object') return String(ev);
+    var bits = [];
+    Object.keys(ev).slice(0, 3).forEach(function (k) {
+      var v = ev[k];
+      if (v == null) return;
+      bits.push(k + ': ' + (typeof v === 'object' ? (Array.isArray(v) ? v.length + ' items' : '{…}') : String(v).slice(0, 32)));
+    });
+    return bits.join(' · ');
+  }
+  function renderTaskPanel(task, run) {
+    var panel = $('taskPanel');
+    panel.classList.toggle('hidden', !panelOpen);
+    if (!panelOpen) return;
+    $('tpEyebrow').textContent = tf('currentRun');
+    $('tpTitle').textContent = str(task.title) || tf('task');
+    var meta = $('tpMeta');
+    clearChildren(meta);
+    meta.appendChild(chip(str((run && run.app) || snap.private_app) || tf('fullScreen')));
+    var mode = str((run && run.mode) || snap.mode);
+    if (mode) meta.appendChild(chip(modeLabel(mode), 'mode'));
+    var phase = str(task.phase) || 'running';
+    var ph = document.createElement('span');
+    ph.className = 'phase running';
+    var dot = document.createElement('span');
+    dot.className = 'dot';
+    ph.appendChild(dot);
+    ph.appendChild(document.createTextNode(phaseLabel(phase)));
+    meta.appendChild(ph);
+    if (run && run.started_at) {
+      var elapsed = Math.max(0, Math.floor(Date.now() / 1000 - num(run.started_at)));
+      meta.appendChild(chip(Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0')));
+    }
+    var tl = $('tpTimeline');
+    clearChildren(tl);
+    var steps = run && Array.isArray(run.steps) ? run.steps : [];
+    if (!steps.length) {
+      var ph2 = document.createElement('div');
+      ph2.className = 'tstep run';
+      var m0 = document.createElement('span'); m0.className = 'mark'; m0.appendChild(document.createTextNode('●'));
+      var tx0 = document.createElement('div'); tx0.className = 'txt'; tx0.textContent = tf('noSteps');
+      ph2.appendChild(m0); ph2.appendChild(tx0); tl.appendChild(ph2);
+    } else {
+      steps.slice(-20).forEach(function (s) {
+        var kind = stepKind(s.status);
+        var row = document.createElement('div');
+        row.className = 'tstep ' + kind;
+        var mark = document.createElement('span');
+        mark.className = 'mark';
+        if (kind === 'ok') mark.appendChild(checkSvg());
+        else mark.appendChild(document.createTextNode(kind === 'err' ? '✕' : '●'));
+        var txt = document.createElement('div');
+        txt.className = 'txt';
+        var b = document.createElement('b');
+        b.textContent = opLabel(s.operation);
+        txt.appendChild(b);
+        var detail = evidenceText(s.evidence);
+        if (detail) txt.appendChild(document.createTextNode(' · ' + detail));
+        var small = document.createElement('small');
+        var st = tf('statuses.' + str(s.status).toLowerCase());
+        small.textContent = st === 'statuses.' + str(s.status).toLowerCase() ? str(s.status) : st;
+        txt.appendChild(small);
+        row.appendChild(mark); row.appendChild(txt); tl.appendChild(row);
+      });
+    }
+    var ev = $('tpEvidence');
+    clearChildren(ev);
+    var verified = task.verified_count, total = task.total;
+    if (verified != null || total != null) {
+      var e1 = document.createElement('span'); e1.className = 'chip';
+      var strong = document.createElement('strong');
+      strong.textContent = (verified != null ? verified : 0) + (total != null ? ' / ' + total : '');
+      e1.appendChild(strong);
+      e1.appendChild(document.createTextNode(total != null ? ' ' + tf('verified').split('{done} / {total} ')[1] : ' ' + tf('verifiedN').replace('{done} verified', '').replace('已验证 {done} 项', '')));
+      if (total != null) e1.textContent = tf('verified', { done: verified != null ? verified : 0, total: total });
+      else e1.textContent = tf('verifiedN', { done: verified != null ? verified : 0 });
+      ev.appendChild(e1);
+    }
+    if (steps.length) {
+      var e2 = document.createElement('span'); e2.className = 'chip';
+      e2.textContent = tf('journal', { n: steps.length });
+      ev.appendChild(e2);
+    }
+    if (ev.children.length) {
+      var note = document.createElement('span'); note.className = 'chip'; note.textContent = tf('localChecks');
+      ev.appendChild(note);
+    }
+    var paused = phase === 'paused';
+    var tp = $('tpPause');
+    tp.textContent = paused ? tf('resume') : tf('pause');
+    tp.setAttribute('data-mode', paused ? 'resume' : 'pause');
+    $('tpStop').textContent = tf('stop');
+    $('tpClose').textContent = tf('close');
+  }
+
+  function renderResult(task, notice, run) {
+    var card = $('resultCard');
+    card.classList.remove('hidden');
+    $('rcEyebrow').textContent = tf('completedEyebrow');
+    var title = str((run && run.title) || (task && task.title)) || tf('task');
+    $('rcTitle').textContent = title;
+    $('rcPhase').textContent = tf('done');
+    var summary = str(run && run.result_summary) || str(notice && notice.text) || tf('done');
+    $('rcText').textContent = summary;
+    $('rcDetails').textContent = tf('viewReceipt');
+    $('rcAgain').textContent = tf('useAgain');
+    $('rcClose').textContent = tf('close');
+    card.dataset.title = title;
+  }
+  function renderError(notice, run) {
+    var card = $('errorCard');
+    card.classList.remove('hidden');
+    var brain = str(snap.brain_error);
+    var title = brain ? tf('engineNotReady') : tf('errorTask');
+    $('ecEyebrow').textContent = tf('errorEyebrow');
+    $('ecTitle').textContent = title;
+    $('ecPhase').textContent = tf('failed');
+    var detail = run && str(run.last_error);
+    var text = brain || detail || str(notice && notice.text) || tf('errorTask');
+    $('ecText').textContent = text;
+    $('ecSettings').textContent = tf('openSettings');
+    $('ecRetry').textContent = tf('retry');
+    $('ecClose').textContent = tf('close');
+  }
+
+  function renderPrimary() {
+    var root = $('pillRoot');
+    root.classList.remove('hidden');
+    $('iconBtn').classList.add('hidden');
+    $('barPill').classList.add('hidden');
+    $('taskPill').classList.add('hidden');
+    $('taskPanel').classList.add('hidden');
+    $('resultCard').classList.add('hidden');
+    $('errorCard').classList.add('hidden');
+
+    var task = currentTask();
+    var active = taskActive(task);
+    var notice = snap.notice && typeof snap.notice === 'object' ? snap.notice : null;
+    var run = richRun(task ? task.id : null) || (snap.run && typeof snap.run === 'object' ? snap.run : null);
+    var mic = str(snap.mic).toLowerCase();
+    var micListening = mic === 'listening' || mic === 'starting';
+    var liveNow = snap.live_enabled === true;
+    var capture = snap.screen && snap.screen.state === 'streaming';
+
+    if (!active) panelOpen = false;
+
+    if (active) {
+      $('taskPill').classList.remove('hidden');
+      var phase = str(task.phase) || 'running';
+      var paused = phase === 'paused';
+      var pill = $('taskPill');
+      pill.classList.toggle('paused', paused);
+      pill.classList.toggle('waiting', phase === 'needs_approval' || snap.confirmation_pending === true);
+      pill.classList.toggle('failed', phase === 'failed');
+      $('taskTitle').textContent = str(task.title) || tf('task');
+      var sub = phaseLabel(phase);
+      if (phase === 'needs_approval' || snap.confirmation_pending === true) sub = tf('waiting');
+      var prog = progressText(task);
+      if (prog) sub += ' · ' + prog;
+      $('taskSubText').textContent = sub;
+      var orb = $('taskOrb');
+      orb.classList.toggle('spin', !paused);
+      var orbPath = $('taskOrbIcon').querySelector('path');
+      if (orbPath) orbPath.setAttribute('d', paused ? 'M8 5v14M16 5v14' : 'M12 3a9 9 0 1 0 9 9');
+      var caps = snap.capabilities && typeof snap.capabilities === 'object' ? snap.capabilities : {};
+      var pauseBtn = $('taskPause');
+      var canPause = paused ? caps.resume === true : caps.pause === true;
+      pauseBtn.disabled = !canPause;
+      pauseBtn.setAttribute('aria-label', paused ? tf('resume') : tf('pause'));
+      pauseBtn.title = paused ? tf('resume') : tf('pause');
+      var stopBtn = $('taskStop');
+      stopBtn.disabled = caps.cancel !== true;
+      stopBtn.setAttribute('aria-label', tf('stop'));
+      stopBtn.title = tf('stop');
+      renderTaskPanel(task, run);
+    } else {
+      if (notice && notice.kind === 'error') {
+        $('barPill').classList.remove('hidden');
+        renderError(notice, run);
+      } else if (notice && notice.kind === 'result') {
+        $('barPill').classList.remove('hidden');
+        renderResult(task, notice, run);
+      } else if (micListening || liveNow) {
+        $('barPill').classList.remove('hidden');
       } else {
-        n.setAttribute('hidden', '');
-        n.removeAttribute('data-active');
-      }
-    });
-    if (view === 'quick' && el.qInput) {
-      // Focusable window: the input is reachable at once because the user
-      // explicitly opened this panel.
-      try { el.qInput.focus(); } catch (e) {}
-    } else if (el.qInput) {
-      try { el.qInput.blur(); } catch (e) {}
-    }
-  }
-
-  /* ------------------------------------------------------------- capsule */
-
-  function setMicBars() {
-    var on = micState() === 'listening' || micState() === 'starting';
-    var lvl = Math.max(0, Math.min(1, level));
-    if (on && lvl > 0.02) {
-      el.capsule.setAttribute('data-live-mic', '');
-    } else {
-      el.capsule.removeAttribute('data-live-mic');
-      lvl = 0;
-    }
-    if (!el.capBars) return;
-    var bars = el.capBars.children;
-    // Four bars, fixed weights; the level and a per-update rotation make them
-    // move. There is no timer: the host pushes mic_level at 10-20 Hz.
-    var weights = [0.55, 1.0, 0.8, 0.45];
-    barPhase = (barPhase + 1) % 4;
-    for (var i = 0; i < bars.length; i++) {
-      var w = weights[(i + barPhase) % 4];
-      var h = lvl > 0 ? 2 + Math.round(11 * lvl * w) : 2;
-      bars[i].style.height = h + 'px';
-    }
-  }
-
-  function renderCapsule() {
-    var active = taskActive();
-    var pending = confirmPending();
-    var p = phase();
-
-    var title = '';
-    var sub = '';
-
-    if (pending) {
-      title = ft('needsConfirm');
-      sub = ft('openCardApproval');
-    } else if (active) {
-      title = str(snap.task.title).trim() || phaseLabel(p) || ft('working');
-      sub = progressText() || phaseLabel(p);
-    } else if (noticeText()) {
-      title = noticeText();
-      var kind = notice() ? str(notice().kind) : '';
-      sub = kind === 'error' ? ft('somethingWrong') : '';
-    } else if (micState() === 'listening' || micState() === 'starting') {
-      title = ft('listening');
-      sub = ft('releaseToSend');
-    } else if (snap.live_enabled === true) {
-      title = ft('live');
-      sub = ft('aivelaListening');
-    } else if (micState() === 'unavailable' || micState() === 'error') {
-      title = ft('micUnavailable');
-      sub = ft('connectRestart');
-    } else if (captureActive()) {
-      title = ft('sharingScreen');
-      sub = screenScope() || ft('screenCaptureActive');
-    } else {
-      title = 'Aivela';
-      sub = ft('ready');
-    }
-
-    el.capTitle.textContent = title;
-    if (sub) {
-      el.capSub.textContent = sub;
-      el.capSub.removeAttribute('hidden');
-    } else {
-      el.capSub.textContent = '';
-      el.capSub.setAttribute('hidden', '');
-    }
-
-    // Capture/listening is always visible, even while a task or notice owns
-    // the title: the sharing chip stays on the headline.
-    if (el.capScreen) {
-      el.capScreen.hidden = !captureActive();
-      if (el.capScreenLabel) {
-        el.capScreenLabel.textContent = screenScope() || ft('sharing');
+        var style = str(snap.entry_style) || 'bar';
+        if (style === 'icon') $('iconBtn').classList.remove('hidden');
+        else $('barPill').classList.remove('hidden');
       }
     }
 
-    // Only the controls that can run now are shown. Advanced controls stay
-    // hidden unless the backend actually published the capability.
-    el.capConfirm.hidden = !pending;
-    el.capPause.hidden = !(caps().pause === true && PAUSABLE_PHASES[p]);
-    el.capResume.hidden = !(caps().resume === true && p === 'paused');
-    el.capStop.hidden = !(active || snap.live_enabled === true || micActive());
+    var bar = $('barPill');
+    bar.classList.toggle('listening', !active && (micListening || liveNow));
+    $('barText').textContent = !active && micListening ? tf('listening')
+      : (!active && liveNow ? tf('liveListening') : tf('ask'));
+    var cap = $('cap-screen');
+    if (cap) cap.classList.toggle('hidden', !capture);
+    var icon = $('iconBtn');
+    icon.classList.toggle('busy', active || micListening);
+    icon.setAttribute('aria-label', tf('ask'));
+    bar.setAttribute('aria-label', tf('ask'));
+    var dot = $('iconDot');
+    if (dot) dot.style.background = liveNow ? 'var(--accent-2)' : '';
 
-    el.capMic.setAttribute('data-mic', micState());
-    setMicBars();
-
-    var ring = 'none';
-    if (pending) ring = 'confirm';
-    else if (micState() === 'listening' || micState() === 'starting') ring = 'listening';
-    else if (captureActive()) ring = 'capture';
-    else if (active) ring = 'task';
-    views.icon.setAttribute('data-ring', ring);
+    requestAnimationFrame(syncSize);
   }
 
-  /* --------------------------------------------------------------- quick */
-
-  function pushEcho(role, text) {
-    if (!text) return;
-    echo.push({ role: role, text: text });
-    if (echo.length > 8) echo.splice(0, echo.length - 8);
-    renderQuickBody();
+  /* ---------------- window sizing ---------------- */
+  function contentWidth() {
+    if (INPUT_WINDOW) {
+      return Math.min(536, Math.max(340, $('inputWrap') ? Math.ceil($('inputWrap').getBoundingClientRect().width) + 16 : 536));
+    }
+    var taskVisible = !$('taskPill').classList.contains('hidden');
+    var cardVisible = !$('taskPanel').classList.contains('hidden') ||
+      !$('resultCard').classList.contains('hidden') || !$('errorCard').classList.contains('hidden');
+    var stack = $('popStack');
+    if (stack) stack.classList.toggle('hidden', !cardVisible);
+    if (cardVisible || taskVisible) return 396;
+    if (!$('iconBtn').classList.contains('hidden')) return 60;
+    return 252;
+  }
+  function syncSize() {
+    if (!HOST) return;
+    var root = INPUT_WINDOW ? $('view-quick') : $('pillRoot');
+    if (!root) return;
+    var w = contentWidth();
+    root.style.width = w + 'px';
+    var h = Math.ceil(root.offsetHeight || 0);
+    if (w < 40 || h < 40) return;
+    var scope = INPUT_WINDOW ? 'input' : 'primary';
+    var key = w + 'x' + h;
+    if (lastSize[scope] === key) return;
+    lastSize[scope] = key;
+    send({ cmd: 'resize_pill', scope: scope, w: w, h: h });
   }
 
-  function renderQuickBody() {
-    if (!body) return;
-    while (body.firstChild) body.removeChild(body.firstChild);
-
-    var rows = [];
-    var n = notice();
-    if (n && str(n.text)) {
-      var kind = str(n.kind);
-      rows.push({ role: kind === 'error' ? 'error' : (kind === 'result' ? 'say' : 'system'), text: str(n.text) });
-    }
-    if (snap.task && typeof snap.task === 'object') {
-      var title = str(snap.task.title).trim() || phaseLabel(phase());
-      if (title) rows.push({ role: 'system', text: title + (progressText() ? '  ' + progressText() : '') });
-    }
-    rows = rows.concat(echo);
-
-    if (!rows.length) {
-      var empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = ft('emptyQuick');
-      body.appendChild(empty);
-      return;
-    }
-
-    rows.forEach(function (r) {
-      var p = document.createElement('p');
-      p.className = 'line';
-      p.setAttribute('data-role', r.role);
-      p.textContent = r.text;
-      body.appendChild(p);
-    });
-    body.scrollTop = body.scrollHeight;
+  function taskControl(kind) {
+    var task = currentTask();
+    if (!task || task.revision == null) return;
+    var caps = snap.capabilities && typeof snap.capabilities === 'object' ? snap.capabilities : {};
+    if (kind !== 'cancel' && caps[kind] !== true) return;
+    if (kind === 'cancel' && caps.cancel !== true) return;
+    send({ cmd: kind, task_id: str(task.id), revision: num(task.revision) });
   }
-
-  function renderQuick() {
-    var live = snap.live_enabled === true;
-    var mic = micState();
-    el.qLive.setAttribute('aria-pressed', live ? 'true' : 'false');
-    // Live needs a working microphone; a missing/error microphone disables it
-    // instead of pretending it can listen.
-    el.qLive.disabled = mic === 'unavailable' || mic === 'error' || snap.live_available === false;
-    el.qLive.title = snap.live_available === false ? ft('liveNotConfigured') : '';
-    el.qStop.disabled = !(taskActive() || live || micActive());
-    el.qSend.disabled = el.qInput.value.trim().length === 0;
-
-    if (el.qCapture) {
-      el.qCapture.hidden = !captureActive();
-      if (el.qCaptureLabel) el.qCaptureLabel.textContent = screenScope() || ft('sharing');
-    }
-
-    var status = '';
-    var tone = '';
-    if (notice() && str(notice().text)) {
-      status = str(notice().text);
-      tone = str(notice().kind) === 'error' ? 'error' : '';
-    } else if (taskActive()) {
-      status = phaseLabel(phase()) || ft('working');
-      if (progressText()) status += '  ' + progressText();
-      tone = phase() === 'needs_approval' ? 'warn' : '';
-    } else if (live) {
-      status = ft('live');
-    } else if (captureActive()) {
-      status = ft('sharingScreen');
-    } else if (micActive()) {
-      status = ft('listening');
-    } else {
-      status = ft('ready');
-    }
-    el.qStatus.textContent = status;
-    if (tone) el.qStatus.setAttribute('data-tone', tone);
-    else el.qStatus.removeAttribute('data-tone');
-  }
-
-  /* ------------------------------------------------------------- renderer */
 
   function render() {
     applyTheme();
-    applyStaticLabels();
+    if (INPUT_WINDOW) renderInput();
+    else renderPrimary();
+  }
 
-    var raw = num(snap.mic_level);
-    var target = raw > 1 ? raw / 100 : raw;
-    if (target < 0) target = 0;
-    if (target > 1) target = 1;
-    level = level * 0.55 + target * 0.45;
-
-    renderCapsule();
-    renderQuick();
-
-    if (!fixed) {
-      var want = normSurface(snap.surface);
-      if (want) setView(want);
+  /* ---------------- wiring ---------------- */
+  function wirePrimary() {
+    if (INPUT_WINDOW) return;
+    $('iconBtn').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
+    $('barPill').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
+    var barMic = $('barMic');
+    if (barMic) {
+      barMic.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        send({ cmd: 'ptt_start' });
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+        barMic.addEventListener(name, function (ev) { ev.stopPropagation(); send({ cmd: 'ptt_stop' }); });
+      });
     }
-  }
-
-  /* --------------------------------------------------------------- wiring */
-
-  function postPause() {
-    if (caps().pause !== true || !taskId()) return;
-    send({ cmd: 'pause', task_id: taskId(), revision: taskRevision() });
-  }
-
-  function postResume() {
-    if (caps().resume !== true || !taskId()) return;
-    send({ cmd: 'resume', task_id: taskId(), revision: taskRevision() });
-  }
-
-  if (el.iconBtn) {
-    el.iconBtn.addEventListener('click', function () {
-      send({ cmd: 'open_quick' });
+    $('taskCopy').addEventListener('click', function () {
+      panelOpen = !panelOpen;
+      renderPrimary();
     });
-  }
-
-  if (el.capsule) {
-    // Dragging the capsule moves the window; the host calls start_dragging.
-    el.capsule.addEventListener('pointerdown', function (ev) {
-      if (ev.button !== 0) return;
-      var t = ev.target;
-      if (t && t.closest && t.closest('button')) return;
-      send({ cmd: 'drag' });
+    $('taskPause').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var task = currentTask();
+      if (!task) return;
+      taskControl(str(task.phase).toLowerCase() === 'paused' ? 'resume' : 'pause');
     });
-  }
-
-  if (el.capConfirm) {
-    // Never approves: the confirm card is the only approval channel.
-    el.capConfirm.addEventListener('click', function () {
-      send({ cmd: 'open_confirmation' });
+    $('taskStop').addEventListener('click', function (ev) { ev.stopPropagation(); taskControl('cancel'); });
+    $('tpPause').addEventListener('click', function () {
+      var task = currentTask();
+      if (!task) return;
+      taskControl(str(task.phase).toLowerCase() === 'paused' ? 'resume' : 'pause');
     });
-  }
-  if (el.capPause) el.capPause.addEventListener('click', postPause);
-  if (el.capResume) el.capResume.addEventListener('click', postResume);
-  if (el.capStop) {
-    el.capStop.addEventListener('click', function () { send({ cmd: 'stop' }); });
+    $('tpStop').addEventListener('click', function () { taskControl('cancel'); });
+    $('tpClose').addEventListener('click', function () { panelOpen = false; renderPrimary(); });
+    $('rcDetails').addEventListener('click', function () { send({ cmd: 'open_history' }); });
+    $('rcAgain').addEventListener('click', function () {
+      send({ cmd: 'prefill_input', text: str($('resultCard').dataset.title) });
+    });
+    $('rcClose').addEventListener('click', function () { send({ cmd: 'dismiss_notice' }); });
+    $('ecSettings').addEventListener('click', function () { send({ cmd: 'open_settings' }); });
+    $('ecRetry').addEventListener('click', function () {
+      var t = str((snap.run && snap.run.title) || '');
+      if (t) send({ cmd: 'prefill_input', text: t });
+      else send({ cmd: 'open_quick' });
+    });
+    $('ecClose').addEventListener('click', function () { send({ cmd: 'dismiss_notice' }); });
   }
 
-  if (el.quick) {
-    el.quick.addEventListener('submit', function (ev) {
+  function wireInput() {
+    if (!INPUT_WINDOW) return;
+    var form = $('inputForm');
+    var input = $('q-input');
+    input.addEventListener('input', function () {
+      $('q-send').disabled = input.value.trim().length === 0;
+    });
+    form.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var text = el.qInput.value.trim();
+      var text = input.value.trim();
       if (!text) return;
-      if (text.length > MAX_SUBMIT) text = text.slice(0, MAX_SUBMIT);
-      pushEcho('user', text);
-      el.qInput.value = '';
-      el.qSend.disabled = true;
+      input.value = '';
+      $('q-send').disabled = true;
       send({ cmd: 'submit', text: text });
     });
-  }
-
-  if (el.qInput) {
-    el.qInput.addEventListener('input', function () {
-      el.qSend.disabled = el.qInput.value.trim().length === 0;
-    });
-    el.qInput.addEventListener('keydown', function (ev) {
+    input.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape') {
         ev.preventDefault();
-        send({ cmd: 'hide_quick' });
+        if (scopeOpen) closeScope();
+        else send({ cmd: 'hide_quick' });
       }
     });
-  }
-
-  if (el.qLive) {
-    el.qLive.addEventListener('click', function () {
-      var on = el.qLive.getAttribute('aria-pressed') !== 'true';
-      send({ cmd: 'live', enabled: on });
+    $('scopeChip').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (scopeOpen) closeScope(); else openScope();
     });
+    document.addEventListener('click', function (ev) {
+      if (!scopeOpen) return;
+      var pop = $('scopePop');
+      if (pop && pop.contains(ev.target)) return;
+      closeScope();
+    });
+    var mic = $('q-mic');
+    mic.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      listening = true;
+      renderInput();
+      send({ cmd: 'ptt_start' });
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+      mic.addEventListener(name, function () {
+        if (!listening) return;
+        listening = false;
+        send({ cmd: 'ptt_stop' });
+        renderInput();
+      });
+    });
+    var live = $('q-live');
+    live.addEventListener('click', function () {
+      var next = live.getAttribute('aria-pressed') !== 'true';
+      liveOnLocal = next;
+      send({ cmd: 'live', on: next });
+      renderInput();
+    });
+    $('q-send').disabled = true;
   }
-  if (el.qStop) {
-    el.qStop.addEventListener('click', function () { send({ cmd: 'stop' }); });
-  }
-  if (el.qClose) {
-    el.qClose.addEventListener('click', function () { send({ cmd: 'hide_quick' }); });
-  }
-
-  // Escape anywhere in the quick view closes it.
-  document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape') return;
-    if (view !== 'quick') return;
-    ev.preventDefault();
-    send({ cmd: 'hide_quick' });
-  });
-
-  /* -------------------------------------------------------------- exports */
 
   window.__floating = {
-    /** Apply one snapshot (contract section 4). Extra fields are ignored. */
     state: function (s) {
-      snap = (s && typeof s === 'object') ? s : {};
+      snap = s && typeof s === 'object' ? s : {};
+      if (snap.live_enabled === true) liveOnLocal = true;
+      if (snap.live_enabled === false && liveOnLocal && !HOST) liveOnLocal = false;
       render();
     },
-    /** Switch the visible view now. A later snapshot may switch it again from
-     *  its computed `surface`; the quick window never does (it is fixed). */
-    mode: function (m) {
-      var next = normSurface(m) || 'capsule';
-      fixed = next === 'quick';
-      setView(next);
+    mode: function () {
       render();
     },
-    /** The quick window lost focus or was closed by the user. */
     quick_closed: function () {
-      if (el.qInput) {
-        el.qInput.value = '';
-        try { el.qInput.blur(); } catch (e) {}
+      listening = false;
+      scopeOpen = false;
+      var input = $('q-input');
+      if (input) {
+        input.value = '';
+        try { input.blur(); } catch (e) {}
       }
-      renderQuick();
+      var form = $('inputForm');
+      if (form) form.classList.remove('listening');
     },
+    prefill: function (text) {
+      prefill(text);
+    }
   };
 
-  /* ------------------------------------------------- standalone test path */
+  wirePrimary();
+  wireInput();
+  translateChromeTexts();
 
-  /*
-   * Standalone preview path, ONLY WHEN THERE IS NO HOST.
-   *
-   * Opening ui/floating.html directly in a browser (file:// or a static
-   * server) shows the offline badge and an honest idle snapshot: no fake task,
-   * no fake capabilities. In the app window.ipc always exists and the host
-   * overrides every render with __floating.state(...); this branch never runs
-   * in production.
-   */
   if (!HOST) {
-    if (el.offline) el.offline.hidden = false;
-    var hash = '';
-    try { hash = str(window.location.hash).replace('#', '').toLowerCase(); } catch (e) {}
-    var initial = (hash === 'icon' || hash === 'quick') ? hash : 'capsule';
-    fixed = initial === 'quick';
-    snap = {
-      schema_version: 1,
-      surface: initial === 'quick' ? 'quick_panel' : initial,
-      mic: 'off',
-      screen: { state: 'off', scope_label: null },
-      live_enabled: false,
-      task: null,
-      capabilities: { pause: false, resume: false, revise: false, cancel: false, target_tracking: false },
-      confirmation_pending: false,
-      notice: null,
-      mic_level: 0
-    };
-    setView(initial);
+    var off = $('offline');
+    if (off) { off.hidden = false; off.textContent = tf('offline'); }
+    snap = { language: 'en', entry_style: 'bar', theme: 'light', mic: 'off', screen: { state: 'off' }, capabilities: {} };
     render();
   } else {
-    /*
-     * Hosted. The quick panel is identified by the initialisation script
-     * src/floating.rs injects; the primary window starts on the icon view and
-     * the first snapshot's computed `surface` switches it (set_surface may
-     * have run before the document was ready, so the snapshot is the reliable
-     * source for the view).
-     */
-    if (window.__floating_initial === 'quick') {
-      fixed = true;
-      setView('quick');
-    } else {
-      setView('icon');
-    }
-    // Loaded by the host: tell it the document is up and wants a snapshot.
+    if (INPUT_WINDOW) renderInput();
+    else renderPrimary();
     send({ cmd: 'floating_ready' });
   }
 })();

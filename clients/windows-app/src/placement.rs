@@ -53,6 +53,10 @@ pub struct Rect {
 }
 
 impl Rect {
+    pub const fn origin(self) -> (i32, i32) {
+        (self.x, self.y)
+    }
+
     pub const fn new(x: i32, y: i32, w: i32, h: i32) -> Rect {
         Rect { x, y, w, h }
     }
@@ -663,6 +667,64 @@ pub fn place_quick(
         monitor_index: placed.monitor_index,
         fallback_corner: placed.fallback_corner,
     }
+}
+
+/// Bottom-centre placement for the v2 floating pill: horizontally centred in
+/// the primary monitor's work area, `margin` DIP above the taskbar, clamped
+/// fully inside the work area.
+pub fn place_bottom_center(
+    mons: &[MonitorInfo],
+    primary_index: usize,
+    size_dip: (f64, f64),
+    margin_dip: f64,
+) -> Rect {
+    let idx = if primary_index < mons.len() {
+        primary_index
+    } else {
+        mons.iter().position(|m| m.primary).unwrap_or(0)
+    };
+    let Some(m) = mons.get(idx) else {
+        return Rect::new(0, 0, dip_to_px(size_dip.0, 1.0), dip_to_px(size_dip.1, 1.0));
+    };
+    let scale = sanitize_scale(m.scale);
+    let work = m.work_area();
+    let w = dip_to_px(size_dip.0, scale).max(1);
+    let h = dip_to_px(size_dip.1, scale).max(1);
+    if work.is_empty() {
+        return Rect::new(0, 0, w, h);
+    }
+    let w = w.min(work.w);
+    let h = h.min(work.h);
+    let x = work.x.saturating_add((work.w - w).div_euclid(2));
+    let y = work.bottom().saturating_sub(h).saturating_sub(dip_to_px(margin_dip.max(0.0), scale));
+    clamp_rect(Rect::new(x, y, w, h), work)
+}
+
+/// Position of the compact confirmation card directly above the floating
+/// 46-DIP pill at the bottom centre of the primary monitor.
+pub fn place_confirm_above(mons: &[MonitorInfo], primary_index: usize, card_size_dip: (f64, f64)) -> (i32, i32) {
+    let pill_h = 46.0;
+    let gap = 10.0;
+    let bottom_margin = 22.0;
+    let idx = if primary_index < mons.len() {
+        primary_index
+    } else {
+        mons.iter().position(|m| m.primary).unwrap_or(0)
+    };
+    let Some(m) = mons.get(idx) else {
+        return (0, 0);
+    };
+    let scale = sanitize_scale(m.scale);
+    let work = m.work_area();
+    if work.is_empty() {
+        return (0, 0);
+    }
+    let w = dip_to_px(card_size_dip.0, scale).min(work.w);
+    let h = dip_to_px(card_size_dip.1, scale).min(work.h);
+    let x = work.x.saturating_add((work.w - w).div_euclid(2));
+    let offset = dip_to_px(bottom_margin + pill_h + gap, scale);
+    let y = work.bottom().saturating_sub(h).saturating_sub(offset);
+    clamp_rect(Rect::new(x, y, w, h), work).origin()
 }
 
 /// Placement of the confirmation card: horizontally centred, near the top of

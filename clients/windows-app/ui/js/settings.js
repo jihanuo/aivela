@@ -1,244 +1,383 @@
-/* ---------------- settings view ---------------- */
-function renderSettingsMeta() {
-  if (!settingsMounted) openSettings();
-}
-function openSettings() {
-  if (!S) return;
-  view = 'settings';
-  settingsMounted = true;
-  $('navHome').classList.remove('active');
-  $('navHistory').classList.remove('active');
-  $('navSettings').classList.add('active');
-  $('viewHome').classList.add('hidden');
-  $('viewHistory').classList.add('hidden');
-  $('viewSettings').classList.remove('hidden');
+/* ---------------- settings & history window ---------------- */
+let activeManagerTab = 'general';
+let idleChoice = 'bar';
+let modeChoice = 'dry-run';
+let privateChoice = '';
+let entryChoiceBound = false;
 
-  const s = S.settings;
+function switchManagerTab(tab) {
+  activeManagerTab = tab || 'general';
+  if (settingsMounted) {
+    updateManagerTabs();
+    renderActivePane();
+  }
+}
+
+function updateManagerTabs() {
+  document.querySelectorAll('#settingsNav .m-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === activeManagerTab);
+  });
+}
+
+function mountManager() {
+  if (!S) return;
+  settingsMounted = true;
+  if (!entryChoiceBound) {
+    entryChoiceBound = true;
+    document.querySelectorAll('#settingsNav .m-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        activeManagerTab = b.dataset.tab;
+        updateManagerTabs();
+        renderActivePane();
+      });
+    });
+  }
+  updateManagerTabs();
+  renderActivePane();
+}
+
+function renderManager() {
+  if (!S) return;
+  if (!settingsMounted) mountManager();
+  else if (activeManagerTab === 'history') renderActivePane();
+}
+
+function renderActivePane() {
+  if (!S) return;
+  const mount = $('settingsMount');
+  if (!mount) return;
+  applyI18nDom();
+  if (activeManagerTab === 'history') {
+    renderHistoryV2(mount);
+    return;
+  }
+  idleChoice = desktopSettings().idle_visibility;
+  modeChoice = (S.settings.mode === 'background' || S.settings.mode === 'drive' || S.settings.mode === 'guide') ? S.settings.mode : 'dry-run';
+  privateChoice = S.settings.private_app || '';
+  mount.innerHTML = paneHtml(activeManagerTab) + saveFooterHtml();
+  wirePane(activeManagerTab, mount);
+}
+
+function saveFooterHtml() {
+  return `<div class="save-foot"><span class="grow" id="stSaved"></span>
+    <button class="btn primary" id="stSave" type="button">${esc(t('set.save'))}</button></div>`;
+}
+
+function paneHtml(tab) {
+  const s = S.settings || {};
   const ds = desktopSettings();
-  let idleChoice = ds.idle_visibility;
+  if (tab === 'model') return modelPaneHtml(s);
+  if (tab === 'voice') return voicePaneHtml(s);
+  if (tab === 'apps') return appsPaneHtml(s);
+  if (tab === 'advanced') return advancedPaneHtml(s, ds);
+  return generalPaneHtml(s, ds);
+}
+
+function generalPaneHtml(s, ds) {
+  const entry = ds.idle_visibility;
+  const lang = currentLanguageSetting();
+  const theme = ds.theme;
+  const card = (key, title, desc, visual) => `
+    <button class="choice-card${entry === key ? ' on' : ''}" type="button" data-entry="${key}">
+      <div class="choice-visual">${visual}</div>
+      <b>${esc(t(title))}</b><small>${esc(t(desc))}</small>
+    </button>`;
+  const miniPill = '<span class="mini-pill"><i></i><span></span></span>';
+  const miniIcon = '<span class="mini-icon"></span>';
+  const miniTray = '<span class="mini-tray"><i></i></span>';
+  return `<h2>${esc(t('set.general.title'))}</h2>
+    <p class="lead">${esc(t('set.general.lead'))}</p>
+    <div class="sec-label">${esc(t('set.entryStyle'))}</div>
+    <div class="pill-choice" id="stEntryChoice">
+      ${card('bar', 'set.entry.bar', 'set.entry.barDesc', miniPill)}
+      ${card('icon', 'set.entry.icon', 'set.entry.iconDesc', miniIcon)}
+      ${card('tray', 'set.entry.tray', 'set.entry.trayDesc', miniTray)}
+    </div>
+    <div class="sec-label">${esc(t('set.startup'))}</div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.hotkey'))}</b><small>${esc(t('set.hotkeyHint'))}</small></div>
+      <div class="setting-field" style="width:200px"><input id="stHotkey" type="text" value="${esc(s.hotkey || 'alt+shift+space')}" autocomplete="off" spellcheck="false"></div>
+    </div>
+    ${switchRow('stAutoHide', t('set.autoHide'), t('set.autoHideDesc'), ds.auto_hide_result)}
+    <div class="sec-label">${esc(t('set.language'))} · ${esc(t('set.theme'))}</div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.language'))}</b><small>${esc(t('set.languageHint'))}</small></div>
+      <select id="stLanguage" style="max-width:190px">
+        <option value="system"${lang === 'system' ? ' selected' : ''}>${esc(t('set.languageSystem'))}</option>
+        <option value="en"${lang === 'en' ? ' selected' : ''}>${esc(t('set.languageEn'))}</option>
+        <option value="zh-CN"${lang === 'zh-CN' ? ' selected' : ''}>${esc(t('set.languageZh'))}</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.theme'))}</b><small>${esc(t('set.themeHint'))}</small></div>
+      <select id="stTheme" style="max-width:160px">
+        <option value="system"${theme === 'system' ? ' selected' : ''}>${esc(t('set.themeSystem'))}</option>
+        <option value="light"${theme === 'light' ? ' selected' : ''}>${esc(t('set.themeLight'))}</option>
+        <option value="dark"${theme === 'dark' ? ' selected' : ''}>${esc(t('set.themeDark'))}</option>
+      </select>
+    </div>
+    ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
+    <div class="hint-box">${esc(t('set.general.hintBox'))}</div>`;
+}
+
+function modelPaneHtml(s) {
   const provOpts = S.providers.map((p) => `<option value="${esc(p.id)}"${p.id === s.provider ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  const curStt = sttKey(s.stt);
-  const sttOpts = Object.entries(sttLabels()).map(([k, v]) => `<option value="${k}"${k === curStt ? ' selected' : ''}>${esc(v)}</option>`).join('');
-  const speechLangs = ['', 'en', 'zh', 'ja', 'ko', 'es', 'fr', 'de', 'ru', 'pt'];
-  const langSel = speechLangs
-    .map((k) => `<option value="${k}"${k === (s.stt_language || '') ? ' selected' : ''}>${esc(k === '' ? t('lang.auto') : t('lang.' + k))}</option>`).join('');
-  const uiLang = currentLanguageSetting();
-  const liveProvider = normalizeLiveProvider(s.live_provider);
-  const liveOpts = LIVE_PROVIDER_VALUES
-    .map((v) => `<option value="${esc(v)}"${v === liveProvider ? ' selected' : ''}>${esc(t('live.' + v))}</option>`).join('');
-  const uiLangOpts = [['system', 'set.languageSystem'], ['en', 'set.languageEn'], ['zh-CN', 'set.languageZh']]
-    .map(([k, tk]) => `<option value="${k}"${k === uiLang ? ' selected' : ''}>${esc(t(tk))}</option>`).join('');
   const provider = S.providers.find((p) => p.id === s.provider) || {};
   const keyPlaceholder = provider.key_saved ? t('set.keySavedHint')
     : (provider.name ? t('set.keyPaste', { name: provider.name }) : t('set.keyEnter'));
-  const html = `<div class="set-card">
-    <div class="set-nav">
-      <button class="set-tab active" data-stab="model"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>${esc(t('set.tab.model'))}</button>
-      <button class="set-tab" data-stab="voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>${esc(t('set.tab.voice'))}</button>
-      <button class="set-tab" data-stab="behavior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>${esc(t('set.tab.behavior'))}</button>
-      <button class="set-tab" data-stab="desktop"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/><path d="M7 11h2l1.5-3 2 6 1.5-3h3"/></svg>${esc(t('set.tab.desktop'))}</button>
-    </div>
-    <div class="set-body">
-      <div class="set-content">
-        <div class="pane active" data-pane="model">
-          <h4>${esc(t('set.model.title'))}</h4>
-          <p class="sub">${esc(t('set.model.sub'))}</p>
-          <div class="field"><label>${esc(t('set.provider'))}</label><select id="stProvider">${provOpts}</select></div>
-          <div class="field"><label>${esc(t('set.model'))}</label><input id="stModel" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div>
-          <div class="field">
-            <div class="key-label"><label class="fld">${esc(t('onb.apiKey'))} ${provider.key_env && provider.key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
-              ${provider.key_env && provider.key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="${esc(provider.key_env)}">${esc(t('set.removeKey'))}</button>` : ''}</div>
-            <input id="stApiKey" type="password" placeholder="${esc(keyPlaceholder)}" autocomplete="off" spellcheck="false">
-            <div class="hint" id="stKeyHint">${esc(provider.key_hint || '')}</div>
-          </div>
-          <div class="sec-label">${esc(t('set.agentEngine'))}</div>
-          <div class="field"><label>${esc(t('set.runtime'))}</label>
-            <select id="stBackend">
-              <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeSmart'))}</option>
-              <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeLegacy'))}</option>
-            </select>
-            <div class="hint">${esc(t('set.runtimeHint'))}</div>
-          </div>
-          <div class="field"><label>${esc(t('set.executable'))}</label>
-            <input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false">
-          </div>
-          ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state)}
-          ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control)}
-        </div>
-        <div class="pane" data-pane="voice">
-          <h4>${esc(t('set.voice.title'))}</h4>
-          <p class="sub">${esc(t('set.voice.sub'))}</p>
-          <div class="field"><label>${esc(t('set.stt'))}</label><select id="stStt">${sttOpts}</select></div>
-          <div class="field"><label>${esc(t('set.openaiKeyVoice'))} ${s.openai_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
-            <input id="stOpenAiKey" type="password" placeholder="${esc(s.openai_key_saved ? t('set.keySavedHint') : t('set.openaiKeyPlaceholder'))}" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label>${esc(t('set.deepgramKey'))} ${s.deepgram_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
-            <input id="stDeepgramKey" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label>${esc(t('set.speechLanguage'))}</label><select id="stLang">${langSel}</select></div>
-          <div class="sec-label">${esc(t('set.liveSection'))}</div>
-          <div class="field"><label class="fld">${esc(t('set.liveProvider'))}</label>
-            <select id="stLiveProvider">${liveOpts}</select>
-            <div class="hint">${esc(t('set.liveProviderHint'))}</div>
-          </div>
-          <div class="field">
-            <div class="key-label"><label class="fld">${esc(t('set.geminiKey'))} ${s.gemini_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
-              ${s.gemini_key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="GEMINI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}</div>
-            <input id="stGeminiKey" type="password" placeholder="${esc(s.gemini_key_saved ? t('set.keySavedHint') : t('set.geminiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
-            <div class="hint">${esc(t('set.geminiKeyHint'))}</div>
-          </div>
-          <div class="field">
-            <div class="key-label"><label class="fld">${esc(t('set.dashKey'))} ${s.dashscope_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
-              ${s.dashscope_key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="DASHSCOPE_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}</div>
-            <input id="stDashKey" type="password" placeholder="${esc(s.dashscope_key_saved ? t('set.keySavedHint') : t('set.dashKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
-            <div class="hint">${esc(t('set.dashKeyHint'))}</div>
-          </div>
-        </div>
-        <div class="pane" data-pane="behavior">
-          <h4>${esc(t('set.behavior.title'))}</h4>
-          <p class="sub">${esc(t('set.behavior.sub'))}</p>
-          <div class="field"><label class="fld">${esc(t('set.language'))}</label>
-            <select id="stLanguage">${uiLangOpts}</select>
-            <div class="hint">${esc(t('set.languageHint'))}</div>
-          </div>
-          <div class="field"><label>${esc(t('set.hotkey'))}</label><input id="stHotkey" type="text" value="${esc(s.hotkey)}" autocomplete="off" spellcheck="false">
-            <div class="hint">${esc(t('set.hotkeyHint'))}</div></div>
-          <div class="sec-label">${esc(t('set.startup'))}</div>
-          ${switchRow('stLogin', t('set.login'), t('set.loginDesc'), s.launch_at_login)}
-          ${switchRow('stAlways', t('set.always'), t('set.alwaysDesc'), s.always_on_top)}
-          <div class="sec-label">${esc(t('set.modesReplies'))}</div>
-          ${switchRow('stDrive', t('set.drive'), t('set.driveDesc'), s.drive_consent)}
-          ${switchRow('stVoice', t('set.voiceReplies'), t('set.voiceRepliesDesc'), s.voice_replies)}
-          ${switchRow('stLiveSpeak', t('set.liveSpeak'), t('set.liveSpeakDesc'), s.live_speak)}
-          ${switchRow('stDraw', t('set.draw'), t('set.drawDesc'), s.draw)}
-        </div>
-        <div class="pane" data-pane="desktop">
-          <h4>${esc(t('set.desktop.title'))}</h4>
-          <p class="sub">${esc(t('set.desktop.sub'))}</p>
-          <div class="sec-label">${esc(t('set.desktopAppearance'))}</div>
-          <div class="field"><label class="fld">${esc(t('set.idle'))}</label>
-            <div class="seg radio" id="stIdleSeg">
-              <button type="button" data-idle="hidden"${ds.idle_visibility === 'hidden' ? ' class="active"' : ''}>${esc(t('set.idleHidden'))}</button>
-              <button type="button" data-idle="icon"${ds.idle_visibility === 'icon' ? ' class="active"' : ''}>${esc(t('set.idleTray'))}</button>
-            </div>
-            <div class="hint">${esc(t('set.idleHint'))}</div>
-          </div>
-          ${switchRow('stStartBg', t('set.startBg'), t('set.startBgDesc'), ds.start_in_background)}
-          ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
-          ${switchRow('stAutoHide', t('set.autoHide'), t('set.autoHideDesc'), ds.auto_hide_result)}
-          <div class="sec-label">${esc(t('set.appearanceMotion'))}</div>
-          <div class="field"><label class="fld">${esc(t('set.theme'))}</label><select id="stTheme">
-            <option value="system"${ds.theme === 'system' ? ' selected' : ''}>${esc(t('set.themeSystem'))}</option>
-            <option value="light"${ds.theme === 'light' ? ' selected' : ''}>${esc(t('set.themeLight'))}</option>
-            <option value="dark"${ds.theme === 'dark' ? ' selected' : ''}>${esc(t('set.themeDark'))}</option>
-          </select>
-          <div class="hint">${esc(t('set.themeHint'))}</div></div>
-          ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
-          <div class="sec-label">${esc(t('set.accessibility'))}</div>
-          <div class="hint" style="margin-top:6px">${esc(t('set.accessibilityNote'))}</div>
-        </div>
-      </div>
-      <div class="set-foot">
-        <button class="btn ghost" id="stClose">${esc(t('set.back'))}</button>
-        <button class="btn primary" id="stSave">${esc(t('set.save'))}</button>
+  return `<h2>${esc(t('set.model.title'))}</h2>
+    <p class="lead">${esc(t('set.model.sub'))}</p>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.provider'))}</b></div>
+      <select id="stProvider" style="max-width:230px">${provOpts}</select></div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.model'))}</b></div>
+      <div class="setting-field" style="width:250px"><input id="stModel" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div></div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('onb.apiKey'))} ${provider.key_env && provider.key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b>
+        <small id="stKeyHint">${esc(provider.key_hint || '')}</small></div>
+      <div class="setting-field" style="width:250px">
+        <input id="stApiKey" type="password" placeholder="${esc(keyPlaceholder)}" autocomplete="off" spellcheck="false">
+        ${provider.key_env && provider.key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="${esc(provider.key_env)}">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
-  </div>`;
-  const m = $('settingsMount');
-  m.innerHTML = html;
-  const tabTo = (name) => {
-    m.querySelectorAll('.set-tab').forEach((t) => t.classList.toggle('active', t.dataset.stab === name));
-    m.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
-  };
-  m.querySelectorAll('.set-tab').forEach((tab) => {
-    tab.addEventListener('click', () => tabTo(tab.dataset.stab));
-  });
-  $('stProvider').addEventListener('change', () => {
-    const p = S.providers.find((x) => x.id === $('stProvider').value);
-    if (!p) return;
-    $('stModel').value = p.scripted ? 'demo' : p.default_model;
-    $('stKeyHint').textContent = p.key_hint || '';
-    $('stApiKey').value = '';
-    $('stApiKey').placeholder = p.key_saved ? t('set.keySavedHint')
-      : (p.name ? t('set.keyPaste', { name: p.name }) : t('set.keyEnter'));
-    if (p.id === 'deepseek' && $('stStt') && $('stStt').value === 'off') $('stStt').value = 'deepseek';
-  });
-  m.querySelectorAll('#stIdleSeg button').forEach((b) => {
-    b.addEventListener('click', () => {
-      idleChoice = b.dataset.idle === 'icon' ? 'icon' : 'hidden';
-      m.querySelectorAll('#stIdleSeg button').forEach((x) => x.classList.toggle('active', x === b));
-    });
-  });
-  // Theme applies and persists immediately, exactly like the rail toggle.
-  $('stTheme').addEventListener('change', () => { saveTheme($('stTheme').value); });
-  $('stReduced').addEventListener('change', () => {
-    document.body.dataset.reducedMotion = $('stReduced').checked ? 'true' : 'false';
-  });
-  // Language applies immediately and re-renders the Settings page in place.
-  $('stLanguage').addEventListener('change', () => {
-    const lang = normalizeLanguage($('stLanguage').value);
-    setLanguageSetting(lang);
-    sendIpc({ cmd: 'save_settings', language: lang });
-    const active = m.querySelector('.set-tab.active');
-    const keep = active ? active.dataset.stab : 'model';
-    openSettings();
-    const next = $('settingsMount').querySelector(`.set-tab[data-stab="${keep}"]`);
-    if (next) next.click();
-  });
-  $('stClose').addEventListener('click', closeSettings);
-  $('stSave').addEventListener('click', () => {
-    const langValue = $('stLanguage') ? $('stLanguage').value : (s.language || 'system');
-    sendIpc({
-      cmd: 'save_settings',
-      provider: $('stProvider').value,
-      model: $('stModel').value,
-      backend: $('stBackend') ? $('stBackend').value : (s.backend || 'opencode'),
-      opencode_bin: $('stOpencodeBin') ? $('stOpencodeBin').value : (s.opencode_bin || ''),
-      desktop_state: $('stDesktopState') ? $('stDesktopState').checked : !!s.desktop_state,
-      task_control: $('stTaskControl') ? $('stTaskControl').checked : !!s.task_control,
-      api_key: $('stApiKey').value,
-      openai_key: $('stOpenAiKey').value,
-      deepgram_key: $('stDeepgramKey').value,
-      stt: $('stStt').value,
-      stt_language: $('stLang').value,
-      live_provider: $('stLiveProvider') ? normalizeLiveProvider($('stLiveProvider').value) : (s.live_provider || 'off'),
-      gemini_key: $('stGeminiKey') ? $('stGeminiKey').value : '',
-      dashscope_key: $('stDashKey') ? $('stDashKey').value : '',
-      hotkey: $('stHotkey').value,
-      always_on_top: $('stAlways').checked,
-      launch_at_login: $('stLogin').checked,
-      drive_consent: $('stDrive').checked,
-      voice_replies: $('stVoice').checked,
-      live_speak: $('stLiveSpeak').checked,
-      draw: $('stDraw').checked,
-      idle_visibility: $('stIdleSeg') ? idleChoice : ds.idle_visibility,
-      start_in_background: $('stStartBg') ? $('stStartBg').checked : ds.start_in_background,
-      show_screen_feedback: $('stShowScreen') ? $('stShowScreen').checked : ds.show_screen_feedback,
-      auto_hide_result: $('stAutoHide') ? $('stAutoHide').checked : ds.auto_hide_result,
-      theme: $('stTheme') ? $('stTheme').value : ds.theme,
-      language: langValue,
-      reduced_motion: $('stReduced') ? $('stReduced').checked : ds.reduced_motion,
-    });
-    setThemeMode($('stTheme') ? $('stTheme').value : ds.theme);
-    setLanguageSetting(langValue);
-    closeSettings();
-  });
-}
-function closeSettings() {
-  settingsMounted = false;
-  $('settingsMount').innerHTML = '';
-  view = 'home';
-  renderWorkspace();
+    <div class="sec-label">${esc(t('set.agentEngine'))}</div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.runtime'))}</b><small>${esc(t('set.runtimeHint'))}</small></div>
+      <select id="stBackend" style="max-width:230px">
+        <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeSmart'))}</option>
+        <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeLegacy'))}</option>
+      </select></div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.executable'))}</b><small>${esc(t('set.bundledEngine'))}</small></div>
+      <span class="chip">${esc(t('set.saved'))}</span></div>`;
 }
 
-const LIVE_PROVIDER_VALUES = [
-  'off',
-  'gemini-live:gemini-live-1',
-  'gemini-live:gemini-4-live',
-  'openai-realtime:gpt-realtime-2.1',
-  'qwen:qwen3.8-omni-flash-realtime',
-];
-function normalizeLiveProvider(raw) {
-  const v = String(raw == null ? '' : raw).trim().toLowerCase();
-  return LIVE_PROVIDER_VALUES.includes(v) ? v : 'off';
+function voicePaneHtml(s) {
+  const curStt = sttKey(s.stt);
+  const sttOpts = Object.entries(sttLabels()).map(([k, v]) => `<option value="${k}"${k === curStt ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  const speechLangs = ['', 'en', 'zh', 'ja', 'ko', 'es', 'fr', 'de', 'ru', 'pt'];
+  const langSel = speechLangs.map((k) => `<option value="${k}"${k === (s.stt_language || '') ? ' selected' : ''}>${esc(k === '' ? t('lang.auto') : t('lang.' + k))}</option>`).join('');
+  const liveProvider = normalizeLiveProvider(s.live_provider);
+  const liveOpts = LIVE_PROVIDER_VALUES
+    .map((v) => `<option value="${esc(v)}"${v === liveProvider ? ' selected' : ''}>${esc(t('live.' + v))}</option>`).join('');
+  return `<h2>${esc(t('set.voice.title'))}</h2>
+    <p class="lead">${esc(t('set.voice.sub'))}</p>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.stt'))}</b></div>
+      <select id="stStt" style="max-width:280px">${sttOpts}</select></div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.openaiKeyVoice'))} ${s.openai_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b></div>
+      <div class="setting-field" style="width:250px">
+        <input id="stOpenAiKey" type="password" placeholder="${esc(s.openai_key_saved ? t('set.keySavedHint') : t('set.openaiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        ${s.openai_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="OPENAI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.deepgramKey'))} ${s.deepgram_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b></div>
+      <div class="setting-field" style="width:250px">
+        <input id="stDeepgramKey" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false">
+        ${s.deepgram_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="DEEPGRAM_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
+      </div>
+    </div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.speechLanguage'))}</b></div>
+      <select id="stLang" style="max-width:200px">${langSel}</select></div>
+    ${switchRow('stVoice', t('set.voiceReplies'), t('set.voiceRepliesDesc'), s.voice_replies !== false)}
+    <div class="sec-label">${esc(t('set.liveSection'))}</div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.liveProvider'))}</b><small>${esc(t('set.liveProviderHint'))}</small></div>
+      <select id="stLiveProvider" style="max-width:260px">${liveOpts}</select></div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.geminiKey'))} ${s.gemini_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b><small>${esc(t('set.geminiKeyHint'))}</small></div>
+      <div class="setting-field" style="width:250px">
+        <input id="stGeminiKey" type="password" placeholder="${esc(s.gemini_key_saved ? t('set.keySavedHint') : t('set.geminiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        ${s.gemini_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="GEMINI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.dashKey'))} ${s.dashscope_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b><small>${esc(t('set.dashKeyHint'))}</small></div>
+      <div class="setting-field" style="width:250px">
+        <input id="stDashKey" type="password" placeholder="${esc(s.dashscope_key_saved ? t('set.keySavedHint') : t('set.dashKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        ${s.dashscope_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="DASHSCOPE_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
+      </div>
+    </div>
+    ${switchRow('stLiveSpeak', t('set.liveSpeak'), t('set.liveSpeakDesc'), s.live_speak !== false)}`;
+}
+
+function appsPaneHtml(s) {
+  const app = privateChoice;
+  let appOpts = `<option value="">${esc(t('scope.fullScreenOption'))}</option>`;
+  const apps = Array.isArray(S.apps) ? S.apps : [];
+  let found = app === '';
+  for (const a of apps) {
+    if (a.exe.toLowerCase() === app.toLowerCase()) found = true;
+    appOpts += `<option value="${esc(a.exe)}"${a.exe.toLowerCase() === app.toLowerCase() ? ' selected' : ''}>${esc(a.exe)} — ${esc(a.title)}</option>`;
+  }
+  if (!found && app) appOpts += `<option value="${esc(app)}" selected>${esc(app)}</option>`;
+  const modeCards = ['dry-run', 'background', 'drive', 'guide'].map((m) => {
+    const disabled = m === 'drive' && !s.drive_consent;
+    return `<button class="mode-card${modeChoice === m ? ' on' : ''}" type="button" data-mode="${m}"${disabled ? ' disabled title="' + esc(t('set.drive')) + '"' : ''}>
+      <b>${esc(modeLabel(m))}</b><small>${esc(modeDesc(m))}</small></button>`;
+  }).join('');
+  return `<h2>${esc(t('set.apps.title'))}</h2>
+    <p class="lead">${esc(t('set.apps.lead'))}</p>
+    <div class="sec-label">${esc(t('set.apps.defaultMode'))}</div>
+    <div class="mode-cards" id="stModeCards">${modeCards}</div>
+    <div class="hint">${esc(t('set.apps.modeHint'))}</div>
+    <div class="sec-label">${esc(t('set.apps.target'))}</div>
+    <div class="setting-row"><div class="copy"><b>${esc(t('scope.app'))}</b><small>${esc(t('set.apps.targetHint'))}</small></div>
+      <select id="stPrivateApp" style="max-width:240px">${appOpts}</select></div>
+    <div class="sec-label">${esc(t('set.modesReplies'))}</div>
+    ${switchRow('stDrive', t('set.drive'), t('set.driveDesc'), s.drive_consent === true)}
+    ${switchRow('stDraw', t('set.draw'), t('set.drawDesc'), s.draw !== false)}`;
+}
+
+function advancedPaneHtml(s, ds) {
+  return `<h2>${esc(t('set.advanced.title'))}</h2>
+    <p class="lead">${esc(t('set.advanced.lead'))}</p>
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.executable'))}</b><small>${esc(t('set.bundledEngine'))}</small></div>
+      <div class="setting-field" style="width:280px"><input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false"></div></div>
+    ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state !== false)}
+    ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control !== false)}
+    ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
+    <div class="sec-label">${esc(t('set.startup'))}</div>
+    ${switchRow('stLogin', t('set.login'), t('set.loginDesc'), s.launch_at_login === true)}
+    ${switchRow('stAlways', t('set.always'), t('set.alwaysDesc'), s.always_on_top === true)}
+    <div class="sec-label">${esc(t('set.accessibility'))}</div>
+    <p class="hint">${esc(t('set.accessibilityNote'))}</p>`;
+}
+
+function wirePane(tab, mount) {
+  const s = S.settings || {};
+  const ds = desktopSettings();
+  if (tab === 'general') {
+    mount.querySelectorAll('#stEntryChoice .choice-card').forEach((b) => {
+      b.addEventListener('click', () => {
+        idleChoice = b.dataset.entry;
+        mount.querySelectorAll('#stEntryChoice .choice-card').forEach((x) => x.classList.toggle('on', x === b));
+        saveSettings({ close: false });
+      });
+    });
+    $('stTheme').addEventListener('change', () => saveTheme($('stTheme').value));
+    $('stLanguage').addEventListener('change', () => {
+      const lang = normalizeLanguage($('stLanguage').value);
+      setLanguageSetting(lang);
+      sendIpc({ cmd: 'save_settings', language: lang });
+      applyI18nDom();
+      renderActivePane();
+    });
+    $('stReduced').addEventListener('change', () => { saveSettings({ close: false }); });
+    $('stHotkey').addEventListener('change', () => saveSettings({ close: false }));
+    $('stAutoHide').addEventListener('change', () => saveSettings({ close: false }));
+  } else if (tab === 'model') {
+    $('stProvider').addEventListener('change', () => {
+      const p = S.providers.find((x) => x.id === $('stProvider').value);
+      if (!p) return;
+      $('stModel').value = p.scripted ? 'demo' : p.default_model;
+      $('stKeyHint').textContent = p.key_hint || '';
+      $('stApiKey').value = '';
+      $('stApiKey').placeholder = p.key_saved ? t('set.keySavedHint')
+        : (p.name ? t('set.keyPaste', { name: p.name }) : t('set.keyEnter'));
+    });
+  } else if (tab === 'voice') {
+    $('stStt').addEventListener('change', () => saveSettings({ close: false }));
+    $('stLiveProvider').addEventListener('change', () => saveSettings({ close: false }));
+    $('stVoice').addEventListener('change', () => saveSettings({ close: false }));
+    $('stLiveSpeak').addEventListener('change', () => saveSettings({ close: false }));
+  } else if (tab === 'apps') {
+    mount.querySelectorAll('#stModeCards .mode-card').forEach((b) => {
+      b.addEventListener('click', () => {
+        const m = b.dataset.mode;
+        if (m === 'drive' && !s.drive_consent) { openDriveModal('drive'); return; }
+        if (m === 'background' && !privateChoice) {
+          toast(t('scope.needApp'));
+          return;
+        }
+        modeChoice = m;
+        mount.querySelectorAll('#stModeCards .mode-card').forEach((x) => x.classList.toggle('on', x === b));
+        saveSettings({ close: false });
+      });
+    });
+    $('stPrivateApp').addEventListener('change', () => {
+      privateChoice = $('stPrivateApp').value;
+      if (modeChoice === 'background' && !privateChoice) { modeChoice = 'dry-run'; renderActivePane(); return; }
+      saveSettings({ close: false });
+    });
+    $('stDrive').addEventListener('change', () => {
+      if ($('stDrive').checked && !s.drive_consent) {
+        $('stDrive').checked = false;
+        openDriveModal('drive');
+        return;
+      }
+      saveSettings({ close: false });
+    });
+    $('stDraw').addEventListener('change', () => saveSettings({ close: false }));
+  } else if (tab === 'advanced') {
+    ['stDesktopState', 'stTaskControl', 'stShowScreen', 'stLogin', 'stAlways'].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('change', () => saveSettings({ close: false }));
+    });
+    $('stOpencodeBin').addEventListener('change', () => saveSettings({ close: false }));
+  }
+  const saveBtn = $('stSave');
+  if (saveBtn) saveBtn.addEventListener('click', () => saveSettings({ close: false }));
+  const priv = $('stPrivateApp');
+  if (priv && !priv.dataset.loaded) {
+    priv.dataset.loaded = '1';
+    priv.addEventListener('focus', () => { if (S && !S.apps_loaded) sendIpc({ cmd: 'list_apps' }); });
+  }
+}
+
+function collectSettings() {
+  const s = S.settings || {};
+  const ds = desktopSettings();
+  const val = (id, fb) => ($(id) ? $(id).value : fb);
+  const chk = (id, fb) => ($(id) ? $(id).checked : fb);
+  return {
+    cmd: 'save_settings',
+    provider: val('stProvider', s.provider),
+    model: val('stModel', s.model),
+    backend: val('stBackend', s.backend || 'opencode'),
+    opencode_bin: val('stOpencodeBin', s.opencode_bin || ''),
+    desktop_state: chk('stDesktopState', s.desktop_state !== false),
+    task_control: chk('stTaskControl', s.task_control !== false),
+    api_key: val('stApiKey', ''),
+    openai_key: val('stOpenAiKey', ''),
+    deepgram_key: val('stDeepgramKey', ''),
+    gemini_key: val('stGeminiKey', ''),
+    dashscope_key: val('stDashKey', ''),
+    stt: val('stStt', sttKey(s.stt)),
+    stt_language: val('stLang', s.stt_language || ''),
+    live_provider: normalizeLiveProvider(val('stLiveProvider', s.live_provider || 'off')),
+    hotkey: val('stHotkey', s.hotkey || 'alt+shift+space'),
+    always_on_top: chk('stAlways', s.always_on_top === true),
+    launch_at_login: chk('stLogin', s.launch_at_login === true),
+    drive_consent: chk('stDrive', s.drive_consent === true),
+    voice_replies: chk('stVoice', s.voice_replies !== false),
+    live_speak: chk('stLiveSpeak', s.live_speak !== false),
+    draw: chk('stDraw', s.draw !== false),
+    idle_visibility: idleChoice,
+    start_in_background: chk('stStartBg', ds.start_in_background),
+    show_screen_feedback: chk('stShowScreen', ds.show_screen_feedback),
+    auto_hide_result: chk('stAutoHide', ds.auto_hide_result),
+    theme: val('stTheme', ds.theme),
+    language: val('stLanguage', s.language || currentLanguageSetting()),
+    reduced_motion: chk('stReduced', ds.reduced_motion),
+    mode: modeChoice,
+    private_app: privateChoice,
+  };
+}
+
+function saveSettings(opts) {
+  const payload = collectSettings();
+  sendIpc(payload);
+  if (payload.theme) setThemeMode(payload.theme);
+  if (payload.language) setLanguageSetting(payload.language);
+  const saved = $('stSaved');
+  if (saved) {
+    saved.textContent = t('set.savedOk');
+    saved.classList.add('saved-ok');
+    setTimeout(() => { if (saved) saved.textContent = ''; }, 1500);
+  }
+  if (opts && opts.close) closeSettings();
+}
+
+function closeSettings() {
+  sendIpc({ cmd: 'hide' });
 }
 
 function sttLabels() {
@@ -261,4 +400,16 @@ function sttKey(spec) {
 function switchRow(id, title, desc, checked) {
   return `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(desc)}</small></span>
     <input id="${id}" class="switch" type="checkbox"${checked ? ' checked' : ''}></label>`;
+}
+
+const LIVE_PROVIDER_VALUES = [
+  'off',
+  'gemini-live:gemini-live-1',
+  'gemini-live:gemini-4-live',
+  'openai-realtime:gpt-realtime-2.1',
+  'qwen:qwen3.8-omni-flash-realtime',
+];
+function normalizeLiveProvider(raw) {
+  const v = String(raw == null ? '' : raw).trim().toLowerCase();
+  return LIVE_PROVIDER_VALUES.includes(v) ? v : 'off';
 }

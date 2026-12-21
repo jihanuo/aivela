@@ -16,14 +16,17 @@ use serde_json::Value;
 
 use crate::settings::normalize_language;
 
-/// `hidden` or `icon`: what the floating shell shows when nothing is going on.
+/// The floating entry style at rest: "bar" (IME-style input bar), "icon"
+/// (compact mark), or "tray" (nothing on the desktop; tray icon only).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IdleVisibility {
     #[default]
-    Hidden,
+    Bar,
     Icon,
-    /// Any value this build does not know collapses to the safe default.
+    Tray,
+    /// Any value this build does not know (including the pre-v2 "hidden")
+    /// collapses to the default input bar.
     #[serde(other)]
     Unknown,
 }
@@ -31,8 +34,9 @@ pub enum IdleVisibility {
 impl IdleVisibility {
     pub fn as_str(self) -> &'static str {
         match self {
+            IdleVisibility::Bar | IdleVisibility::Unknown => "bar",
             IdleVisibility::Icon => "icon",
-            IdleVisibility::Unknown | IdleVisibility::Hidden => "hidden",
+            IdleVisibility::Tray => "tray",
         }
     }
 }
@@ -131,7 +135,7 @@ pub struct PresentationSettings {
 impl Default for PresentationSettings {
     fn default() -> Self {
         PresentationSettings {
-            idle_visibility: IdleVisibility::Hidden,
+            idle_visibility: IdleVisibility::Bar,
             start_in_background: true,
             floating_anchor: Anchor::default(),
             show_screen_feedback: true,
@@ -155,7 +159,7 @@ impl PresentationSettings {
         // The `Unknown` catch-alls exist only to tolerate a value from a newer
         // build; callers always see a real value.
         let idle_visibility = match pick(v, "idle_visibility", d.idle_visibility) {
-            IdleVisibility::Unknown => IdleVisibility::Hidden,
+            IdleVisibility::Unknown => IdleVisibility::Bar,
             other => other,
         };
         let theme = match pick(v, "theme", d.theme) {
@@ -197,7 +201,7 @@ mod tests {
     #[test]
     fn defaults_match_the_contract() {
         let s = PresentationSettings::default();
-        assert_eq!(s.idle_visibility, IdleVisibility::Hidden);
+        assert_eq!(s.idle_visibility, IdleVisibility::Bar);
         assert!(s.start_in_background);
         assert_eq!(s.floating_anchor.edge, "right-bottom");
         assert_eq!(s.floating_anchor.monitor, None);
@@ -240,7 +244,7 @@ mod tests {
     fn a_mistyped_key_does_not_discard_the_others() {
         let v = json!({"idle_visibility": 7, "reduced_motion": true, "auto_hide_result": "no"});
         let s = PresentationSettings::from_json(&v);
-        assert_eq!(s.idle_visibility, IdleVisibility::Hidden);
+        assert_eq!(s.idle_visibility, IdleVisibility::Bar);
         assert!(s.reduced_motion);
         assert!(s.auto_hide_result);
     }

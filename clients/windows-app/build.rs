@@ -64,7 +64,7 @@ fn build_main_html(out: &Path) {
     let css = fs::read_to_string(ui.join("app.css")).unwrap_or_default();
     let mut js = String::new();
     for name in [
-        "i18n.js", "core.js", "home.js", "history.js", "settings.js", "onboarding.js", "modals.js", "events.js",
+        "i18n.js", "core.js", "history.js", "settings.js", "onboarding.js", "modals.js", "events.js",
     ] {
         match fs::read_to_string(ui.join("js").join(name)) {
             Ok(part) => {
@@ -87,7 +87,6 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/app.css");
     println!("cargo:rerun-if-changed=ui/js/i18n.js");
     println!("cargo:rerun-if-changed=ui/js/core.js");
-    println!("cargo:rerun-if-changed=ui/js/home.js");
     println!("cargo:rerun-if-changed=ui/js/history.js");
     println!("cargo:rerun-if-changed=ui/js/settings.js");
     println!("cargo:rerun-if-changed=ui/js/onboarding.js");

@@ -81,10 +81,15 @@ pub const VIEW_ICON: &str = "icon";
 pub const VIEW_CAPSULE: &str = "capsule";
 pub const VIEW_QUICK: &str = "quick";
 
-/// Shell sizes in DIP (contract section 10).
-pub const ICON_DIP: (u32, u32) = (44, 44);
-pub const CAPSULE_DIP: (u32, u32) = (320, 52);
-pub const QUICK_DIP: (u32, u32) = (480, 280);
+/// v2 floating shell sizes in DIP. The primary window hosts the icon, input
+/// bar, task pill and the cards above it; its size is adjusted from the UI
+/// (via `resize_pill`) and these are the initial defaults. The focusable quick
+/// window is the compact input pill (520 DIP + shadow padding).
+pub const ICON_DIP: (u32, u32) = (56, 56);
+pub const BAR_DIP: (u32, u32) = (260, 64);
+/// Kept as an alias for callers/tests that still use the contract name.
+pub const CAPSULE_DIP: (u32, u32) = BAR_DIP;
+pub const QUICK_DIP: (u32, u32) = (548, 64);
 
 /// The initialisation script that tells `floating.js` this document is the
 /// focusable quick panel. Its view never follows the snapshot's `surface`.
@@ -99,9 +104,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn dip_for(view: &str) -> (u32, u32) {
     match view {
         VIEW_ICON => ICON_DIP,
-        VIEW_CAPSULE => CAPSULE_DIP,
+        VIEW_CAPSULE => BAR_DIP,
         VIEW_QUICK => QUICK_DIP,
-        _ => CAPSULE_DIP,
+        _ => BAR_DIP,
     }
 }
 
@@ -325,6 +330,11 @@ pub struct Floating {
     last: Mutex<String>,
     /// Physical inner size of the primary window, for de-duplicating resizes.
     last_size: AtomicU64,
+    /// Current primary size in DIP (updated by the UI's resize messages), so
+    /// a DPI change can resize the same logical size on the new monitor.
+    primary_dip: Mutex<(u32, u32)>,
+    /// Current quick-input size in DIP.
+    quick_dip: Mutex<(u32, u32)>,
     /// Whether `position()` should target the quick panel.
     active_quick: AtomicBool,
     /// Whether windows from this shell are excluded from screen capture (or
@@ -425,6 +435,8 @@ impl Floating {
             ready,
             last: Mutex::new(String::new()),
             last_size: AtomicU64::new(u64::MAX),
+            primary_dip: Mutex::new(ICON_DIP),
+            quick_dip: Mutex::new(QUICK_DIP),
             active_quick: AtomicBool::new(false),
             capture_safe: AtomicBool::new(capture_safe),
             current_view: Mutex::new(VIEW_ICON.to_string()),
@@ -459,9 +471,21 @@ impl Floating {
                 self.hide_quick();
                 Ok(())
             }
-            Surface::Icon => self.show_primary(VIEW_ICON),
-            Surface::Capsule => self.show_primary(VIEW_CAPSULE),
-            Surface::QuickPanel => self.show_quick(),
+            Surface::Icon => {
+                self.hide_quick();
+                self.show_primary(VIEW_ICON)
+            }
+            Surface::Capsule => {
+                self.hide_quick();
+                self.show_primary(VIEW_CAPSULE)
+            }
+            Surface::QuickPanel => {
+                // v2: the focusable input pill replaces the primary pill while
+                // the user is typing; the primary window stays hidden so the
+                // floating entry remains one object on screen.
+                self.window.set_visible(false);
+                self.show_quick()
+            }
         };
         if let Err(e) = &result {
             self.set_error(e);
@@ -560,6 +584,65 @@ impl Floating {
         }
     }
 
+    /// Resize the primary window from a DIP size reported by the UI. Returns
+    /// the physical inner size after applying the window's scale factor.
+    pub fn resize_primary_dip(&self, w_dip: u32, h_dip: u32) -> (u32, u32) {
+        let w = w_dip.clamp(56, 680);
+        let h = h_dip.clamp(56, 640);
+        *lock(&self.primary_dip) = (w, h);
+        let scale = self.window.scale_factor();
+        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        let pw = (w as f64 * scale).round().max(1.0) as u32;
+        let ph = (h as f64 * scale).round().max(1.0) as u32;
+        let key = ((pw as u64) << 32) | ph as u64;
+        if self.last_size.swap(key, Ordering::SeqCst) != key {
+            self.window.set_inner_size(PhysicalSize::new(pw, ph));
+        }
+        (pw, ph)
+    }
+
+    /// Current primary size in DIP.
+    pub fn primary_dip(&self) -> (u32, u32) {
+        *lock(&self.primary_dip)
+    }
+
+    /// Current quick-input size in DIP.
+    pub fn quick_dip(&self) -> (u32, u32) {
+        *lock(&self.quick_dip)
+    }
+
+    /// Resize the quick input window from DIP (used when the scope popover
+    /// opens). Returns the physical inner size.
+    pub fn resize_quick_dip(&self, w_dip: u32, h_dip: u32) -> (u32, u32) {
+        let w = w_dip.clamp(320, 680);
+        let h = h_dip.clamp(56, 640);
+        *lock(&self.quick_dip) = (w, h);
+        let guard = lock(&self.quick);
+        if let Some(quick) = guard.as_ref() {
+            let scale = quick.window.scale_factor();
+            let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+            let pw = (w as f64 * scale).round().max(1.0) as u32;
+            let ph = (h as f64 * scale).round().max(1.0) as u32;
+            quick.window.set_inner_size(PhysicalSize::new(pw, ph));
+            return (pw, ph);
+        }
+        (w, h)
+    }
+
+    /// Pre-fill the input pill (v2 result card's "Use again") and focus it.
+    pub fn prefill_input(&self, text: &str) {
+        if let Ok(encoded) = serde_json::to_string(text) {
+            self.evaluate_quick(&format!(
+                "window.__floating && window.__floating.prefill && window.__floating.prefill({encoded});"
+            ));
+        }
+    }
+
+    /// Run a script in the quick input window (used after opening it).
+    pub fn evaluate_input(&self, js: &str) {
+        self.evaluate_quick(js);
+    }
+
     /// Move and resize the quick panel (physical pixels). A no-op while the
     /// panel has not been created.
     pub fn position_quick(&self, x: i32, y: i32, w: u32, h: u32) {
@@ -621,8 +704,7 @@ impl Floating {
                 WindowEvent::ScaleFactorChanged {
                     scale_factor, ..
                 } => {
-                    let view = lock(&self.current_view).clone();
-                    let dip = dip_for(&view);
+                    let dip = *lock(&self.primary_dip);
                     self.resize_primary_at(dip, *scale_factor);
                     true
                 }
@@ -680,8 +762,9 @@ impl Floating {
                 } else {
                     1.0
                 };
-                let w = (QUICK_DIP.0 as f64 * scale).round().max(1.0) as u32;
-                let h = (QUICK_DIP.1 as f64 * scale).round().max(1.0) as u32;
+                let dip = *lock(&self.quick_dip);
+                let w = (dip.0 as f64 * scale).round().max(1.0) as u32;
+                let h = (dip.1 as f64 * scale).round().max(1.0) as u32;
                 if let Some(quick) = lock(&self.quick).as_ref() {
                     quick.window.set_inner_size(PhysicalSize::new(w, h));
                 }
@@ -709,7 +792,14 @@ impl Floating {
 
     fn show_primary(&self, view: &str) -> Result<(), String> {
         self.require_capture_safe()?;
-        self.resize_primary(dip_for(view));
+        // Keep the UI-reported size when the pill is already the v2 primary
+        // surface; only reset to the default size when switching from the
+        // icon view. The UI reports its exact content size right after render.
+        if view == VIEW_ICON || lock(&self.current_view).as_str() != VIEW_CAPSULE {
+            let dip = dip_for(view);
+            *lock(&self.primary_dip) = dip;
+            self.resize_primary(dip);
+        }
         self.active_quick.store(false, Ordering::SeqCst);
         *lock(&self.current_view) = view.to_string();
         self.window.set_visible(true);
@@ -917,7 +1007,7 @@ mod tests {
             html.contains("window.__floating = {"),
             "js is embedded"
         );
-        assert!(!html.contains(".placeholder"), "placeholder is gone");
+        assert!(!html.contains(".placeholder {"), "placeholder fallback style is gone");
         assert!(html.contains("id=\"view-quick\""), "markup is kept");
         // The markers stay as an obvious delimiter for the next reader.
         assert!(html.contains(STYLE_BEGIN) && html.contains(SCRIPT_END));
@@ -956,11 +1046,11 @@ mod tests {
 
     #[test]
     fn shell_sizes_match_the_contract() {
-        assert_eq!(dip_for(VIEW_ICON), (44, 44));
-        assert_eq!(dip_for(VIEW_CAPSULE), (320, 52));
-        assert_eq!(dip_for(VIEW_QUICK), (480, 280));
-        // Unknown view names fall back to the capsule instead of 0x0.
-        assert_eq!(dip_for("nonsense"), (320, 52));
+        assert_eq!(dip_for(VIEW_ICON), (56, 56));
+        assert_eq!(dip_for(VIEW_CAPSULE), BAR_DIP);
+        assert_eq!(dip_for(VIEW_QUICK), QUICK_DIP);
+        // Unknown view names fall back to the bar instead of 0x0.
+        assert_eq!(dip_for("nonsense"), BAR_DIP);
     }
 
     #[test]

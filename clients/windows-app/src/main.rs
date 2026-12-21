@@ -44,8 +44,8 @@ use hotkey::{Hotkey, HotkeyEvent, HotkeyMonitor};
 use interaction::{ControlKind, InteractionEvent, Notice, Surface, TaskPhase, TaskView};
 use session::{AppInfo, Capabilities as TaskCaps, Configure, ExternalTask, SessionEvent, TaskOp, UiCommand};
 use settings::{
-    KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, normalize_language,
-    normalize_live_provider, set_launch_at_login, settings_for_ui, store_key,
+    KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, normalize_entry_style,
+    normalize_language, normalize_live_provider, set_launch_at_login, settings_for_ui, store_key,
 };
 use tray::{Tray, TrayEvent};
 
@@ -139,6 +139,9 @@ struct UiState {
     apps_loaded: bool,
     mic_available: bool,
     hotkey_label: String,
+    /// Which manager tab the settings window should show when opened:
+    /// "settings" (default) or "history" (from a result card's receipt link).
+    manager_tab: String,
 }
 
 impl UiState {
@@ -171,6 +174,7 @@ impl UiState {
             apps_loaded: false,
             mic_available,
             hotkey_label,
+            manager_tab: "settings".into(),
         }
     }
 
@@ -243,6 +247,7 @@ impl UiState {
             "apps_loaded": self.apps_loaded,
             "mic_available": self.mic_available,
             "hotkey": self.hotkey_label,
+            "manager_tab": self.manager_tab,
             "icon": icon_data_url(),
             // The Manager reads this slice for the desktop card and the
             // honest capability hints (contract section 8).
@@ -300,8 +305,39 @@ fn push_main(webview: &WebView, state: &UiState, last: &mut String, ready: bool)
     let _ = webview.evaluate_script(&script);
 }
 
-/// The floating shell reads theme, language and reduced-motion from the same
-/// snapshot. Those UI preferences are added here instead of in
+/// Extra read-only UI data from the manager state (rich run steps, app list,
+/// entry style, errors) merged into the floating snapshot. The contract
+/// snapshot from `interaction` keeps its exact schema; the floating shell is
+/// allowed these additive fields.
+static FLOAT_RICH: std::sync::OnceLock<std::sync::Mutex<Value>> = std::sync::OnceLock::new();
+
+fn refresh_float_rich(state: &UiState) {
+    let rich = json!({
+        "run": state.run,
+        "tasks": state.tasks,
+        "apps": state.apps,
+        "apps_loaded": state.apps_loaded,
+        "private_app": state.settings.private_app,
+        "drive_consent": state.settings.drive_consent,
+        "mode": state.settings.mode,
+        "mic_available": state.mic_available,
+        "say": state.say,
+        "brain_error": state.brain_error,
+        "live_error": state.live_error,
+        "session_detail": state.session_detail,
+        "psn_apps": state.apps,
+    });
+    if let Some(slot) = FLOAT_RICH.get() {
+        if let Ok(mut g) = slot.lock() {
+            *g = rich;
+        }
+    } else {
+        let _ = FLOAT_RICH.set(std::sync::Mutex::new(rich));
+    }
+}
+
+/// The floating shell reads theme, language, entry style and reduced-motion
+/// from the same snapshot. Those UI preferences are added here instead of in
 /// `interaction::snapshot`, which stays the exact contract schema.
 fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
     let prefs = interaction.settings();
@@ -310,7 +346,16 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
         obj.insert("theme".into(), Value::String(prefs.theme.as_str().into()));
         obj.insert("language".into(), Value::String(prefs.language.clone()));
         obj.insert("live_available".into(), Value::Bool(prefs.live_available));
+        obj.insert("entry_style".into(), Value::String(prefs.idle_visibility.as_str().into()));
         obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
+        if let Some(slot) = FLOAT_RICH.get()
+            && let Ok(g) = slot.lock()
+            && let Some(extra) = g.as_object()
+        {
+            for (k, v) in extra {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
     }
     snap
 }
@@ -486,23 +531,13 @@ fn handle_quick_ipc(
             let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
             apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
             schedule_tick(interaction);
-            let q = place_quick_panel(main_window);
             if let Some(f) = floating {
-                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
+                position_quick_bottom(f, main_window, None);
             }
             true
         }
         "hide_quick" | "quick_closed" => {
             let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
-            schedule_tick(interaction);
-            true
-        }
-        "open_manager" => {
-            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
-            schedule_tick(interaction);
-            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
             apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
             schedule_tick(interaction);
             true
@@ -543,6 +578,9 @@ fn apply_effects(
                 main_window.set_visible(true);
                 main_window.set_minimized(false);
                 main_window.set_focus();
+                if let Some(f) = floating {
+                    let _ = f.set_surface(Surface::Manager, false);
+                }
             }
             Effect::OpenConfirm | Effect::CloseConfirm => {
                 // The confirmation card is owned by the existing confirm flow
@@ -782,68 +820,113 @@ fn current_float_anchor() -> placement::Anchor {
         .unwrap_or_default()
 }
 
-/// Position the floating shell for the surface the reducer chose: icon or
-/// capsule sized in DIP at the current monitor scale, or the quick panel via
-/// `place_quick`. Uses the real monitor work areas and the saved anchor, and
-/// never places outside them.
+/// v2 placement: the floating pill sits bottom-centre above the taskbar.
+fn position_primary_bottom(f: &floating::Floating, main_window: &tao::window::Window, dip: Option<(u32, u32)>) {
+    let mons = monitor_infos(main_window);
+    if mons.is_empty() {
+        return;
+    }
+    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+    let dip = dip.unwrap_or_else(|| f.primary_dip());
+    let _ = f.resize_primary_dip(dip.0, dip.1);
+    let rect = placement::place_bottom_center(
+        &mons,
+        primary,
+        (dip.0 as f64, dip.1 as f64),
+        V2_PILL_BOTTOM_MARGIN,
+    );
+    f.position_primary(rect.x, rect.y, rect.w.max(1) as u32, rect.h.max(1) as u32);
+}
+
+fn position_quick_bottom(f: &floating::Floating, main_window: &tao::window::Window, dip: Option<(u32, u32)>) {
+    let mons = monitor_infos(main_window);
+    if mons.is_empty() {
+        return;
+    }
+    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+    let dip = dip.unwrap_or_else(|| f.quick_dip());
+    let rect = placement::place_bottom_center(
+        &mons,
+        primary,
+        (dip.0 as f64, dip.1 as f64),
+        V2_PILL_BOTTOM_MARGIN,
+    );
+    f.position_quick(rect.x, rect.y, rect.w.max(1) as u32, rect.h.max(1) as u32);
+}
+
+const V2_PILL_BOTTOM_MARGIN: f64 = 14.0;
+const V2_CONFIRM_DIP: (f64, f64) = (380.0, 210.0);
+
+fn position_confirm_window(confirm_window: &tao::window::Window, main_window: &tao::window::Window) {
+    let mons = monitor_infos(main_window);
+    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+    let (x, y) = placement::place_confirm_above(&mons, primary, V2_CONFIRM_DIP);
+    confirm_window.set_outer_position(PhysicalPosition::new(x, y));
+}
+
+/// Handle the UI's dynamic-size message for the primary pill or the quick
+/// input window. Returns true when the message was a resize request.
+fn resize_pill_window(v: &Value, floating: &Option<floating::Floating>, main_window: &tao::window::Window) -> bool {
+    if v.get("cmd").and_then(Value::as_str) != Some("resize_pill") {
+        return false;
+    }
+    let scope = v.get("scope").and_then(Value::as_str).unwrap_or("primary");
+    let w = v.get("w").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let h = v.get("h").and_then(Value::as_u64).unwrap_or(0) as u32;
+    if w == 0 || h == 0 {
+        return true;
+    }
+    let Some(f) = floating else {
+        return true;
+    };
+    if scope == "input" {
+        let (pw, ph) = f.resize_quick_dip(w, h);
+        let mons = monitor_infos(main_window);
+        if !mons.is_empty() {
+            let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+            let scale = placement::scale_at(&mons, primary).max(0.1);
+            let rect = placement::place_bottom_center(
+                &mons,
+                primary,
+                (pw as f64 / scale, ph as f64 / scale),
+                V2_PILL_BOTTOM_MARGIN,
+            );
+            f.position_quick(rect.x, rect.y, rect.w.max(1) as u32, rect.h.max(1) as u32);
+        }
+    } else {
+        position_primary_bottom(f, main_window, Some((w, h)));
+    }
+    true
+}
+
+fn open_manager_surface(
+    interaction: &mut interaction::Interaction,
+    floating: &Option<floating::Floating>,
+    main_window: &tao::window::Window,
+    session_tx: &Sender<UiCommand>,
+    speaker: &Option<tts::Speaker>,
+) {
+    let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
+    apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+    schedule_tick(interaction);
+    let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
+    apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+    schedule_tick(interaction);
+}
+
+/// Position the floating shell for the surface the reducer chose.
 fn position_floating_shell(
     f: &floating::Floating,
     main_window: &tao::window::Window,
     surface: interaction::Surface,
     icon_allowed: bool,
 ) {
-    let mons = monitor_infos(main_window);
-    if mons.is_empty() {
-        return;
-    }
-    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
-    let anchor = current_float_anchor();
     match surface {
-        interaction::Surface::Icon if icon_allowed => {
-            let dip = (floating::ICON_DIP.0 as f64, floating::ICON_DIP.1 as f64);
-            let p = placement::place_floating(&mons, None, None, primary, dip, &anchor, &[]);
-            let scale = placement::scale_at(&mons, p.monitor_index);
-            f.position_primary(
-                p.origin.0,
-                p.origin.1,
-                (dip.0 * scale).round().max(1.0) as u32,
-                (dip.1 * scale).round().max(1.0) as u32,
-            );
-        }
-        interaction::Surface::Capsule => {
-            let dip = (floating::CAPSULE_DIP.0 as f64, floating::CAPSULE_DIP.1 as f64);
-            let p = placement::place_floating(&mons, None, None, primary, dip, &anchor, &[]);
-            let scale = placement::scale_at(&mons, p.monitor_index);
-            f.position_primary(
-                p.origin.0,
-                p.origin.1,
-                (dip.0 * scale).round().max(1.0) as u32,
-                (dip.1 * scale).round().max(1.0) as u32,
-            );
-        }
-        interaction::Surface::QuickPanel => {
-            let dip = (floating::QUICK_DIP.0 as f64, floating::QUICK_DIP.1 as f64);
-            let q = placement::place_quick(&mons, None, None, primary, dip, &anchor, &[]);
-            f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
-        }
+        interaction::Surface::Icon if icon_allowed => position_primary_bottom(f, main_window, Some(floating::ICON_DIP)),
+        interaction::Surface::Capsule => position_primary_bottom(f, main_window, None),
+        interaction::Surface::QuickPanel => position_quick_bottom(f, main_window, None),
         _ => {}
     }
-}
-
-/// Quick panel placement for the tray/IPC open path.
-fn place_quick_panel(window: &tao::window::Window) -> placement::QuickPlacement {
-    let mons = monitor_infos(window);
-    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
-    let anchor = current_float_anchor();
-    placement::place_quick(
-        &mons,
-        None,
-        None,
-        primary,
-        (floating::QUICK_DIP.0 as f64, floating::QUICK_DIP.1 as f64),
-        &anchor,
-        &[],
-    )
 }
 
 fn main() {
@@ -875,6 +958,10 @@ fn main() {
     }
 
     let settings = Settings::load();
+    let force_show = args.iter().any(|a| a == "--settings" || a == "--show");
+    // v2: the main window is a settings / history window. It opens itself only
+    // for a fresh profile's one-time setup (or an explicit --show/--settings).
+    let show_setup = force_show || (!settings.onboarded && !start_minimized);
     let hotkey_label = Hotkey::parse(&settings.hotkey)
         .map(|h| h.label())
         .unwrap_or_else(|_| settings.hotkey.clone());
@@ -1029,11 +1116,11 @@ fn main() {
     // Main popover window (frameless dark card like the Mac app).
     let main_window = WindowBuilder::new()
         .with_title("Aivela")
-        .with_inner_size(LogicalSize::new(860.0, 660.0))
-        .with_min_inner_size(LogicalSize::new(760.0, 560.0))
+        .with_inner_size(LogicalSize::new(940.0, 660.0))
+        .with_min_inner_size(LogicalSize::new(820.0, 580.0))
         .with_resizable(true)
         .with_decorations(false)
-        .with_visible(!start_minimized)
+        .with_visible(show_setup)
         .with_always_on_top(settings.always_on_top)
         .with_window_icon(window_icon.clone())
         .build(&event_loop)
@@ -1057,7 +1144,7 @@ fn main() {
     // Floating confirmation card (shown only while a confirmation waits).
     let confirm_window = WindowBuilder::new()
         .with_title("Aivela Confirmation")
-        .with_inner_size(LogicalSize::new(480.0, 176.0))
+        .with_inner_size(LogicalSize::new(V2_CONFIRM_DIP.0, V2_CONFIRM_DIP.1))
         .with_resizable(false)
         .with_decorations(false)
         .with_visible(false)
@@ -1133,6 +1220,7 @@ fn main() {
     let mut interaction = interaction::Interaction::with_settings(presentation.clone());
     let _ = FLOAT_ANCHOR.set(std::sync::Mutex::new(settings.floating_anchor.clone()));
     let _ = DESKTOP_SLICE.set(std::sync::Mutex::new(serde_json::Value::Null));
+    let _ = FLOAT_RICH.set(std::sync::Mutex::new(serde_json::Value::Null));
     let mut show_feedback = settings.show_screen_feedback;
     let mut last_anchor: Option<(i32, i32)> = None;
 
@@ -1169,6 +1257,18 @@ fn main() {
     let mut overlay_queue: Vec<Value> = Vec::new();
     let mut overlay_visible = false;
 
+    refresh_float_rich(&state);
+    if show_setup {
+        let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
+        apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+        schedule_tick(&interaction);
+    } else if let Some(f) = &floating {
+        let surface = interaction.surface();
+        let icon_allowed = interaction.settings().idle_visibility == presentation_settings::IdleVisibility::Icon;
+        let _ = f.set_surface(surface, icon_allowed);
+        position_floating_shell(f, &main_window, surface, icon_allowed);
+    }
+
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
@@ -1179,8 +1279,12 @@ fn main() {
                     return;
                 }
                 if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) {
-                    // Closing the window keeps Aivela in the tray.
+                    // Closing the settings window never exits Aivela: it
+                    // returns to the floating entry / tray.
                     main_window.set_visible(false);
+                    let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                    schedule_tick(&interaction);
                 }
             }
             Event::UserEvent(msg) => {
@@ -1204,6 +1308,12 @@ fn main() {
                         state.brain_error = Some(e.clone());
                         state.session_detail = "Brain not available".into();
                         state.entry("error", format!("Brain did not start: {e}"));
+                        let reduction = interaction.reduce_at(
+                            InteractionEvent::Notice(Notice::error(e.clone(), None)),
+                            Instant::now(),
+                        );
+                        apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                        schedule_tick(&interaction);
                     }
                     MainMsg::Brain(None, None) => {}
                     MainMsg::Tick(gen_id) => {
@@ -1374,10 +1484,7 @@ fn main() {
                                 summary,
                                 countdown_s,
                             });
-                            let mons = monitor_infos(&main_window);
-                            let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
-                            let (x, y) = placement::place_confirm(&mons, primary, (480.0, 176.0), 72.0);
-                            confirm_window.set_outer_position(PhysicalPosition::new(x, y));
+                            position_confirm_window(&confirm_window, &main_window);
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
                             push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language);
@@ -1647,18 +1754,17 @@ fn main() {
                         }
                     },
                     MainMsg::Tray(ev) => match ev {
-                        TrayEvent::Show => {
-                            main_window.set_visible(true);
-                            main_window.set_minimized(false);
-                            main_window.set_focus();
-                        }
                         TrayEvent::Quick => {
                             let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
                             apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            let q = place_quick_panel(&main_window);
+                            schedule_tick(&interaction);
                             if let Some(f) = &floating {
-                                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
+                                position_quick_bottom(f, &main_window, None);
                             }
+                        }
+                        TrayEvent::Settings => {
+                            state.manager_tab = "settings".into();
+                            open_manager_surface(&mut interaction, &floating, &main_window, &session_tx, &speaker);
                         }
                         TrayEvent::Stop => {
                             {
@@ -1730,6 +1836,34 @@ fn main() {
                         "floating_ready" => {
                             if let Some(f) = &floating {
                                 f.push(&floating_snapshot(&interaction));
+                            }
+                        }
+                        "resize_pill" => {
+                            resize_pill_window(&v, &floating, &main_window);
+                        }
+                        "open_manager" | "open_settings" | "open_history" => {
+                            let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                            let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                            state.manager_tab = if cmd == "open_history" || tab == "history" {
+                                "history".into()
+                            } else {
+                                "settings".into()
+                            };
+                            open_manager_surface(&mut interaction, &floating, &main_window, &session_tx, &speaker);
+                        }
+                        "dismiss_notice" => {
+                            let reduction = interaction.reduce_at(InteractionEvent::Idle, Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            schedule_tick(&interaction);
+                        }
+                        "prefill_input" => {
+                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+                            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            schedule_tick(&interaction);
+                            if let Some(f) = &floating {
+                                position_quick_bottom(f, &main_window, None);
+                                f.prefill_input(&text);
                             }
                         }
                         "submit" => {
@@ -1892,7 +2026,9 @@ fn main() {
                         "open_confirmation" => {
                             // Raises the existing confirm card; it never approves.
                             if state.confirm.is_some() {
+                                position_confirm_window(&confirm_window, &main_window);
                                 confirm_window.set_visible(true);
+                                confirm_window.set_focus();
                             }
                         }
                         "drag" => {
@@ -1936,6 +2072,32 @@ fn main() {
                             match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
                         "ready" => {
                             ui_ready = true;
+                        }
+                        "resize_pill" => {
+                            resize_pill_window(&v, &floating, &main_window);
+                        }
+                        "open_settings" | "open_history" => {
+                            let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                            let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                            state.manager_tab = if cmd == "open_history" || tab == "history" {
+                                "history".into()
+                            } else {
+                                "settings".into()
+                            };
+                            open_manager_surface(&mut interaction, &floating, &main_window, &session_tx, &speaker);
+                        }
+                        "prefill_input" => {
+                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+                            main_window.set_visible(false);
+                            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            schedule_tick(&interaction);
+                            if let Some(f) = &floating {
+                                position_quick_bottom(f, &main_window, None);
+                                f.prefill_input(&text);
+                            }
                         }
                         "jserror" => {
                             state.entry(
@@ -2181,6 +2343,15 @@ fn main() {
                                     send_configure(&session_tx, &state.settings, brain.as_ref().and_then(|b| b.lock().ok()));
                                 }
                                 state.entry("system", "Settings saved.");
+                                if v.get("finish_onboarding").and_then(Value::as_bool) == Some(true) {
+                                    main_window.set_visible(false);
+                                    let reduction = interaction.reduce_at(
+                                        InteractionEvent::Close(Surface::Manager),
+                                        Instant::now(),
+                                    );
+                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                    schedule_tick(&interaction);
+                                }
                             }
                             Err(e) => state.entry("error", e),
                         },
@@ -2199,11 +2370,13 @@ fn main() {
                         "drag" => {
                             let _ = main_window.drag_window();
                         }
-                        "minimize" => {
-                            main_window.set_minimized(true);
-                        }
-                        "hide" => {
+                        "minimize" | "hide" => {
+                            // v2: "minimise" means hide the settings window and
+                            // return to the floating pill; it never exits.
                             main_window.set_visible(false);
+                            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            schedule_tick(&interaction);
                         }
                         "quit" => {
                             if let Some(sp) = &speaker {
@@ -2216,7 +2389,11 @@ fn main() {
                         }
                     },
                 }
+                refresh_float_rich(&state);
                 push_main(&main_webview, &state, &mut last_json, ui_ready);
+                if let Some(f) = &floating {
+                    f.push(&floating_snapshot(&interaction));
+                }
             }
             _ => {}
         }
@@ -2436,6 +2613,38 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     }
     if let Some(b) = v.get("task_control").and_then(Value::as_bool) {
         settings.task_control = b;
+    }
+    if let Some(app) = v.get("private_app").and_then(Value::as_str) {
+        settings.private_app = app.trim().to_string();
+    }
+    if let Some(mode) = v.get("mode").and_then(Value::as_str) {
+        if let Some(m) = Mode::parse(mode.trim()) {
+            let allowed = match m {
+                Mode::Drive => settings.drive_consent,
+                Mode::Background => !settings.private_app.trim().is_empty(),
+                _ => true,
+            };
+            if allowed {
+                settings.mode = m.as_str().into();
+            } else if settings.mode == "drive" || settings.mode == "background" {
+                settings.mode = "dry-run".into();
+            }
+        }
+    }
+    if let Some(b) = v.get("show_screen_feedback").and_then(Value::as_bool) {
+        settings.show_screen_feedback = b;
+    }
+    if let Some(b) = v.get("auto_hide_result").and_then(Value::as_bool) {
+        settings.auto_hide_result = b;
+    }
+    if let Some(b) = v.get("start_in_background").and_then(Value::as_bool) {
+        settings.start_in_background = b;
+    }
+    if let Some(b) = v.get("reduced_motion").and_then(Value::as_bool) {
+        settings.reduced_motion = b;
+    }
+    if let Some(style) = v.get("idle_visibility").and_then(Value::as_str) {
+        settings.idle_visibility = normalize_entry_style(style).to_string();
     }
     settings.fill_discovered_opencode();
     settings.validate()?;

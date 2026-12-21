@@ -190,7 +190,8 @@ pub struct Settings {
     pub always_on_top: bool,
     /// V1.2 desktop interaction (contract section 8); `#[serde(default)]`
     /// above keeps an older settings file loadable.
-    /// "hidden" or "icon": what the spare desktop shows when nothing runs.
+    /// v2 floating entry style: "bar" (IME-style input bar), "icon" (44px
+    /// mark) or "tray" (only the tray icon). Legacy "hidden" migrates to "bar".
     pub idle_visibility: String,
     /// Hide the Manager on start once onboarding is done.
     pub start_in_background: bool,
@@ -230,7 +231,7 @@ impl Default for Settings {
             onboarded: false,
             hotkey: "alt+shift+space".into(),
             always_on_top: false,
-            idle_visibility: "hidden".into(),
+            idle_visibility: "bar".into(),
             start_in_background: true,
             floating_anchor: crate::placement::Anchor::default(),
             show_screen_feedback: true,
@@ -401,6 +402,10 @@ impl Settings {
             .ok()
             .and_then(|t| serde_json::from_str::<Settings>(&t).ok())
             .unwrap_or_default();
+        // v2: the floating entry is the input bar by default. Older builds
+        // stored "hidden" for the idle default; migrate it to "bar" while the
+        // explicit tray-only choice uses "tray".
+        settings.idle_visibility = normalize_entry_style(&settings.idle_visibility).to_string();
         settings.fill_discovered_opencode();
         settings
     }
@@ -743,6 +748,19 @@ pub fn set_launch_at_login(_enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Normalize the floating entry style. v2 values: "bar", "icon", "tray".
+/// Legacy "hidden" (the old idle default) migrates to "bar"; unknown values
+/// fall back to "bar" so an old or hand-edited file always shows an entry.
+pub fn normalize_entry_style(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "icon" => "icon",
+        "tray" => "tray",
+        // The pre-v2 "hidden" default migrates to the input bar, the v2
+        // default; explicit tray-only uses the new "tray" value.
+        _ => "bar",
+    }
+}
+
 /// Normalize a UI language value to the stored vocabulary:
 /// "system" (follow Windows), "en" or "zh-CN". Unknown values return None.
 pub fn normalize_language(raw: &str) -> Option<&'static str> {
@@ -778,7 +796,7 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "onboarded": s.onboarded,
         "hotkey": s.hotkey,
         "always_on_top": s.always_on_top,
-        "idle_visibility": s.idle_visibility,
+        "idle_visibility": normalize_entry_style(&s.idle_visibility),
         "start_in_background": s.start_in_background,
         "show_screen_feedback": s.show_screen_feedback,
         "auto_hide_result": s.auto_hide_result,
@@ -843,6 +861,15 @@ mod tests {
         assert!(s.key_envs().contains(&"DASHSCOPE_API_KEY"));
         assert_eq!(normalize_live_provider("off").unwrap(), "off");
         assert!(normalize_live_provider("evil-live:x").is_err());
+    }
+
+    #[test]
+    fn entry_style_migrates_legacy_hidden_to_the_input_bar() {
+        assert_eq!(normalize_entry_style("hidden"), "bar");
+        assert_eq!(normalize_entry_style("bar"), "bar");
+        assert_eq!(normalize_entry_style("icon"), "icon");
+        assert_eq!(normalize_entry_style("tray"), "tray");
+        assert_eq!(Settings::default().idle_visibility, "bar");
     }
 
     #[test]
