@@ -59,6 +59,8 @@ class FakeClient:
         self.health_payload = {"healthy": True, "version": "1.19.6"}
         # Durable sequence numbers are per session (the server's aggregate).
         self._seq: dict[str, itertools.count] = {}
+        # (session_id, after) for every stream subscription.
+        self.open_events_calls: list[tuple[str, int | None]] = []
 
     # ------------------------------------------------------------- server side
     def _event(self, kind: str, sid: str, data: dict | None = None, *, durable: bool = True) -> dict:
@@ -106,7 +108,7 @@ class FakeClient:
         text: str,
         *,
         delivery: str = "steer",
-        resume: bool = False,
+        resume: bool = True,
         message_id: str | None = None,
     ) -> dict:
         self.calls.append(("prompt", session_id))
@@ -134,21 +136,39 @@ class FakeClient:
         self.calls.append(("interrupt", session_id))
         self.interrupts.append(session_id)
 
-    async def history(self, session_id: str) -> list[dict]:
+    async def history(self, session_id: str, *, after: int | None = None, limit: int | None = None) -> list[dict]:
         self.calls.append(("history", session_id))
-        return list(self.histories[session_id])
+        events = list(self.histories[session_id])
+        if after is not None:
+            events = [
+                e
+                for e in events
+                if ((e.get("durable") or {}).get("seq") is None)
+                or (e.get("durable") or {}).get("seq") > after
+            ]
+        if limit is not None:
+            events = events[:limit]
+        return events
 
     async def status(self) -> dict[str, Any]:
         self.calls.append(("status", ""))
         return dict(self.status_map)
 
-    async def open_events(self, session_id: str):
+    async def open_events(self, session_id: str, *, after: int | None = None):
         self.calls.append(("open_events", session_id))
-        # A new subscription after the last stream ended gets a new stream,
-        # as the real server does for a new GET.
-        if self.responses[session_id].ended:
-            self.responses[session_id] = FakeResponse()
-        return self.responses[session_id]
+        self.open_events_calls.append((session_id, after))
+        # A new GET is a new subscription. Like the server, replay durable
+        # history after the cursor (``after=0`` means from the start) and
+        # then continue with live events pushed to this response.
+        response = FakeResponse()
+        self.responses[session_id] = response
+        cursor = 0 if after is None else after
+        for ev in self.histories[session_id]:
+            seq = (ev.get("durable") or {}).get("seq")
+            if isinstance(seq, int) and not isinstance(seq, bool) and seq <= cursor:
+                continue
+            response.push(ev)
+        return response
 
     async def iter_events(self, response):
         async for line in response.aiter_lines():

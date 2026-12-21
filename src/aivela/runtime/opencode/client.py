@@ -1,8 +1,10 @@
-"""HTTP client for the pinned OpenCode server's ``/api`` surface.
+"""HTTP client for the pinned OpenCode 1.19.6 server API.
 
-Verified against OpenCode 1.19.6 (see ``API_CONTRACT.md``). Only this
-surface is used; the older ``/session/...`` paths are not mixed in, so a
-version change shows up as one place to review.
+Verified against OpenCode 1.19.6 (see ``API_CONTRACT.md``). Session
+operations use the v2 ``/api`` surface; the server's status endpoint lives at
+``/session/status`` without the ``/api`` prefix (the prefixed path answers
+400 ``Invalid session ID``). The one other unprefixed path is
+``/global/health``.
 
 The server is protected with HTTP Basic auth: user ``opencode`` and the
 instance password. The password is never logged and never put in a URL.
@@ -19,6 +21,11 @@ OPENCODE_VERSION = "1.19.6"
 API_ROOT = "/api"
 AUTH_USER = "opencode"
 DEFAULT_TIMEOUT_S = 30.0
+HISTORY_PAGE_SIZE = 100  # the server rejects limit > 100
+# The event stream is long-lived: response headers can wait for the first
+# event, and a model turn can take minutes. Read has no timeout; connect,
+# write and pool stay bounded.
+STREAM_TIMEOUT = httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0)
 
 
 class OpenCodeError(RuntimeError):
@@ -71,9 +78,18 @@ class OpenCodeClient:
         await self.aclose()
         return False
 
-    async def _request(self, method: str, path: str, *, json_body: Any = None) -> Any:
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: Any = None,
+        params: dict[str, Any] | None = None,
+        rooted: bool = True,
+    ) -> Any:
+        url_path = (API_ROOT + path) if rooted else path
         try:
-            r = await self._http.request(method, API_ROOT + path, json=json_body)
+            r = await self._http.request(method, url_path, json=json_body, params=params)
         except httpx.HTTPError as exc:
             raise OpenCodeError(f"{method} {path}: {exc.__class__.__name__}") from exc
         if r.status_code == 401:
@@ -147,13 +163,18 @@ class OpenCodeClient:
         text: str,
         *,
         delivery: str = "steer",
-        resume: bool = False,
+        resume: bool = True,
         message_id: str | None = None,
     ) -> dict:
         """``POST /api/session/{id}/prompt``: admits a prompt, it does not
         wait for the reply. ``delivery`` is ``steer`` or ``queue``; the
         server answers with the delivery it actually applied, which the
-        caller must read back rather than assume."""
+        caller must read back rather than assume.
+
+        ``resume`` defaults to true: OpenCode 1.19.6 only schedules the
+        agent loop when ``resume`` is true (or omitted); ``resume: false``
+        durably admits the message and never runs the model. An explicit
+        value from the caller is preserved."""
         if delivery not in ("steer", "queue"):
             raise ValueError("delivery must be steer or queue")
         if not text.strip():
@@ -171,26 +192,73 @@ class OpenCodeClient:
         """``POST /api/session/{id}/interrupt``: 204 on success."""
         await self._request("POST", f"/session/{session_id}/interrupt")
 
-    async def history(self, session_id: str) -> list[dict]:
-        """``GET /api/session/{id}/history``: the session's durable events."""
-        payload = await self._request("GET", f"/session/{session_id}/history")
-        data = self._data(payload, "history")
-        if not isinstance(data, list):
-            raise OpenCodeError("history: data is not a list")
-        return data
+    async def history(self, session_id: str, *, limit: int | None = None) -> list[dict]:
+        """``GET /api/session/{id}/history``: the session's durable events.
+
+        The server answers ``{data: [...], hasMore: bool}`` and pages by
+        ``after=<last durable seq>`` and ``limit``. Every page is fetched
+        until ``hasMore`` is false (or a page cannot advance the sequence),
+        so no durable event is dropped.
+        """
+        page_size = HISTORY_PAGE_SIZE if limit is None else int(limit)
+        if page_size <= 0:
+            raise ValueError("history limit must be positive")
+        events: list[dict] = []
+        cursor: int | None = None
+        while True:
+            params: dict[str, Any] = {"limit": page_size}
+            if cursor is not None:
+                params["after"] = cursor
+            payload = await self._request("GET", f"/session/{session_id}/history", params=params)
+            data = self._data(payload, "history")
+            if not isinstance(data, list):
+                raise OpenCodeError("history: data is not a list")
+            events.extend(data)
+            has_more = bool(payload.get("hasMore")) if isinstance(payload, dict) else False
+            if not has_more or not data:
+                return events
+            seqs = []
+            for event in data:
+                if not isinstance(event, dict):
+                    continue
+                durable = event.get("durable")
+                if isinstance(durable, dict):
+                    seq = durable.get("seq")
+                    if isinstance(seq, int) and not isinstance(seq, bool):
+                        seqs.append(seq)
+            if not seqs:
+                # hasMore with no durable cursor: cannot page safely.
+                return events
+            next_cursor = max(seqs)
+            if cursor is not None and next_cursor <= cursor:
+                return events
+            cursor = next_cursor
 
     async def status(self) -> dict:
-        """``GET /session/status``: busy sessions by id (empty when idle)."""
-        payload = await self._request("GET", "/session/status")
+        """``GET /session/status`` (no ``/api`` prefix): busy sessions by
+        id; empty when the server reports none busy."""
+        payload = await self._request("GET", "/session/status", rooted=False)
         return payload if isinstance(payload, dict) else {}
 
     # ---------------------------------------------------------------- events
-    async def open_events(self, session_id: str) -> httpx.Response:
+    async def open_events(self, session_id: str, *, after: int | None = None) -> httpx.Response:
         """Open ``GET /api/session/{id}/event`` and return once the response
-        headers arrived, so the caller is subscribed before it submits. The
-        caller iterates ``response.aiter_lines()`` and closes it."""
+        headers arrived. ``after`` is sent as the durable replay cursor
+        (``?after=<seq>``); ``after=0`` replays every durable event from the
+        start and then streams, so a subscription opened after the prompt
+        loses nothing durable.
+
+        Response headers may wait for the first event, so callers must not
+        await this before sending the prompt unless a replay is guaranteed.
+        The stream has no read timeout (long model turns); the caller
+        iterates ``response.aiter_lines()`` and closes it."""
+        params = {"after": after} if after is not None else None
         request = self._http.build_request(
-            "GET", f"{API_ROOT}/session/{session_id}/event", headers={"Accept": "text/event-stream"}
+            "GET",
+            f"{API_ROOT}/session/{session_id}/event",
+            params=params,
+            headers={"Accept": "text/event-stream"},
+            timeout=STREAM_TIMEOUT,
         )
         try:
             response = await self._http.send(request, stream=True)
@@ -231,9 +299,9 @@ class OpenCodeClient:
                 except ValueError:
                     return
 
-    async def events(self, session_id: str) -> AsyncIterator[dict]:
+    async def events(self, session_id: str, *, after: int | None = None) -> AsyncIterator[dict]:
         """Server-sent events of one session, as JSON objects."""
-        response = await self.open_events(session_id)
+        response = await self.open_events(session_id, after=after)
         try:
             async for event in self.iter_events(response):
                 yield event

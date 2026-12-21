@@ -35,6 +35,7 @@ import sys
 from freefall.mcp import Bridge
 from freefall.server import socket_path
 
+from ..runtime.opencode.provider import CREDENTIAL_ENVS
 from .mcp import PermissionDenied, ToolPolicy, build, restricted_bridge
 from .task_control import TaskControlClient, TaskControlError
 
@@ -47,6 +48,25 @@ CONTROL_PORT_ENV = "AIVELA_TASK_CONTROL_PORT"
 CONTROL_TOKEN_ENV = "AIVELA_TASK_CONTROL_TOKEN"
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+_SCRUBBED_ENV = frozenset(CREDENTIAL_ENVS) | {"OPENCODE_SERVER_PASSWORD"}
+
+
+def scrub_model_credentials(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """Remove model-provider credentials (and the OpenCode server password)
+    from the MCP child's environment.
+
+    Verified on 1.19.6: OpenCode passes its full environment to an MCP child.
+    Even if a variable is inherited or the configuration clears it to an
+    empty value, the entry drops it before building the bridge, so no tool
+    or bridge path can read the model's API key. ``environ`` is mutated and
+    returned.
+    """
+    env = os.environ if environ is None else environ
+    for name in _SCRUBBED_ENV:
+        env.pop(name, None)
+    return env
 
 
 def _verify_endpoint(port: int, token: str) -> None:
@@ -100,7 +120,7 @@ def bridge_from_env(environ: dict[str, str] | None = None):
     of the entry, including the endpoint/token handshake check and the
     task-control wiring.
     """
-    env = dict(os.environ if environ is None else environ)
+    env = scrub_model_credentials(dict(os.environ if environ is None else environ))
     strict = env.get(STRICT_ENV, "").strip().lower()
     if strict not in _TRUE:
         raise ValueError(f"{STRICT_ENV} must be enabled: this server never runs without strict mode")
@@ -123,6 +143,8 @@ def bridge_from_env(environ: dict[str, str] | None = None):
 
 
 def main() -> int:
+    # Never let the model credential reach any MCP tool closure.
+    scrub_model_credentials()
     try:
         bridge = bridge_from_env()
     except ValueError as exc:
