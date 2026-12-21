@@ -2,10 +2,11 @@
 #
 # The staged folder mirrors the installed layout so everything lives inside
 # the app folder (no external D:/tools or environment variables):
-#   bin\aivela.exe, WebView2Loader.dll, libunwind.dll, libwinpthread-1.dll
+#   Aivela.exe              desktop app (GUI subsystem, no console window)
+#   WebView2Loader.dll, libunwind.dll, libwinpthread-1.dll, aivela.ico
 #   brain\python\           bundled CPython + freefall/aivela packages
 #   resources\opencode.exe  bundled agent engine
-#   Run-Aivela.cmd, README.txt
+#   README.txt
 #
 # The real work is in build-portable.py (runs on any Python 3.11+); this
 # wrapper builds the release binary and then calls it.

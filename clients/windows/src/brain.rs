@@ -27,11 +27,19 @@ pub const START_WAIT: Duration = Duration::from_secs(60);
 const KEEP_LINES: usize = 200;
 
 /// The bundled brain's Python for the client at `exe`:
-/// `<install>\bin\freefall-windows.exe` -> `<install>\brain\python\python.exe`.
+/// portable root `<app>\Aivela.exe` -> `<app>\brain\python\python.exe`,
+/// MSI `<install>\bin\aivela.exe` -> `<install>\brain\python\python.exe`.
 /// None outside an install (a cargo build, a copied binary).
 pub fn bundled_python(exe: &Path) -> Option<PathBuf> {
-    let python = exe.parent()?.parent()?.join("brain").join("python").join("python.exe");
-    python.is_file().then_some(python)
+    let dir = exe.parent()?;
+    for base in [Some(dir.to_path_buf()), dir.parent().map(Path::to_path_buf)] {
+        let Some(base) = base else { continue };
+        let python = base.join("brain").join("python").join("python.exe");
+        if python.is_file() {
+            return Some(python);
+        }
+    }
+    None
 }
 
 /// The brain command `freefall-brain.cmd` runs, on `addr`.

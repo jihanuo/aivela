@@ -5,15 +5,15 @@ The folder mirrors the installed layout so the app finds everything inside
 its own tree (no external D:\\tools or manual environment variables):
 
     Aivela-win-x64/
-      bin/aivela.exe, WebView2Loader.dll, libunwind.dll, libwinpthread-1.dll, aivela.ico
+      Aivela.exe           desktop app (GUI subsystem: no console window)
+      WebView2Loader.dll, libunwind.dll, libwinpthread-1.dll, aivela.ico
       brain/python/        self-contained CPython + freefall/aivela packages
       resources/opencode.exe  the bundled agent engine
-      Run-Aivela.cmd
       README.txt
 
-Discovery in the app already checks `..\\brain\\python\\python.exe`
-(freefall_windows::brain::bundled_python) and `resources\\opencode.exe`
-(settings::discover_opencode), so no runtime path configuration is needed.
+The app looks for `brain\\python\\python.exe` beside itself and for
+`resources\\opencode.exe` (settings::discover_opencode), so double-clicking
+Aivela.exe needs no launcher script and opens no terminal window.
 
 Usage (from a checkout with a built release binary):
     python clients/windows-app/packaging/build-portable.py \
@@ -167,22 +167,21 @@ def main() -> int:
     if stage.exists():
         print(f"removing old stage {stage}")
         shutil.rmtree(stage)
-    bin_dir = stage / "bin"
     brain_dir = stage / "brain" / "python"
     res_dir = stage / "resources"
-    for d in (bin_dir, res_dir, brain_dir.parent):
+    for d in (stage, res_dir, brain_dir.parent):
         d.mkdir(parents=True, exist_ok=True)
 
     print("1/4 binaries")
-    copy_file(exe, bin_dir / "aivela.exe")
-    copy_file(webview, bin_dir / "WebView2Loader.dll")
+    copy_file(exe, stage / "Aivela.exe")
+    copy_file(webview, stage / "WebView2Loader.dll")
     if mingw is not None:
         for dll in ("libunwind.dll", "libwinpthread-1.dll"):
-            copy_file(mingw / dll, bin_dir / dll)
+            copy_file(mingw / dll, stage / dll)
     icons = ROOT / "clients" / "windows-app" / "assets"
     for ico in ("aivela.ico", "freefall.ico"):
         if (icons / ico).is_file():
-            copy_file(icons / ico, bin_dir / ico)
+            copy_file(icons / ico, stage / ico)
 
     print("2/4 bundled OpenCode")
     copy_file(opencode, res_dir / "opencode.exe")
@@ -211,18 +210,12 @@ def main() -> int:
         die("the bundled brain cannot import freefall/aivela")
 
     print("4/4 launcher + README")
-    (stage / f"Run-{args.product}.cmd").write_text(
-        "@echo off\r\n"
-        f"rem {args.product} for Windows (portable, self-contained)\r\n"
-        'start "" "%~dp0bin\\aivela.exe" %*\r\n',
-        encoding="ascii",
-    )
     (stage / "README.txt").write_text(
         f"{args.product} {args.version} for Windows x64 - portable build\n"
         "\n"
-        f"Start: double-click Run-{args.product}.cmd (or bin\\aivela.exe).\n"
+        "Start: double-click Aivela.exe (GUI app, no console window).\n"
         "The app is self-contained in this folder:\n"
-        "  bin\\aivela.exe          desktop app\n"
+        "  Aivela.exe               desktop app\n"
         "  brain\\python\\           local Python brain runtime and packages\n"
         "  resources\\opencode.exe  bundled agent engine (detected automatically)\n"
         "\n"
