@@ -1,38 +1,32 @@
-# Build a portable Aivela for Windows folder (no installer, no signing).
+# Build a self-contained portable Aivela for Windows folder.
 #
-# Stages out\<Product>-win-x64\ with:
-#   aivela.exe              the desktop app (tray, WebView2 popover, voice, overlay)
-#   freefall-windows.exe    the terminal client (preview)
-#   WebView2Loader.dll      next to aivela.exe (wry links WebView2 dynamically)
-#   freefall.ico            tray and window icon (internal asset name, kept)
-#   libunwind.dll, libwinpthread-1.dll  only for x86_64-pc-windows-gnullvm builds
-#   Run-<Product>.cmd       starts the app from this folder
-#   README.txt
+# The staged folder mirrors the installed layout so everything lives inside
+# the app folder (no external D:/tools or environment variables):
+#   bin\aivela.exe, WebView2Loader.dll, libunwind.dll, libwinpthread-1.dll
+#   brain\python\           bundled CPython + freefall/aivela packages
+#   resources\opencode.exe  bundled agent engine
+#   Run-Aivela.cmd, README.txt
 #
-# The brain is not bundled here: for an installed copy use the MSI
-# (clients\windows\packaging\build-msi.ps1); with this folder set
-# FREEFALL_PYTHON to a Python that has Freefall installed, or point
-# FREEFALL_BRAIN_URL at a running brain.
+# The real work is in build-portable.py (runs on any Python 3.11+); this
+# wrapper builds the release binary and then calls it.
 #
 # .EXAMPLE
-#   pwsh clients/windows-app/packaging/build-portable.ps1
+#   pwsh clients/windows-app/packaging/build-portable.ps1 -OpenCode D:/tools/opencode-1.19.6/opencode.exe
 param(
   [string] $Version = "0.3.0",
-  # Product identity for the folder, launcher and README. Aivela's install
-  # identity is fixed by Freefall.wxs; this script only names the portable
-  # artifacts, so the default is Aivela.
   [string] $Product = "Aivela",
-  [switch] $SkipBuild
+  [switch] $SkipBuild,
+  [string] $OpenCode = $env:AIVELA_OPENCODE_SOURCE,
+  [string] $PythonHome = $env:AIVELA_PYTHON_HOME,
+  [string] $MingwBin = $env:AIVELA_MINGW_BIN
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $Here = $PSScriptRoot
-$App = (Resolve-Path -LiteralPath (Join-Path $Here "..")).Path
-$Root = (Resolve-Path -LiteralPath (Join-Path $App "..\..")).Path
+$Root = (Resolve-Path -LiteralPath (Join-Path $Here "..\..\..")).Path
 $Out = Join-Path $Here "out"
-$Stage = Join-Path $Out "$Product-win-x64"
 $CargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME ".cargo" }
 
 if (-not $SkipBuild) {
@@ -41,70 +35,18 @@ if (-not $SkipBuild) {
     $env:RUSTFLAGS = "--remap-path-prefix=$Root=freefall --remap-path-prefix=$CargoHome=cargo"
     cargo build --locked --release --manifest-path (Join-Path $Root "clients\Cargo.toml") -p freefall-app --bin aivela
     if ($LASTEXITCODE -ne 0) { throw "cargo build of the desktop app failed" }
-    cargo build --locked --release --manifest-path (Join-Path $Root "clients\Cargo.toml") -p freefall-windows --bin freefall-windows
-    if ($LASTEXITCODE -ne 0) { throw "cargo build of the terminal client failed" }
   } finally {
     $env:RUSTFLAGS = $PreviousRustFlags
   }
 }
 
-if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $Stage | Out-Null
-
-$Release = Join-Path $Root "clients\target\release"
-foreach ($File in @("aivela.exe", "freefall-windows.exe", "WebView2Loader.dll")) {
-  $Source = Join-Path $Release $File
-  if (-not (Test-Path -LiteralPath $Source)) { throw "missing $Source (did the build finish?)" }
-  Copy-Item -LiteralPath $Source -Destination $Stage
-}
-Copy-Item -LiteralPath (Join-Path $App "assets\freefall.ico") -Destination $Stage
-
-# gnullvm builds link the unwinder and pthread runtime dynamically from
-# llvm-mingw; msvc builds need neither. Copy them when they are on PATH.
-foreach ($Dll in @("libunwind.dll", "libwinpthread-1.dll")) {
-  foreach ($Dir in ($env:PATH -split ";")) {
-    if (-not $Dir) { continue }
-    $Candidate = Join-Path $Dir.Trim('"') $Dll
-    if (Test-Path -LiteralPath $Candidate) {
-      Copy-Item -LiteralPath $Candidate -Destination $Stage
-      break
-    }
-  }
-}
-
-$RunName = "Run-$Product.cmd"
-$Run = @"
-@echo off
-rem $Product for Windows (portable). Needs FREEFALL_PYTHON (a Python with
-rem the Freefall brain package installed) or an installed brain, unless
-rem FREEFALL_BRAIN_URL names a brain that is already running.
-start "" "%~dp0aivela.exe" %*
-"@
-[IO.File]::WriteAllText((Join-Path $Stage $RunName), ($Run -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
-
-$Readme = @"
-$Product $Version for Windows (portable)
-
-$RunName starts the desktop app. Look for the leaf icon in the system
-tray. Closing the window keeps $Product running; quit it from the tray menu.
-
-The brain is not bundled in this folder:
-  - install $Product with the MSI to get the bundled brain, or
-  - set FREEFALL_PYTHON to a python.exe that has the Freefall brain package
-    installed (for a source checkout: .venv\Scripts\python.exe), or
-  - set FREEFALL_BRAIN_URL=ws://127.0.0.1:8765/v1/session to use a brain
-    started by hand (freefall-brain.cmd).
-
-Planner backend: native by default. For OpenCode, edit
-%APPDATA%\$Product\settings.json and set backend="opencode" plus the absolute
-opencode_bin path; the shell refuses to start without that executable and never
-falls back to the native planner silently.
-
-Settings: %APPDATA%\$Product\settings.json. API keys: Windows Credential
-Manager under the Aivela prefix. Talk shortcut: hold Alt+Shift+Space
-(configurable in Settings).
-"@
-[IO.File]::WriteAllText((Join-Path $Stage "README.txt"), ($Readme -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
-
-Write-Host "portable folder: $Stage"
-Get-ChildItem -LiteralPath $Stage | ForEach-Object { Write-Host "  $($_.Name)" }
+$Py = Join-Path $Root ".venv\Scripts\python.exe"
+if (-not (Test-Path -LiteralPath $Py)) { $Py = (Get-Command python -ErrorAction Stop).Source }
+$Script = Join-Path $Here "build-portable.py"
+$Argv = @($Script, "--out", $Out, "--product", $Product, "--version", $Version,
+  "--release-dir", (Join-Path $Root "clients\target\release"))
+if ($OpenCode) { $Argv += @("--opencode", $OpenCode) }
+if ($PythonHome) { $Argv += @("--python-home", $PythonHome) }
+if ($MingwBin) { $Argv += @("--mingw-bin", $MingwBin) }
+& $Py @Argv
+if ($LASTEXITCODE -ne 0) { throw "portable build failed" }

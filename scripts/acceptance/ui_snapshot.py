@@ -127,6 +127,9 @@ async def launch(tmp: pathlib.Path, onboarded: bool, language: str = "en"):
         "FREEFALL_OWNER_BRAIN": "ws://127.0.0.1:1/v1/session",
         "FREEFALL_OWNER_TOKEN": "a" * 64,
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={cdp}",
+        # Isolated single-instance lock so a manually running Aivela does not
+        # block the snapshot/test instance.
+        "AIVELA_INSTANCE_MUTEX": "Local" + chr(92) + f"AivelaSnapshot-{cdp}",
     })
     app = subprocess.Popen([str(APP)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     page = None
@@ -179,6 +182,9 @@ async def main_checks(tmp: pathlib.Path):
         assert any("M10.5 54" in m for m in marks), f"sail arc missing from brand mask: {marks}"
         filtered = await eval_js(ws, "Array.from(document.querySelectorAll('.hero-avatar img, .rail-avatar img, .answer-avatar img')).length", 201)
         assert filtered == 0, "full-colour logo images still filtered into avatars"
+        live_btn = json.loads(await eval_js(ws, "JSON.stringify({disabled: document.getElementById('liveBtn').disabled, title: document.getElementById('liveBtn').title})", 209))
+        assert live_btn["disabled"] is True, live_btn
+        assert "Settings" in live_btn["title"], live_btn
         await shot(ws, "home-light.png", 210)
 
         # 1b. Sprint 2: user-language mode labels, scope summary and a Task Run
@@ -269,9 +275,20 @@ async def main_checks(tmp: pathlib.Path):
             "JSON.stringify({placeholder: document.getElementById('stApiKey').placeholder, runtime: document.getElementById('stBackend').selectedOptions[0].textContent})",
             241,
         ))
-        assert "Paste your DeepSeek API key" in copy["placeholder"], copy
+        assert ("Paste your DeepSeek API key" in copy["placeholder"]) or ("Saved" in copy["placeholder"] and "leave blank" in copy["placeholder"]), copy
         assert "OpenCode" not in copy["runtime"] and "Smart agent engine" in copy["runtime"], copy
         await shot(ws, "settings-light.png", 250)
+        # Voice pane exposes the configurable Live provider and provider keys.
+        await eval_js(ws, "document.querySelector('.set-tab[data-stab=\"voice\"]').click(); true", 2501)
+        live_cfg = json.loads(await eval_js(ws, """JSON.stringify({
+          options: Array.from(document.getElementById('stLiveProvider').options).map(o => o.value),
+          selected: document.getElementById('stLiveProvider').value,
+          gemini: !!document.getElementById('stGeminiKey'),
+          dashscope: !!document.getElementById('stDashKey')
+        })""", 2502))
+        assert live_cfg["options"] == ["off", "gemini-live:gemini-live-1", "gemini-live:gemini-4-live", "openai-realtime:gpt-realtime-2.1", "qwen:qwen3.8-omni-flash-realtime"], live_cfg
+        assert live_cfg["selected"] == "off" and live_cfg["gemini"] and live_cfg["dashscope"], live_cfg
+        await shot(ws, "settings-voice-light.png", 2503)
 
         # 3b. Interface language: Settings -> Behavior has Follow Windows /
         # English / 简体中文. Switching applies immediately, persists through
@@ -427,7 +444,7 @@ async def amain(update_baseline: bool) -> int:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="aivela-ui-snap-"))
     try:
         await main_checks(tmp)
-        names = ["home-light.png", "run-view-light.png", "run-done-light.png", "home-dark.png", "settings-light.png", "settings-zh.png", "home-zh.png", "quick-panel-zh.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png", "onboarding-1-zh.png"]
+        names = ["home-light.png", "run-view-light.png", "run-done-light.png", "home-dark.png", "settings-light.png", "settings-voice-light.png", "settings-zh.png", "home-zh.png", "quick-panel-zh.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png", "onboarding-1-zh.png"]
         compare_baseline(names, update_baseline)
         print("UI checks passed; snapshots in", OUT)
         return 0

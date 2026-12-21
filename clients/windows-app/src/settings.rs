@@ -100,14 +100,43 @@ pub const PROVIDERS: &[ProviderDef] = &[
 ];
 
 /// API-key environment variables the app can keep in the Credential Manager.
-pub const KEY_ACCOUNTS: [&str; 6] = [
+pub const KEY_ACCOUNTS: [&str; 7] = [
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "GEMINI_API_KEY",
     "OPENROUTER_API_KEY",
     "DEEPSEEK_API_KEY",
     "DEEPGRAM_API_KEY",
+    "DASHSCOPE_API_KEY",
 ];
+
+/// Live voice providers the Settings page offers. "off" disables the Live
+/// button; every other value is a live backend spec the brain understands.
+pub const LIVE_PROVIDERS: [(&str, &str); 5] = [
+    ("off", "Off"),
+    ("gemini-live:gemini-live-1", "Gemini Live (gemini-live-1)"),
+    ("gemini-live:gemini-4-live", "Gemini Live (gemini-4-live)"),
+    ("openai-realtime:gpt-realtime-2.1", "OpenAI Realtime (gpt-realtime-2.1)"),
+    ("qwen:qwen3.8-omni-flash-realtime", "Qwen Omni Realtime"),
+];
+
+/// Normalize a Live provider choice: "off"/empty disables Live; otherwise
+/// the spec must be one of [`LIVE_PROVIDERS`]. Never echoes a key.
+pub fn normalize_live_provider(raw: &str) -> Result<&'static str, String> {
+    let value = raw.trim();
+    if value.is_empty() || value.eq_ignore_ascii_case("off") || value.eq_ignore_ascii_case("none") {
+        return Ok("off");
+    }
+    let lower = value.to_ascii_lowercase();
+    for (spec, _) in LIVE_PROVIDERS {
+        if spec == lower {
+            return Ok(spec);
+        }
+    }
+    Err(format!(
+        "unknown live provider {raw:?}: pick off, gemini-live, openai-realtime or qwen"
+    ))
+}
 
 /// The planner backend ids [`Settings::validate`] accepts.
 pub const BACKEND_NATIVE: &str = "native";
@@ -145,6 +174,10 @@ pub struct Settings {
     pub voice_replies: bool,
     /// Let the model speak during Live.
     pub live_speak: bool,
+    /// Live voice backend spec, or "off". The app passes this provider to the
+    /// brain when the Live button is pressed; keys are only injected for the
+    /// matching vendor.
+    pub live_provider: String,
     /// Start Aivela when you sign in to Windows.
     pub launch_at_login: bool,
     /// The first-run setup was completed.
@@ -192,6 +225,7 @@ impl Default for Settings {
             draw: true,
             voice_replies: true,
             live_speak: true,
+            live_provider: "off".into(),
             launch_at_login: false,
             onboarded: false,
             hotkey: "alt+shift+space".into(),
@@ -287,7 +321,43 @@ impl Settings {
         if stt.starts_with("deepgram") && !out.contains(&"DEEPGRAM_API_KEY") {
             out.push("DEEPGRAM_API_KEY");
         }
+        if let Some(env) = self.live_key_env()
+            && !out.contains(&env)
+        {
+            out.push(env);
+        }
         out
+    }
+
+    /// The configured Live backend spec, or None when Live is off.
+    pub fn live_provider_spec(&self) -> Option<&str> {
+        let value = self.live_provider.trim();
+        if value.is_empty() || value.eq_ignore_ascii_case("off") || value.eq_ignore_ascii_case("none") {
+            None
+        } else {
+            Some(value)
+        }
+    }
+
+    /// The API key environment variable the selected Live provider reads.
+    pub fn live_key_env(&self) -> Option<&'static str> {
+        let spec = self.live_provider_spec()?;
+        let vendor = spec.split(':').next().unwrap_or("").to_ascii_lowercase();
+        match vendor.as_str() {
+            "gemini-live" | "gemini" | "gemini-duplex" => Some("GEMINI_API_KEY"),
+            "openai-realtime" | "realtime" | "openai" => Some("OPENAI_API_KEY"),
+            "qwen" | "qwen-omni" | "dashscope" => Some("DASHSCOPE_API_KEY"),
+            _ => None,
+        }
+    }
+
+    /// True when Live is enabled and its provider key is saved.
+    pub fn live_available(&self) -> bool {
+        match (self.live_provider_spec(), self.live_key_env()) {
+            (Some(_), Some(env)) => load_key(env).is_some(),
+            (Some(_), None) => true,
+            _ => false,
+        }
     }
 
     /// Extra `serve` arguments: the planner model and voice settings.
@@ -699,6 +769,11 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "draw": s.draw,
         "voice_replies": s.voice_replies,
         "live_speak": s.live_speak,
+        "live_provider": s.live_provider,
+        "live_key_env": s.live_key_env(),
+        "live_available": s.live_available(),
+        "gemini_key_saved": load_key("GEMINI_API_KEY").is_some(),
+        "dashscope_key_saved": load_key("DASHSCOPE_API_KEY").is_some(),
         "launch_at_login": s.launch_at_login,
         "onboarded": s.onboarded,
         "hotkey": s.hotkey,
@@ -750,6 +825,24 @@ mod tests {
             ]
         );
         assert_eq!(s.key_envs(), ["OPENAI_API_KEY"]);
+    }
+
+    #[test]
+    fn live_provider_controls_the_key_injected_into_the_brain() {
+        let mut s = Settings::default();
+        assert_eq!(s.live_provider, "off");
+        assert_eq!(s.live_provider_spec(), None);
+        assert_eq!(s.live_key_env(), None);
+        s.live_provider = normalize_live_provider("gemini-live:gemini-live-1").unwrap().into();
+        assert_eq!(s.live_key_env(), Some("GEMINI_API_KEY"));
+        assert!(s.key_envs().contains(&"GEMINI_API_KEY"));
+        s.live_provider = normalize_live_provider("openai-realtime:gpt-realtime-2.1").unwrap().into();
+        assert_eq!(s.live_key_env(), Some("OPENAI_API_KEY"));
+        s.live_provider = normalize_live_provider("qwen:qwen3.8-omni-flash-realtime").unwrap().into();
+        assert_eq!(s.live_key_env(), Some("DASHSCOPE_API_KEY"));
+        assert!(s.key_envs().contains(&"DASHSCOPE_API_KEY"));
+        assert_eq!(normalize_live_provider("off").unwrap(), "off");
+        assert!(normalize_live_provider("evil-live:x").is_err());
     }
 
     #[test]

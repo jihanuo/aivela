@@ -155,7 +155,14 @@ pub struct InstanceLock {
 }
 
 pub fn lock_single_instance() -> Option<InstanceLock> {
-    let name = wide(MUTEX_NAME);
+    // Tests run a second isolated instance beside the user's app; the
+    // override keeps their single-instance locks independent.
+    let mutex = std::env::var("AIVELA_INSTANCE_MUTEX")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| MUTEX_NAME.to_string());
+    let name = wide(&mutex);
     // SAFETY: creates or opens the named mutex; the handle is kept for the process lifetime.
     let handle = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.ok()?;
     // ERROR_ALREADY_EXISTS = 183

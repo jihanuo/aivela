@@ -41,6 +41,7 @@
       emptyQuick: 'Ask Aivela to do something on this PC.', openQuick: 'Open Aivela quick panel',
       status: 'Aivela status', needsConfirmOpen: 'Needs your confirmation: open the confirmation card',
       pauseTask: 'Pause the task', resumeTask: 'Resume the task',
+      liveNotConfigured: 'Live voice is not configured — enable it in Settings',
       verifiedN: '{done} verified', ofTotal: '{done} of {total}',
       'phase.planning': 'Planning', 'phase.running': 'Working', 'phase.waiting': 'Waiting',
       'phase.needs_approval': 'Needs your confirmation', 'phase.revising': 'Revising the plan',
@@ -60,6 +61,7 @@
       emptyQuick: '让 Aivela 在这台电脑上做点什么。', openQuick: '打开 Aivela 快捷面板',
       status: 'Aivela 状态', needsConfirmOpen: '需要你的确认：打开确认卡片',
       pauseTask: '暂停任务', resumeTask: '继续任务',
+      liveNotConfigured: '实时语音尚未配置——请在设置中开启',
       verifiedN: '已验证 {done} 项', ofTotal: '{done} / {total}',
       'phase.planning': '规划中', 'phase.running': '执行中', 'phase.waiting': '等待中',
       'phase.needs_approval': '需要你的确认', 'phase.revising': '调整计划',
@@ -476,7 +478,8 @@
     el.qLive.setAttribute('aria-pressed', live ? 'true' : 'false');
     // Live needs a working microphone; a missing/error microphone disables it
     // instead of pretending it can listen.
-    el.qLive.disabled = mic === 'unavailable' || mic === 'error';
+    el.qLive.disabled = mic === 'unavailable' || mic === 'error' || snap.live_available === false;
+    el.qLive.title = snap.live_available === false ? ft('liveNotConfigured') : '';
     el.qStop.disabled = !(taskActive() || live || micActive());
     el.qSend.disabled = el.qInput.value.trim().length === 0;
 

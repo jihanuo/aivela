@@ -43,7 +43,8 @@ param(
   # A full Python of the same major.minor that runs pip (CI: actions/setup-python).
   [string] $HostPython = "python",
   [string] $Version = "0.3.0",
-  [string] $WixVersion = "5.0.2"
+  [string] $WixVersion = "5.0.2",
+  [string] $OpenCode = $env:AIVELA_OPENCODE_SOURCE
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,6 +86,22 @@ if ($LASTEXITCODE -ne 0) { throw "the client needs a Visual C++ runtime DLL (see
 Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\aivela.exe") -Destination (Join-Path $Stage "bin")
 Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\WebView2Loader.dll") -Destination (Join-Path $Stage "bin")
 Copy-Item -LiteralPath (Join-Path $Root "clients\windows-app\assets\freefall.ico") -Destination (Join-Path $Stage "bin")
+
+# Bundle OpenCode inside the app (resources/opencode.exe), which
+# settings::discover_opencode finds beside the app before PATH.
+$OpenCodeFile = $OpenCode
+if (-not $OpenCodeFile) {
+  foreach ($Candidate in @((Join-Path $Root "resources\opencode.exe"))) {
+    if (Test-Path -LiteralPath $Candidate) { $OpenCodeFile = $Candidate; break }
+  }
+}
+if ($OpenCodeFile -and (Test-Path -LiteralPath $OpenCodeFile)) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $Stage "resources") | Out-Null
+  Copy-Item -LiteralPath $OpenCodeFile -Destination (Join-Path $Stage "resources\opencode.exe")
+  Write-Host "bundled OpenCode: $OpenCodeFile"
+} else {
+  Write-Host "warning: OpenCode was not bundled (pass -OpenCode or set AIVELA_OPENCODE_SOURCE)"
+}
 & $HostPython -I (Join-Path $Root "scripts\ci\check_msi.py") imports (Join-Path $Stage "bin\aivela.exe")
 if ($LASTEXITCODE -ne 0) { throw "the desktop app needs a Visual C++ runtime DLL (see above)" }
 

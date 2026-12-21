@@ -334,9 +334,13 @@ function renderHome() {
 
   const liveOn = !!S.live.on;
   const busysession = S.session.phase === 'busy' || liveOn || S.ptt.recording;
+  const liveOff = !S.settings.live_provider || S.settings.live_provider === 'off';
+  const liveReady = S.settings.live_available === true || liveOn;
   $('liveBtn').classList.toggle('on', liveOn);
-  $('liveBtn').disabled = !S.mic_available && !liveOn;
-  $('liveBtn').title = S.mic_available ? t('hero.liveTitle') : t('hero.liveNoMic');
+  $('liveBtn').disabled = (!S.mic_available && !liveOn) || (!liveReady && !liveOn);
+  $('liveBtn').title = liveOff ? t('hero.liveOff')
+    : (!liveReady ? t('hero.liveMissingKey')
+      : (S.mic_available ? t('hero.liveTitle') : t('hero.liveNoMic')));
   $('stopBtn').classList.toggle('hidden', !busysession);
   $('micBtn').classList.toggle('recording', !!S.ptt.recording);
   $('micBtn').disabled = !S.mic_available;
@@ -386,10 +390,13 @@ function renderHome() {
 
   // live transcripts
   const liveEl = $('liveCard');
-  if (S.transcripts && S.transcripts.length) {
-    let lh = `<div class="live-card"><div class="eyebrow">${esc(liveOn ? t('status.liveVoiceOn', { provider: '' }) : t('live.transcript'))}</div>`;
-    for (const tr of S.transcripts.slice(-8)) {
-      lh += `<div class="live-line ${esc(tr.role)}"><span class="who">${esc(tr.role === 'user' ? t('answer.you') : t('answer.aivela'))}</span><span class="txt">${esc(tr.text)}</span></div>`;
+  const hasTranscripts = S.transcripts && S.transcripts.length;
+  if (hasTranscripts || S.live.error) {
+    let lh = `<div class="live-card"><div class="eyebrow">${esc(liveOn ? t('status.liveVoiceOn', { provider: '' }) : t('live.errorTitle'))}</div>`;
+    if (hasTranscripts) {
+      for (const tr of S.transcripts.slice(-8)) {
+        lh += `<div class="live-line ${esc(tr.role)}"><span class="who">${esc(tr.role === 'user' ? t('answer.you') : t('answer.aivela'))}</span><span class="txt">${esc(tr.text)}</span></div>`;
+      }
     }
     if (S.live.error) lh += `<div class="live-line"><span class="txt" style="color:var(--red)">${esc(S.live.error)}</span></div>`;
     liveEl.innerHTML = lh + '</div>';

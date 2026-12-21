@@ -45,7 +45,7 @@ use interaction::{ControlKind, InteractionEvent, Notice, Surface, TaskPhase, Tas
 use session::{AppInfo, Capabilities as TaskCaps, Configure, ExternalTask, SessionEvent, TaskOp, UiCommand};
 use settings::{
     KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, normalize_language,
-    set_launch_at_login, settings_for_ui, store_key,
+    normalize_live_provider, set_launch_at_login, settings_for_ui, store_key,
 };
 use tray::{Tray, TrayEvent};
 
@@ -309,6 +309,7 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
     if let Some(obj) = snap.as_object_mut() {
         obj.insert("theme".into(), Value::String(prefs.theme.as_str().into()));
         obj.insert("language".into(), Value::String(prefs.language.clone()));
+        obj.insert("live_available".into(), Value::Bool(prefs.live_available));
         obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
     }
     snap
@@ -324,6 +325,23 @@ fn push_confirm(webview: &WebView, confirm: Option<&ConfirmUi>, ready: bool, lan
     };
     let script = format!("window.__ffConfirm && window.__ffConfirm({});", payload);
     let _ = webview.evaluate_script(&script);
+}
+
+/// Check the Live voice configuration before touching the microphone.
+/// Returns the provider spec to pass with live.start, or an actionable message
+/// (shown in the UI) when Live is off or the required key is missing.
+fn live_start_gate(settings: &Settings) -> Result<String, String> {
+    let Some(provider) = settings.live_provider_spec() else {
+        return Err("Live voice is off. Pick a provider in Settings → Voice.".into());
+    };
+    if let Some(env) = settings.live_key_env()
+        && settings::load_key(env).is_none()
+    {
+        return Err(format!(
+            "Live voice needs an API key for {provider}: add it in Settings → Voice."
+        ));
+    }
+    Ok(provider.to_string())
 }
 
 fn effective_mode(settings: &Settings) -> Mode {
@@ -1774,15 +1792,25 @@ fn main() {
                         "live" => {
                             let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
                             if on {
-                                if let Some(m) = &mic {
-                                    m.start();
-                                    live_on = true;
-                                    let speak = state.settings.live_speak;
-                                    let _ = session_tx.send(UiCommand::Live {
-                                        on: true,
-                                        provider: None,
-                                        speak,
-                                    });
+                                match live_start_gate(&state.settings) {
+                                    Ok(provider) => {
+                                        if let Some(m) = &mic {
+                                            m.start();
+                                            live_on = true;
+                                            let speak = state.settings.live_speak;
+                                            let _ = session_tx.send(UiCommand::Live {
+                                                on: true,
+                                                provider: Some(provider),
+                                                speak,
+                                            });
+                                        }
+                                    }
+                                    Err(e) => {
+                                        live_on = false;
+                                        state.live = false;
+                                        state.live_error = Some(e.clone());
+                                        state.entry("error", e);
+                                    }
                                 }
                             } else {
                                 live_on = false;
@@ -2039,17 +2067,27 @@ fn main() {
                                 if let Some(sp) = &speaker {
                                     sp.stop();
                                 }
-                                if let Some(m) = &mic {
-                                    m.start();
-                                    live_on = true;
-                                    let speak = state.settings.live_speak;
-                                    let _ = session_tx.send(UiCommand::Live {
-                                        on: true,
-                                        provider: None,
-                                        speak,
-                                    });
-                                } else {
-                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
+                                match live_start_gate(&state.settings) {
+                                    Ok(provider) => {
+                                        if let Some(m) = &mic {
+                                            m.start();
+                                            live_on = true;
+                                            let speak = state.settings.live_speak;
+                                            let _ = session_tx.send(UiCommand::Live {
+                                                on: true,
+                                                provider: Some(provider),
+                                                speak,
+                                            });
+                                        } else {
+                                            state.entry("error", "No microphone found: connect one and restart Aivela.");
+                                        }
+                                    }
+                                    Err(e) => {
+                                        live_on = false;
+                                        state.live = false;
+                                        state.live_error = Some(e.clone());
+                                        state.entry("error", e);
+                                    }
                                 }
                             } else {
                                 live_on = false;
@@ -2342,6 +2380,23 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("live_speak").and_then(Value::as_bool) {
         settings.live_speak = b;
     }
+    if let Some(provider) = v.get("live_provider").and_then(Value::as_str) {
+        settings.live_provider = normalize_live_provider(provider)?.to_string();
+    }
+    if let Some(key) = v.get("gemini_key").and_then(Value::as_str) {
+        let key = key.trim();
+        if !key.is_empty() {
+            store_key("GEMINI_API_KEY", key)?;
+            key_changed = true;
+        }
+    }
+    if let Some(key) = v.get("dashscope_key").and_then(Value::as_str) {
+        let key = key.trim();
+        if !key.is_empty() {
+            store_key("DASHSCOPE_API_KEY", key)?;
+            key_changed = true;
+        }
+    }
     if let Some(b) = v.get("drive_consent").and_then(Value::as_bool) {
         settings.drive_consent = b;
         if !b && settings.mode == "drive" {
@@ -2467,5 +2522,19 @@ mod tests {
         let err = apply_settings(&mut s, &json!({"language": "tlh"})).unwrap_err();
         assert!(err.contains("unknown language"), "{err}");
         assert_eq!(s.language, "system");
+    }
+
+    #[test]
+    fn apply_settings_validates_live_provider() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert_eq!(s.live_provider, "off");
+        assert!(!apply_settings(&mut s, &json!({"live_provider": "openai-realtime:gpt-realtime-2.1"})).unwrap());
+        assert_eq!(s.live_provider, "openai-realtime:gpt-realtime-2.1");
+        assert!(!apply_settings(&mut s, &json!({"live_provider": "off"})).unwrap());
+        assert_eq!(s.live_provider, "off");
+        let err = apply_settings(&mut s, &json!({"live_provider": "evil:x"})).unwrap_err();
+        assert!(err.contains("unknown live provider"), "{err}");
+        assert_eq!(s.live_provider, "off");
     }
 }

@@ -23,6 +23,9 @@ function openSettings() {
   const langSel = speechLangs
     .map((k) => `<option value="${k}"${k === (s.stt_language || '') ? ' selected' : ''}>${esc(k === '' ? t('lang.auto') : t('lang.' + k))}</option>`).join('');
   const uiLang = currentLanguageSetting();
+  const liveProvider = normalizeLiveProvider(s.live_provider);
+  const liveOpts = LIVE_PROVIDER_VALUES
+    .map((v) => `<option value="${esc(v)}"${v === liveProvider ? ' selected' : ''}>${esc(t('live.' + v))}</option>`).join('');
   const uiLangOpts = [['system', 'set.languageSystem'], ['en', 'set.languageEn'], ['zh-CN', 'set.languageZh']]
     .map(([k, tk]) => `<option value="${k}"${k === uiLang ? ' selected' : ''}>${esc(t(tk))}</option>`).join('');
   const provider = S.providers.find((p) => p.id === s.provider) || {};
@@ -71,6 +74,23 @@ function openSettings() {
           <div class="field"><label>${esc(t('set.deepgramKey'))} ${s.deepgram_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
             <input id="stDeepgramKey" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false"></div>
           <div class="field"><label>${esc(t('set.speechLanguage'))}</label><select id="stLang">${langSel}</select></div>
+          <div class="sec-label">${esc(t('set.liveSection'))}</div>
+          <div class="field"><label class="fld">${esc(t('set.liveProvider'))}</label>
+            <select id="stLiveProvider">${liveOpts}</select>
+            <div class="hint">${esc(t('set.liveProviderHint'))}</div>
+          </div>
+          <div class="field">
+            <div class="key-label"><label class="fld">${esc(t('set.geminiKey'))} ${s.gemini_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
+              ${s.gemini_key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="GEMINI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}</div>
+            <input id="stGeminiKey" type="password" placeholder="${esc(s.gemini_key_saved ? t('set.keySavedHint') : t('set.geminiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+            <div class="hint">${esc(t('set.geminiKeyHint'))}</div>
+          </div>
+          <div class="field">
+            <div class="key-label"><label class="fld">${esc(t('set.dashKey'))} ${s.dashscope_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
+              ${s.dashscope_key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="DASHSCOPE_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}</div>
+            <input id="stDashKey" type="password" placeholder="${esc(s.dashscope_key_saved ? t('set.keySavedHint') : t('set.dashKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+            <div class="hint">${esc(t('set.dashKeyHint'))}</div>
+          </div>
         </div>
         <div class="pane" data-pane="behavior">
           <h4>${esc(t('set.behavior.title'))}</h4>
@@ -179,6 +199,9 @@ function openSettings() {
       deepgram_key: $('stDeepgramKey').value,
       stt: $('stStt').value,
       stt_language: $('stLang').value,
+      live_provider: $('stLiveProvider') ? normalizeLiveProvider($('stLiveProvider').value) : (s.live_provider || 'off'),
+      gemini_key: $('stGeminiKey') ? $('stGeminiKey').value : '',
+      dashscope_key: $('stDashKey') ? $('stDashKey').value : '',
       hotkey: $('stHotkey').value,
       always_on_top: $('stAlways').checked,
       launch_at_login: $('stLogin').checked,
@@ -204,6 +227,18 @@ function closeSettings() {
   $('settingsMount').innerHTML = '';
   view = 'home';
   renderWorkspace();
+}
+
+const LIVE_PROVIDER_VALUES = [
+  'off',
+  'gemini-live:gemini-live-1',
+  'gemini-live:gemini-4-live',
+  'openai-realtime:gpt-realtime-2.1',
+  'qwen:qwen3.8-omni-flash-realtime',
+];
+function normalizeLiveProvider(raw) {
+  const v = String(raw == null ? '' : raw).trim().toLowerCase();
+  return LIVE_PROVIDER_VALUES.includes(v) ? v : 'off';
 }
 
 function sttLabels() {

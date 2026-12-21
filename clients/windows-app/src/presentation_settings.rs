@@ -120,6 +120,10 @@ pub struct PresentationSettings {
     pub theme: Theme,
     /// Passed to the WebViews: "system", "en" or "zh-CN".
     pub language: String,
+    /// Live voice is configured with a provider and a saved key (the floating
+    /// UI disables its Live toggle when false). Presentation-only, not part of
+    /// the contract snapshot.
+    pub live_available: bool,
     /// No pulses or fades.
     pub reduced_motion: bool,
 }
@@ -134,6 +138,7 @@ impl Default for PresentationSettings {
             auto_hide_result: true,
             theme: Theme::System,
             language: "system".into(),
+            live_available: false,
             reduced_motion: false,
         }
     }
@@ -170,6 +175,7 @@ impl PresentationSettings {
             auto_hide_result: pick(v, "auto_hide_result", d.auto_hide_result),
             theme,
             language,
+            live_available: pick(v, "live_available", d.live_available),
             reduced_motion: pick(v, "reduced_motion", d.reduced_motion),
         }
     }
