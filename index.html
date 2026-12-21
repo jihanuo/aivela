@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aivela — A Windows assistant that keeps your place</title>
-<meta name="description" content="See how Aivela checks a target after a list changes, handles new instructions and reviews saved work before resuming. Open-source Windows voice-and-screen agent.">
+<title>Aivela — Your all-in-one AI assistant for Windows</title>
+<meta name="description" content="Aivela is the all-in-one AI assistant that lives on your Windows desktop. Ask about your screen, find the right button, or hand over everyday tasks in the apps you already use — preview first, confirm risky steps, stop any time.">
 <link rel="canonical" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="en" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="zh-Hans" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="x-default" href="https://jihanuo.github.io/aivela/">
-<meta property="og:title" content="Aivela — A Windows assistant that keeps your place">
-<meta property="og:description" content="Checks the target again after a list moves, follows instructions you change mid-task and verifies saved work before resuming.">
+<meta property="og:title" content="Aivela — Your all-in-one AI assistant for Windows">
+<meta property="og:description" content="One sentence. Consider it done. Aivela lives on your Windows desktop, understands what's on screen and helps with everyday tasks in the apps you already use.">
 <meta property="og:url" content="https://jihanuo.github.io/aivela/">
 <meta property="og:image" content="https://jihanuo.github.io/aivela/assets/icon-256.png">
 <meta property="og:type" content="website">
@@ -18,20 +18,38 @@
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Aivela",
+  "description": "The all-in-one AI assistant for Windows. Understands the screen, points to the right control and helps complete everyday tasks in the apps you already use.",
+  "url": "https://jihanuo.github.io/aivela/",
+  "sameAs": ["https://github.com/jihanuo/aivela"],
+  "downloadUrl": "https://github.com/jihanuo/aivela/releases",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11 (x64)",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 </head>
 <body>
-<div class="bg-glow"></div>
-<div class="bg-grid"></div>
+<div class="bg-soft" aria-hidden="true"></div>
 
 <header class="site">
   <div class="wrap nav">
-    <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Aivela <small>Desktop agent</small></a>
+    <a class="brand" href="#top">
+      <img src="assets/logo.svg" alt="">
+      <span>Aivela</span>
+      <small>AI assistant</small>
+    </a>
     <nav class="nav-links" aria-label="Sections">
-      <a href="#demo">Demo</a>
-      <a href="#scenes">Scenarios</a>
-      <a href="#tech">How it works</a>
-      <a href="#control">Privacy &amp; control</a>
-      <a href="#status">Status</a>
+      <a href="#what">What it does</a>
+      <a href="#uses">Everyday uses</a>
+      <a href="#how">How it works</a>
+      <a href="#trust">Peace of mind</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="nav-actions">
@@ -48,253 +66,496 @@
 </header>
 
 <main id="top">
+  <!-- ============ HERO ============ -->
   <section class="hero">
     <div class="wrap hero-grid">
-      <div>
+      <div class="hero-copy">
         <div class="eyebrow">
-          <span class="pill"><span class="dot"></span> Open source · MIT</span>
-          <span class="pill green"><span class="dot"></span> Windows 10 / 11 x64</span>
+          <span class="pill strong"><span class="dot"></span> Your all-in-one AI assistant</span>
+          <span class="pill"><span class="dot"></span> Windows 10 / 11</span>
         </div>
-        <h1>Ask Aivela to show you<br><span class="grad">where to click.</span></h1>
+        <h1>One sentence.<br><span class="grad">Consider it done.</span></h1>
         <p class="lede">
-          Choose a Windows app and ask, &#8220;Where do I save this?&#8221; See the control highlighted on screen.
-          When you want it to act, preview the next steps first and decide whether it runs them.
+          Aivela lives on your Windows desktop as a small floating bar. It understands what&rsquo;s on your screen,
+          points you to the right button, and can take care of everyday tasks in the apps you already use &mdash;
+          without pulling you out of what you&rsquo;re doing.
         </p>
         <div class="cta">
-          <a class="btn primary" href="#demo">See an example</a>
-          <a class="btn ghost" href="#status">Source &amp; status</a>
+          <a class="btn primary" href="#what">See it in action</a>
+          <a class="btn ghost" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">View on GitHub</a>
         </div>
         <div class="hero-meta">
-          <span>Windows 10 / 11 x64</span>
-          <span>MIT open source</span>
-          <span>Live voice needs a compatible model service</span>
+          <span>Free &amp; open source</span>
+          <span>Cloud or local models</span>
+          <span>Alt+Shift+Space to start</span>
         </div>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="mock">
-          <div class="float-chip"><i></i> Guide <kbd>Ctrl+Alt+Space</kbd></div>
-          <div class="mock-window">
-            <div class="m-title">
-              <img src="assets/logo.svg" alt="">
-              Aivela <span class="tag">Windows</span>
-              <span class="m-status"><i></i> Pointing at Export</span>
-            </div>
-            <div class="m-body">
-              <div class="m-rail">
-                <span class="on">◈</span>
-                <span>◷</span>
-                <span>⚙</span>
-                <span class="avatar">A</span>
+
+      <div class="hero-art">
+        <div class="hero-stage" id="hero-stage" data-stage="run">
+          <div class="stage-desktop">
+            <div class="stage-window" aria-hidden="true">
+              <div class="win-bar">
+                <span class="win-dots"><i></i><i></i><i></i></span>
+                <span class="win-doc"><img src="assets/logo.svg" alt=""> Weekly report.docx</span>
+                <span class="win-tools">
+                  <span class="win-btn">Share</span>
+                  <span class="win-btn export">Export</span>
+                </span>
               </div>
-              <div class="m-main">
-                <div class="m-hero">
-                  <div class="m-hero-top">
-                    <div class="m-avatar"><img src="assets/logo.svg" alt=""></div>
-                    <div>
-                      <div class="m-name">Aivela <small>GUIDE</small></div>
-                      <div class="m-sub">Highlighted Export — the last click is yours</div>
-                    </div>
-                    <span class="m-live"><i></i> Guide</span>
+              <div class="win-body">
+                <div class="doc-kicker">Document · Word</div>
+                <h3 class="doc-title">This week&rsquo;s progress</h3>
+                <p class="doc-line"><span>1.</span> Finished the new home page draft and reviewed it with design.</p>
+                <p class="doc-line active"><span>2.</span> Followed up on customer feedback and pulled out three action items.</p>
+                <p class="doc-line"><span>3.</span> <span class="doc-placeholder">Add a short summary and next steps&hellip;</span></p>
+                <p class="doc-line doc-new"><span>3.</span> Added three key highlights and next week&rsquo;s plan.</p>
+                <div class="doc-tags"><span>Client feedback</span><span>Home page</span></div>
+              </div>
+            </div>
+            <div class="stage-taskbar" aria-hidden="true">
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg></span>
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+              <span class="tb-app on"><img src="assets/logo.svg" alt=""></span>
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
+              <span class="tb-time">14:32</span>
+            </div>
+
+            <!-- floating stack: one view visible per stage -->
+            <div class="stage-stack">
+              <div class="stage-view" data-view="ask" aria-hidden="true">
+                <div class="mk-card answer">
+                  <div class="mk-card-head">
+                    <b>Aivela</b>
+                    <span class="mk-chip soft">Show me</span>
                   </div>
-                  <div class="m-input">
-                    <span class="m-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span>
-                    <span class="ph">&#8220;Where do I save this?&#8221;</span>
-                    <span class="m-key">Ctrl+Alt+Space</span>
-                    <span class="m-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></span>
+                  <div class="mk-title">Export is in the top-right corner.</div>
+                  <p class="mk-text">Open <b>Export</b> and choose &ldquo;Export to PDF&rdquo;. I&rsquo;ve circled it for you.</p>
+                </div>
+                <div class="mk-pill bar">
+                  <span class="mk-mark"><img src="assets/logo.svg" alt=""></span>
+                  <span class="mk-ask">Ask Aivela&hellip;</span>
+                  <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+                </div>
+              </div>
+
+              <div class="stage-view" data-view="run" aria-hidden="true">
+                <div class="mk-pill task">
+                  <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+                  <span class="mk-task-copy">
+                    <b>Polish this week&rsquo;s report</b>
+                    <small><i class="mk-dot"></i>Working &middot; 2 of 3 checked</small>
+                  </span>
+                  <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+                  <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+                </div>
+              </div>
+
+              <div class="stage-view" data-view="confirm" aria-hidden="true">
+                <div class="mk-card confirm">
+                  <div class="mk-card-head">
+                    <b>Your confirmation needed</b>
+                    <span class="mk-chip timer">58s</span>
                   </div>
-                  <div class="m-seg"><span>Dry-run</span><span>Background</span><span>Drive</span><span class="on">Guide</span></div>
+                  <div class="mk-title">Save the report as a PDF and replace the old copy?</div>
+                  <p class="mk-text">Aivela will only touch the open document in Word. Press Esc twice to stop at any time.</p>
+                  <div class="mk-actions">
+                    <small>Enter to allow &middot; Esc to decline</small>
+                    <span class="mk-btn ghost">Decline</span>
+                    <span class="mk-btn primary">Allow once</span>
+                  </div>
                 </div>
-                <div class="m-card">
-                  <div class="m-card-head"><b>Plan preview</b><span class="m-badge">Nothing has run</span></div>
-                  <div class="m-task-title">Find the export action</div>
-                  <div class="m-note">highlight &#8220;Export…&#8221; button (ready)</div>
-                  <div class="m-step"><i>✓</i> read controls of the current window</div>
+                <div class="mk-pill task waiting">
+                  <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+                  <span class="mk-task-copy">
+                    <b>Save the weekly report as PDF</b>
+                    <small><i class="mk-dot"></i>Waiting for you &middot; 2 of 3 checked</small>
+                  </span>
+                  <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+                  <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
                 </div>
-                <div class="m-answer"><b>Aivela says</b><span>Export is the third button in the toolbar.</span></div>
-                <div class="m-foot"><span>hosted services: none · stays on this PC</span><em>brain verified</em></div>
+              </div>
+
+              <div class="stage-view" data-view="done" aria-hidden="true">
+                <div class="mk-card result">
+                  <div class="mk-card-head">
+                    <b>Completed</b>
+                    <span class="mk-chip done"><i></i>Done</span>
+                  </div>
+                  <div class="mk-title">Report updated and saved.</div>
+                  <p class="mk-text">Added three key points to Weekly report.docx and saved a copy.</p>
+                  <div class="mk-actions">
+                    <span class="mk-btn ghost">View receipt</span>
+                    <span class="mk-btn ghost">Run again</span>
+                    <span class="mk-spacer"></span>
+                    <span class="mk-btn ghost">Close</span>
+                  </div>
+                </div>
+                <div class="mk-pill bar">
+                  <span class="mk-mark"><img src="assets/logo.svg" alt=""></span>
+                  <span class="mk-ask">Ask Aivela&hellip;</span>
+                  <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+                </div>
               </div>
             </div>
           </div>
-          <div class="m-confirm">
-            <div class="m-confirm-body">
-              <div class="m-confirm-top"><span>♢ Your call</span><span class="t">Guide only</span></div>
-              <div class="m-confirm-sum">The final click stays with you</div>
-              <div class="m-confirm-btns"><span class="m-cancel">Not now</span><span class="m-approve">Got it</span></div>
+
+          <div class="stage-tabs" role="tablist" aria-label="Example states">
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="ask">Ask</button>
+            <button type="button" role="tab" aria-selected="true" data-stage-tab="run">Delegate</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="confirm">Approve</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="done">Done</button>
+          </div>
+          <p class="stage-note">Click through to preview &middot; sample screen and content</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROMISE ROW ============ -->
+  <section class="promise-wrap">
+    <div class="wrap">
+      <div class="promise-row">
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div><b>No new app to learn</b><span>A small bar on your desktop. Click it or press Alt+Shift+Space.</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+          <div><b>It reads the screen</b><span>Answers questions and points to the right control in the window you&rsquo;re using.</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div><b>It does the work</b><span>Works inside your apps, with progress you can follow and pause.</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <div><b>You stay in control</b><span>Preview first, confirm risky steps, stop any time.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ WHAT IT DOES ============ -->
+  <section class="block" id="what">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">Right beside your work</span>
+        <h2>It lends a hand, right where you are.</h2>
+        <p>No new workspace to manage. Aivela stays beside your current window and steps in only when you ask.</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card reveal">
+          <div class="bento-copy">
+            <span class="bento-tag">Simple by design</span>
+            <h3>Say it, or type it</h3>
+            <p>Click the floating bar or press <kbd>Alt+Shift+Space</kbd>. Describe what you need in plain words &mdash; no commands to memorise.</p>
+          </div>
+          <div class="bento-art art-bar" aria-hidden="true">
+            <div class="mk-pill bar">
+              <span class="mk-mark"><img src="assets/logo.svg" alt=""></span>
+              <span class="mk-ask">Ask Aivela to do something&hellip;</span>
+              <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
             </div>
+            <div class="art-key"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Space</kbd><span>anytime</span></div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal sky">
+          <div class="bento-copy">
+            <span class="bento-tag">Reads the window</span>
+            <h3>It looks before it moves</h3>
+            <p>Buttons, fields, lists and tables &mdash; Aivela checks what&rsquo;s actually on screen and in the app before doing anything.</p>
+          </div>
+          <div class="bento-art art-scan" aria-hidden="true">
+            <div class="scan-window">
+              <span class="scan-line"><i></i><b>Export</b><em></em></span>
+              <span class="scan-line"><i></i><b>Save as PDF</b><em></em></span>
+              <span class="scan-line on"><i></i><b>Share</b><span class="scan-ring"></span></span>
+            </div>
+            <div class="scan-cursor"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 7-6 2-2 6L5 3z"/></svg></div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal mint">
+          <div class="bento-copy">
+            <span class="bento-tag">In your apps</span>
+            <h3>The work happens where the task lives</h3>
+            <p>Open the file, fill the form, sort the list, move the attachment. Aivela works inside your apps &mdash; often without moving your mouse.</p>
+          </div>
+          <div class="bento-art art-task" aria-hidden="true">
+            <div class="mk-pill task">
+              <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+              <span class="mk-task-copy">
+                <b>Sort October expenses</b>
+                <small><i class="mk-dot"></i>Working &middot; 2 of 3 checked</small>
+              </span>
+              <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+              <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+            </div>
+            <div class="art-steps">
+              <span class="done"><i>✓</i>Read the table</span>
+              <span class="done"><i>✓</i>Sort rows by date</span>
+              <span class="now"><i></i>Flag rows over 500</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal">
+          <div class="bento-copy">
+            <span class="bento-tag">No guesswork</span>
+            <h3>Progress and results, in plain sight</h3>
+            <p>A short progress line while it works. A clear summary when it&rsquo;s done, with a receipt you can look back on.</p>
+          </div>
+          <div class="bento-art art-result" aria-hidden="true">
+            <div class="mk-card result compact">
+              <div class="mk-card-head">
+                <b>Completed</b>
+                <span class="mk-chip done"><i></i>Done</span>
+              </div>
+              <div class="mk-title">October expenses are sorted.</div>
+              <p class="mk-text">12 rows ordered by date &middot; 3 rows over 500 flagged.</p>
+              <div class="mk-actions">
+                <span class="mk-btn ghost">View receipt</span>
+                <span class="mk-btn ghost">Run again</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EVERYDAY USES ============ -->
+  <section class="block tint" id="uses">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">Everyday uses</span>
+        <h2>Little things, handled.</h2>
+        <p>For the small jobs that fill up a day. A few examples of what you can hand over &mdash; what&rsquo;s supported depends on the apps you use and the model you choose.</p>
+      </div>
+
+      <div class="use-grid">
+        <article class="use-card reveal">
+          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10M15 10v10"/></svg></span>
+          <h3>Tidy a spreadsheet</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Sort this sheet by date and flag rows over 500.&rdquo;</p>
+          <p class="use-desc">Selects, sorts and double-checks inside your spreadsheet app.</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+          <h3>Find a button in a new app</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Where do I export this as a PDF?&rdquo;</p>
+          <p class="use-desc">Circles the control and explains the next click. The click stays yours.</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span>
+          <h3>Pull notes into a document</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Turn these notes into three bullets for my weekly report.&rdquo;</p>
+          <p class="use-desc">Summarises the content and writes it where you asked.</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M7 9h6M7 13h4"/></svg></span>
+          <h3>Ask about what&rsquo;s on screen</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;What changed on this page? Which parts matter to me?&rdquo;</p>
+          <p class="use-desc">Reads the current window and gives you the short version.</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/></svg></span>
+          <h3>Move things between apps</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Save the attachment from that mail into the project folder.&rdquo;</p>
+          <p class="use-desc">Does the back-and-forth between windows for you.</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2.5"/></svg></span>
+          <h3>Handle the repetitive clicks</h3>
+          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;File today&rsquo;s downloads into folders by date.&rdquo;</p>
+          <p class="use-desc">Repeats the same small workflow, with progress on the bar.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">How it works</span>
+        <h2>Three steps. That&rsquo;s it.</h2>
+        <p>Aivela keeps the clever parts out of your way. You just say what you need, and stay in charge.</p>
+      </div>
+
+      <div class="steps">
+        <div class="step reveal">
+          <span class="step-num">1</span>
+          <h3>Tell Aivela</h3>
+          <p>Click the floating bar or press <kbd>Alt+Shift+Space</kbd>. Speak naturally or type a sentence &mdash; in the app you&rsquo;re already in.</p>
+        </div>
+        <div class="step reveal">
+          <span class="step-num">2</span>
+          <h3>It checks, then does</h3>
+          <p>Aivela reads the current window, plans the steps and carries them out inside your app. Progress stays on one small bar.</p>
+        </div>
+        <div class="step reveal">
+          <span class="step-num">3</span>
+          <h3>You stay in the loop</h3>
+          <p>Risky steps wait for your OK. You get a clear result and a receipt, and you can take over at any moment.</p>
+        </div>
+      </div>
+
+      <div class="reorder-wrap">
+        <div class="reorder-copy reveal">
+          <span class="kicker">Steady when things move</span>
+          <h2>When the window changes, it re-checks.</h2>
+          <p>Sorts change. Pages refresh. Buttons move. Aivela re-confirms the target before every click, so it lands on the same record &mdash; not the old position. If something is ambiguous, it stops and asks you.</p>
+          <ul class="mini-ticks">
+            <li>Re-reads the target after every refresh</li>
+            <li>Follows new instructions without charging ahead</li>
+            <li>Keeps a receipt of what actually happened</li>
+          </ul>
+        </div>
+
+        <div class="reorder-card reveal" id="reorder-demo"
+             data-note-asc="Target: 02 Plum. Currently sorted by number, ascending."
+             data-note-pending="Re-checking the name and number&hellip;"
+             data-note-shuffled="Order changed: 02 Plum is now last. It checked the name and number and found the same record."
+             data-note-restored="Back to ascending: 02 Plum is second again &mdash; same record."
+             data-note-dup="Two items share a name and have no stable ID, so Aivela stopped and asked you to choose.">
+          <div class="demo-window">
+            <div class="demo-bar">
+              <span class="win-dots"><i></i><i></i><i></i></span>
+              <span class="win-doc"><img src="assets/logo.svg" alt=""> Team list.xlsx</span>
+              <span class="win-chip">Sample</span>
+            </div>
+            <div class="demo-list" id="demo-list" aria-live="polite">
+              <div class="dl-row" data-id="01" data-name="Maple"><span class="dl-id">01</span><span class="dl-name">Maple</span></div>
+              <div class="dl-row hit" data-id="02" data-name="Plum"><span class="dl-id">02</span><span class="dl-name">Plum</span></div>
+              <div class="dl-row" data-id="03" data-name="Dew"><span class="dl-id">03</span><span class="dl-name">Dew</span></div>
+              <div class="dl-row" data-id="04" data-name="Cedar"><span class="dl-id">04</span><span class="dl-name">Cedar</span></div>
+              <div class="dl-row" data-id="05" data-name="Brook"><span class="dl-id">05</span><span class="dl-name">Brook</span></div>
+            </div>
+          </div>
+          <p class="demo-note" id="demo-note">Target: 02 Plum. Currently sorted by number, ascending.</p>
+          <div class="demo-actions">
+            <button type="button" class="btn primary small" id="demo-shuffle">Re-sort the list</button>
+            <button type="button" class="btn ghost small" id="demo-same-name">What if two rows share a name?</button>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="demo">
+  <!-- ============ PEACE OF MIND ============ -->
+  <section class="block tint" id="trust">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">Main demo · illustration</div>
-        <h2>Same entry, new position.</h2>
-        <p>Re-sort the list. Aivela checks the target again and lands on the same record, so you never re-point. Try it with the sample data below.</p>
+      <div class="sec-head center reveal">
+        <span class="kicker">Peace of mind</span>
+        <h2>A little help. Zero surprises.</h2>
+        <p>The helpful part is the point. The guardrails are built right into the desktop app.</p>
       </div>
-      <div class="demo-play reveal">
-        <div class="demo-list" id="demo-list" aria-live="polite">
-          <div class="dl-row"><span class="dl-id">01</span><span class="dl-name">青竹</span></div>
-          <div class="dl-row hit"><span class="dl-id">02</span><span class="dl-name">海棠</span></div>
-          <div class="dl-row"><span class="dl-id">03</span><span class="dl-name">白露</span></div>
-          <div class="dl-row"><span class="dl-id">04</span><span class="dl-name">云杉</span></div>
-          <div class="dl-row"><span class="dl-id">05</span><span class="dl-name">晴川</span></div>
-        </div>
-        <p class="demo-note" id="demo-note">Target: 02 海棠, currently sorted by number ascending.</p>
-        <div class="demo-actions">
-          <button type="button" class="btn primary small" id="demo-shuffle">Re-shuffle the list</button>
-          <button type="button" class="btn ghost small" id="demo-same-name">What if two entries match?</button>
-        </div>
-        <p class="demo-tag">Interactive illustration · uses sample data. No screen or microphone access needed.</p>
-      </div>
-    </div>
-  </section>
 
-  <section class="block" id="scenes">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">Scenarios</div>
-        <h2>Four ways to start a task</h2>
-        <p>Each scenario states what Aivela does and what stays in your hands.</p>
+      <div class="trust-grid">
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+          <div>
+            <h3>Preview first</h3>
+            <p>Aivela starts in Preview only: it lays out the steps without touching your apps. Acting modes are a separate choice you make.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <div>
+            <h3>Risky steps ask first</h3>
+            <p>Sending, deleting, paying or anything hard to undo pauses for a confirmation card. Decline or let it time out, and nothing runs.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+          <div>
+            <h3>Stop any time</h3>
+            <p>Pause and stop live on the task bar. Press Esc twice and everything stops &mdash; keys released, speech stopped, pending confirmations cleared.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+          <div>
+            <h3>Your data stays yours</h3>
+            <p>Choose which window Aivela can see; password fields are never read. Keys live in Windows Credential Manager, and there is no telemetry.</p>
+          </div>
+        </div>
       </div>
-      <div class="features">
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
-          <h3>New to an app? Ask for directions</h3>
-          <p>In Guide mode, Aivela points out the control you asked about. The final click is always yours.</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9.5"/></svg></div>
-          <h3>Preview before anything runs</h3>
-          <p>Dry-run lists every step against the live window. Switching to an acting mode takes a separate instruction.</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-          <h3>Approve the risky step</h3>
-          <p>A confirmation card states exactly what will run. Cancel, or let it time out, and the action is declined.</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="2.5"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></div>
-          <h3>Start offline, then add a model</h3>
-          <p>The scripted demo walks through the whole flow with no key. Live voice and autonomous tasks need a compatible provider.</p>
+
+      <div class="models-strip reveal">
+        <span class="models-lead">Works with the model you already use</span>
+        <div class="models-chips">
+          <span>DeepSeek</span><span>OpenAI</span><span>Claude</span><span>Gemini</span><span>Qwen</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="tech">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">How it works</div>
-        <h2>It knows which step to check next</h2>
-        <p>Three plain-language answers up front; the mechanism and evidence are one click away.</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar reveal">
-          <span class="pnum">01 — CHANGES</span>
-          <h3>Continuous desktop state</h3>
-          <p>Focus, structure and property changes update the current window and its controls inside the authorized app. Table numbers mean nothing across refreshes — every click re-checks first.</p>
-        </div>
-        <div class="pillar reveal">
-          <span class="pnum">02 — CONVERSATION vs TASK</span>
-          <h3>Talk and work run separately</h3>
-          <p>Live handles the conversation while the execution backend advances the task. Changing your requirement freezes later writes until the new plan is accepted; delivery shows applied or queued.</p>
-        </div>
-        <div class="pillar reveal">
-          <span class="pnum">03 — VERIFICATION</span>
-          <h3>Journal and recovery check</h3>
-          <p>Every action is recorded with its state. After a restart, unfinished items are classified — skip, execute, observe or needs-human — and Aivela asks before touching the app again.</p>
-        </div>
-      </div>
-      <details class="fold reveal">
-        <summary>Technical detail and evidence</summary>
-        <ul class="ticks">
-          <li><b>State updates &amp; target resolution</b>: <a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/desktop_state/store.py">desktop_state/store.py</a> · <a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/desktop_state/entities.py">entities.py</a></li>
-          <li><b>Task control</b> (pause / update / resume / cancel): <a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/tasks/controller.py">tasks/controller.py</a></li>
-          <li><b>Recovery decisions</b>: <a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/tasks/recovery.py">tasks/recovery.py</a></li>
-          <li><b>Element-table discipline</b> (shared Freefall core): <a href="https://github.com/jihanuo/freefall-windows/blob/main/src/freefall/elements.py">freefall/elements.py</a></li>
-        </ul>
-      </details>
-    </div>
-  </section>
-
-  <section class="block" id="control">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">Privacy &amp; control</div>
-        <h2>You choose what Aivela can see and do</h2>
-        <p>Enforced locally in code, not by a policy page.</p>
-      </div>
-      <div class="safety-grid">
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>Scoped capture</b><span>Pick the app window; Private mode binds one instance and masks everything else. Password fields stay out of element tables.</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>Preview and confirm</b><span>Dry-run by default; acting modes and risky actions each take their own authorization.</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>Stop any time</b><span>Esc twice or the stop button releases held keys, stops speech and clears pending confirmations.</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>No telemetry</b><span>What leaves the machine depends on the provider you chose and the recipients you approved.</span></div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="status">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">Status</div>
-        <h2>What can you try today?</h2>
-        <p>The same three-state table appears in the README. Nothing here is called shipped unless a build or recording proves it.</p>
-      </div>
-      <div class="status-grid">
-        <div class="status-card reveal">
-          <span class="tag plan">Source preview</span>
-          <h3>Available as source</h3>
-          <p>Application, runtime, task control and recovery are implemented and tested offline. Build scripts and docs are public; no signed installer yet.</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag warn">Being verified</span>
-          <h3>Interrupted work</h3>
-          <p>Changing requirements mid-task and reviewing unfinished work after a restart are covered by tests and fixtures; real-machine recordings are pending.</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag plan">In development</span>
-          <h3>Packaging &amp; polish</h3>
-          <p>Signed installer, multi-monitor overlays, richer drawing grammar and a smoother Live loop.</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag open">Open</span>
-          <h3>MIT licensed</h3>
-          <p>Audit the code, bring your own model, run local. Contributions and issues welcome on <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub</a>.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
+  <!-- ============ FAQ ============ -->
   <section class="block" id="faq">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">FAQ</div>
+      <div class="sec-head center reveal">
+        <span class="kicker">FAQ</span>
         <h2>Straight answers</h2>
       </div>
       <div class="faq reveal">
         <details open>
-          <summary>Does it watch my desktop all the time?</summary>
-          <p>You choose the scope first. To look at one app only, pick Private and confirm the bound window. In Live mode the authorized area keeps refreshing; close the session when you are done.</p>
+          <summary>Is Aivela just another tool that answers questions?</summary>
+          <p>It can answer questions about what&rsquo;s on your screen, but it can also act: click, type, scroll and move between apps on Windows. You choose whether it only shows you where to click, does the steps inside one app, or takes over the mouse and keyboard with your permission.</p>
+        </details>
+        <details>
+          <summary>Does it watch my screen all the time?</summary>
+          <p>No. You pick the scope before a task starts. Preview only doesn&rsquo;t touch your apps; In-app works inside one window; full-screen control asks for a separate consent. Live sessions keep refreshing only the area you authorised, and stop when you close them.</p>
         </details>
         <details>
           <summary>What might be sent to the cloud?</summary>
-          <p>It depends on the service you choose. Speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control info. Check recipients and scope before starting. The offline demo walks through preset steps only.</p>
+          <p>It depends on the provider you choose. Speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control details. Check the recipients and scope before you start. The offline demo walks through preset steps only.</p>
         </details>
         <details>
           <summary>Can I take over at any moment?</summary>
-          <p>Use the stop button, or press Esc twice while the shortcut is available. Actions already committed to the app may have taken effect. Administrator windows may limit the shortcut — confirm how to stop before testing.</p>
+          <p>Yes &mdash; use the pause or stop button on the task bar, or press Esc twice while the shortcut is available. Actions already committed to an app may have taken effect. Administrator windows can limit the shortcut, so know how you&rsquo;ll stop before you try.</p>
         </details>
         <details>
-          <summary>Is everything free because it is open source?</summary>
-          <p>The source is MIT-licensed. Cloud models may cost money, and support for live voice, vision and tool calls varies by model. Confirm against the version notes.</p>
+          <summary>Is it free?</summary>
+          <p>The source is MIT-licensed and free to use. You may pay your model provider for cloud usage; support for voice, vision and tool calls varies by model. Local models are supported too.</p>
         </details>
         <details>
-          <summary>Will it work in every piece of software?</summary>
-          <p>Different apps expose different control information. Try Guide or Dry-run first. If the target cannot be confirmed, you will be asked to re-select or finish manually.</p>
+          <summary>Will it work in every app?</summary>
+          <p>Apps expose different control information. Try Show me or Preview only first. If the target cannot be confirmed, Aivela will stop and ask you to re-select or finish manually.</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GET STARTED ============ -->
+  <section class="get-wrap" id="get">
+    <div class="wrap">
+      <div class="get-band reveal">
+        <div class="get-copy">
+          <span class="get-kicker">Get started</span>
+          <h2>Give your desktop a hand.</h2>
+          <p>Aivela is an open-source project made for Windows 10 and 11 (x64). Source code, build scripts and a portable package are available on GitHub; a signed installer is still in progress.</p>
+          <div class="get-actions">
+            <a class="btn light" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              Open GitHub
+            </a>
+            <a class="btn outline-light" href="https://github.com/jihanuo/aivela/releases" target="_blank" rel="noopener">View releases</a>
+          </div>
+          <div class="get-pills">
+            <span>MIT open source</span>
+            <span>Windows 10 / 11 x64</span>
+            <span>Source &amp; portable package</span>
+          </div>
+        </div>
+        <div class="get-art" aria-hidden="true">
+          <div class="sail-halo"></div>
+          <img src="assets/logo.svg" alt="">
+        </div>
       </div>
     </div>
   </section>
@@ -305,7 +566,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Aivela</a>
-        <p>An independent open-source project built on Freefall for Windows.</p>
+        <p>Your all-in-one AI assistant for Windows. An independent open-source project built on Freefall for Windows.</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
@@ -316,11 +577,11 @@
           <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE">MIT license</a>
         </div>
         <div class="foot-col">
-          <h4>Sections</h4>
-          <a href="#demo">Demo</a>
-          <a href="#scenes">Scenarios</a>
-          <a href="#tech">How it works</a>
-          <a href="#status">Status</a>
+          <h4>Explore</h4>
+          <a href="#what">What it does</a>
+          <a href="#uses">Everyday uses</a>
+          <a href="#how">How it works</a>
+          <a href="#trust">Peace of mind</a>
         </div>
         <div class="foot-col">
           <h4>Origin &amp; language</h4>

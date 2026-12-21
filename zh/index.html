@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aivela｜能跟上窗口变化的 Windows 桌面助手</title>
-<meta name="description" content="看一段名单录入演示，了解排序改变时怎样找回目标、途中如何改要求，以及继续前怎样核对结果。开源 Windows 语音与屏幕智能体。">
+<title>Aivela｜Windows 上的 AI 全能助手</title>
+<meta name="description" content="Aivela 是装在 Windows 桌面上的 AI 全能助手：看懂屏幕、回答问题、指出按钮在哪，也能在常用软件里帮你把日常小事做完。先预览、再确认，随时可停。">
 <link rel="canonical" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="en" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="zh-Hans" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="x-default" href="https://jihanuo.github.io/aivela/">
-<meta property="og:title" content="Aivela｜能跟上窗口变化的 Windows 桌面助手">
-<meta property="og:description" content="排序改变后重新找到目标；任务中途改要求；继续前先核对已保存的结果。">
+<meta property="og:title" content="Aivela｜Windows 上的 AI 全能助手">
+<meta property="og:description" content="一句话，事情就办了。Aivela 就在你的 Windows 桌面上，看得懂屏幕，也能在常用软件里帮你把日常小事做完。">
 <meta property="og:url" content="https://jihanuo.github.io/aivela/zh/">
 <meta property="og:image" content="https://jihanuo.github.io/aivela/assets/icon-256.png">
 <meta property="og:type" content="website">
@@ -18,20 +18,38 @@
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <link rel="apple-touch-icon" href="../assets/icon-180.png">
 <link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Aivela",
+  "description": "Windows 上的 AI 全能助手。看得懂屏幕，指得出按钮在哪，也能在常用软件里帮你完成日常小事。",
+  "url": "https://jihanuo.github.io/aivela/zh/",
+  "sameAs": ["https://github.com/jihanuo/aivela"],
+  "downloadUrl": "https://github.com/jihanuo/aivela/releases",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11 (x64)",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
 </head>
 <body>
-<div class="bg-glow"></div>
-<div class="bg-grid"></div>
+<div class="bg-soft" aria-hidden="true"></div>
 
 <header class="site">
   <div class="wrap nav">
-    <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">Aivela <small>桌面智能体</small></a>
+    <a class="brand" href="#top">
+      <img src="../assets/logo.svg" alt="">
+      <span>Aivela</span>
+      <small>AI 全能助手</small>
+    </a>
     <nav class="nav-links" aria-label="导航">
-      <a href="#demo">产品演示</a>
-      <a href="#scenes">使用场景</a>
-      <a href="#tech">技术原理</a>
-      <a href="#control">隐私与控制</a>
-      <a href="#status">版本进度</a>
+      <a href="#what">能做什么</a>
+      <a href="#uses">使用场景</a>
+      <a href="#how">怎么用</a>
+      <a href="#trust">放心用</a>
       <a href="#faq">常见问题</a>
     </nav>
     <div class="nav-actions">
@@ -48,252 +66,495 @@
 </header>
 
 <main id="top">
+  <!-- ============ HERO ============ -->
   <section class="hero">
     <div class="wrap hero-grid">
-      <div>
+      <div class="hero-copy">
         <div class="eyebrow">
-          <span class="pill"><span class="dot"></span> 开源 · MIT</span>
-          <span class="pill green"><span class="dot"></span> Windows 10 / 11 x64</span>
+          <span class="pill strong"><span class="dot"></span> 你的 AI 全能助手</span>
+          <span class="pill"><span class="dot"></span> Windows 10 / 11</span>
         </div>
-        <h1>说出下一步，<br><span class="grad">让 Aivela 指给你看。</span></h1>
+        <h1>一句话，<br><span class="grad">事情就办了。</span></h1>
         <p class="lede">
-          选一个 Windows 窗口，问“这里怎么保存？”让助手把位置标出来。想让它动手时，先预览步骤，再决定是否执行。
+          Aivela 就住在你的 Windows 桌面上，是一条随手可用的悬浮条。它看得懂屏幕，找得到按钮，
+          也能在常用软件里帮你把日常小事做完——不打断你正在做的事。
         </p>
         <div class="cta">
-          <a class="btn primary" href="#demo">查看操作示例</a>
-          <a class="btn ghost" href="#status">源码与进度</a>
+          <a class="btn primary" href="#what">看看它能做什么</a>
+          <a class="btn ghost" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">在 GitHub 上查看</a>
         </div>
         <div class="hero-meta">
-          <span>Windows 10 / 11 x64</span>
-          <span>MIT 开源</span>
-          <span>实时语音需兼容的模型服务</span>
+          <span>免费开源</span>
+          <span>云端或本地模型</span>
+          <span>Alt+Shift+Space 随时唤起</span>
         </div>
       </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="mock">
-          <div class="float-chip"><i></i> Guide <kbd>Ctrl+Alt+Space</kbd></div>
-          <div class="mock-window">
-            <div class="m-title">
-              <img src="../assets/logo.svg" alt="">
-              Aivela <span class="tag">Windows</span>
-              <span class="m-status"><i></i> 正在指出 Export</span>
-            </div>
-            <div class="m-body">
-              <div class="m-rail">
-                <span class="on">◈</span>
-                <span>◷</span>
-                <span>⚙</span>
-                <span class="avatar">A</span>
+
+      <div class="hero-art">
+        <div class="hero-stage" id="hero-stage" data-stage="run">
+          <div class="stage-desktop">
+            <div class="stage-window" aria-hidden="true">
+              <div class="win-bar">
+                <span class="win-dots"><i></i><i></i><i></i></span>
+                <span class="win-doc"><img src="../assets/logo.svg" alt=""> 周报.docx</span>
+                <span class="win-tools">
+                  <span class="win-btn">分享</span>
+                  <span class="win-btn export">导出</span>
+                </span>
               </div>
-              <div class="m-main">
-                <div class="m-hero">
-                  <div class="m-hero-top">
-                    <div class="m-avatar"><img src="../assets/logo.svg" alt=""></div>
-                    <div>
-                      <div class="m-name">Aivela <small>GUIDE</small></div>
-                      <div class="m-sub">已圈出导出按钮，最后一步留给你</div>
-                    </div>
-                    <span class="m-live"><i></i> Guide</span>
+              <div class="win-body">
+                <div class="doc-kicker">文档 · Word</div>
+                <h3 class="doc-title">本周进展</h3>
+                <p class="doc-line"><span>1.</span> 完成新版首页初稿，和设计一起过了一遍细节。</p>
+                <p class="doc-line active"><span>2.</span> 跟进客户反馈，整理出三条待办。</p>
+                <p class="doc-line"><span>3.</span> <span class="doc-placeholder">补一句本周总结和下周计划……</span></p>
+                <p class="doc-line doc-new"><span>3.</span> 补充了三条重点和下周计划。</p>
+                <div class="doc-tags"><span>客户反馈</span><span>首页改版</span></div>
+              </div>
+            </div>
+            <div class="stage-taskbar" aria-hidden="true">
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg></span>
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+              <span class="tb-app on"><img src="../assets/logo.svg" alt=""></span>
+              <span class="tb-app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></span>
+              <span class="tb-time">14:32</span>
+            </div>
+
+            <!-- floating stack: one view visible per stage -->
+            <div class="stage-stack">
+              <div class="stage-view" data-view="ask" aria-hidden="true">
+                <div class="mk-card answer">
+                  <div class="mk-card-head">
+                    <b>Aivela</b>
+                    <span class="mk-chip soft">指给我看</span>
                   </div>
-                  <div class="m-input">
-                    <span class="m-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></span>
-                    <span class="ph">&#8220;这里怎么保存？&#8221;</span>
-                    <span class="m-key">Ctrl+Alt+Space</span>
-                    <span class="m-send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></span>
+                  <div class="mk-title">导出在右上角。</div>
+                  <p class="mk-text">点右上角的「导出」，再选「导出为 PDF」就行。我已经帮你圈出来了。</p>
+                </div>
+                <div class="mk-pill bar">
+                  <span class="mk-mark"><img src="../assets/logo.svg" alt=""></span>
+                  <span class="mk-ask">让 Aivela 做点什么…</span>
+                  <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+                </div>
+              </div>
+
+              <div class="stage-view" data-view="run" aria-hidden="true">
+                <div class="mk-pill task">
+                  <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+                  <span class="mk-task-copy">
+                    <b>润色这一周的周报</b>
+                    <small><i class="mk-dot"></i>执行中 · 已完成 2/3 步</small>
+                  </span>
+                  <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+                  <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+                </div>
+              </div>
+
+              <div class="stage-view" data-view="confirm" aria-hidden="true">
+                <div class="mk-card confirm">
+                  <div class="mk-card-head">
+                    <b>需要你的确认</b>
+                    <span class="mk-chip timer">58s</span>
                   </div>
-                  <div class="m-seg"><span>Dry-run</span><span>Background</span><span>Drive</span><span class="on">Guide</span></div>
+                  <div class="mk-title">把周报存成 PDF，并替换旧文件？</div>
+                  <p class="mk-text">只会操作 Word 里当前打开的这份文档。按 Esc 两次可以随时停止。</p>
+                  <div class="mk-actions">
+                    <small>Enter 允许 · Esc 拒绝</small>
+                    <span class="mk-btn ghost">先不用</span>
+                    <span class="mk-btn primary">允许一次</span>
+                  </div>
                 </div>
-                <div class="m-card">
-                  <div class="m-card-head"><b>计划预览</b><span class="m-badge">尚未执行</span></div>
-                  <div class="m-task-title">找到导出入口</div>
-                  <div class="m-note">highlight “Export…” 按钮（就绪）</div>
-                  <div class="m-step"><i>✓</i> read controls of the current window</div>
+                <div class="mk-pill task waiting">
+                  <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+                  <span class="mk-task-copy">
+                    <b>把周报保存为 PDF</b>
+                    <small><i class="mk-dot"></i>等待确认 · 已完成 2/3 步</small>
+                  </span>
+                  <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+                  <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
                 </div>
-                <div class="m-answer"><b>Aivela 回复</b><span>导出在工具栏第三个按钮。</span></div>
-                <div class="m-foot"><span>外部服务：无 · 数据留在本机</span><em>brain verified</em></div>
+              </div>
+
+              <div class="stage-view" data-view="done" aria-hidden="true">
+                <div class="mk-card result">
+                  <div class="mk-card-head">
+                    <b>已完成</b>
+                    <span class="mk-chip done"><i></i>完成</span>
+                  </div>
+                  <div class="mk-title">周报已经更新并保存。</div>
+                  <p class="mk-text">在 周报.docx 里补充了三条重点，并另存了一份副本。</p>
+                  <div class="mk-actions">
+                    <span class="mk-btn ghost">查看回执</span>
+                    <span class="mk-btn ghost">再用一次</span>
+                    <span class="mk-spacer"></span>
+                    <span class="mk-btn ghost">关闭</span>
+                  </div>
+                </div>
+                <div class="mk-pill bar">
+                  <span class="mk-mark"><img src="../assets/logo.svg" alt=""></span>
+                  <span class="mk-ask">让 Aivela 做点什么…</span>
+                  <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+                </div>
               </div>
             </div>
           </div>
-          <div class="m-confirm">
-            <div class="m-confirm-body">
-              <div class="m-confirm-top"><span>♢ 由你决定</span><span class="t">仅引导</span></div>
-              <div class="m-confirm-sum">最后一步点击永远是你的</div>
-              <div class="m-confirm-btns"><span class="m-cancel">先不用</span><span class="m-approve">明白了</span></div>
+
+          <div class="stage-tabs" role="tablist" aria-label="示例状态">
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="ask">问一句</button>
+            <button type="button" role="tab" aria-selected="true" data-stage-tab="run">让它做</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="confirm">先确认</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="done">完成了</button>
+          </div>
+          <p class="stage-note">点击切换预览 · 画面与内容均为示例</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROMISE ROW ============ -->
+  <section class="promise-wrap">
+    <div class="wrap">
+      <div class="promise-row">
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div><b>不用学新软件</b><span>桌面底部的一条小悬浮条。点一下，或按 Alt+Shift+Space。</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+          <div><b>看得懂屏幕</b><span>回答屏幕上的问题，也能指出按钮在哪。</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div><b>真的会动手</b><span>在你的常用软件里把步骤做完，进度看得见，随时能暂停。</span></div>
+        </div>
+        <div class="promise reveal">
+          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <div><b>分寸感在线</b><span>先预览，再行动；关键一步等你点头，随时可以叫停。</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ WHAT IT DOES ============ -->
+  <section class="block" id="what">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">就在你手边</span>
+        <h2>它不抢戏，只在你需要时搭把手。</h2>
+        <p>不用换工作台，也不用重新学一套操作。Aivela 就待在你正在用的窗口旁边，你需要时说一声。</p>
+      </div>
+
+      <div class="bento">
+        <article class="bento-card reveal">
+          <div class="bento-copy">
+            <span class="bento-tag">简单上手</span>
+            <h3>说一声，或者打一句</h3>
+            <p>点一下悬浮条，或按 <kbd>Alt+Shift+Space</kbd>。用平常说话的方式交代就行，不用记命令。</p>
+          </div>
+          <div class="bento-art art-bar" aria-hidden="true">
+            <div class="mk-pill bar">
+              <span class="mk-mark"><img src="../assets/logo.svg" alt=""></span>
+              <span class="mk-ask">让 Aivela 做点什么…</span>
+              <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
             </div>
+            <div class="art-key"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>Space</kbd><span>随时唤起</span></div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal sky">
+          <div class="bento-copy">
+            <span class="bento-tag">看懂当前窗口</span>
+            <h3>先看清，再动手</h3>
+            <p>按钮、输入框、列表、表格——Aivela 会先看清当前窗口里有什么，再决定下一步。</p>
+          </div>
+          <div class="bento-art art-scan" aria-hidden="true">
+            <div class="scan-window">
+              <span class="scan-line"><i></i><b>导出</b><em></em></span>
+              <span class="scan-line"><i></i><b>另存为 PDF</b><em></em></span>
+              <span class="scan-line on"><i></i><b>分享</b><span class="scan-ring"></span></span>
+            </div>
+            <div class="scan-cursor"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 7-6 2-2 6L5 3z"/></svg></div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal mint">
+          <div class="bento-copy">
+            <span class="bento-tag">在原软件里完成</span>
+            <h3>活儿在软件里干完</h3>
+            <p>打开文件、填表、排序、整理附件，都在你原来的软件里完成，有时连鼠标都不用挪开。</p>
+          </div>
+          <div class="bento-art art-task" aria-hidden="true">
+            <div class="mk-pill task">
+              <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+              <span class="mk-task-copy">
+                <b>整理十月报销单</b>
+                <small><i class="mk-dot"></i>执行中 · 已完成 2/3 步</small>
+              </span>
+              <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
+              <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+            </div>
+            <div class="art-steps">
+              <span class="done"><i>✓</i>读取表格</span>
+              <span class="done"><i>✓</i>按日期排序</span>
+              <span class="now"><i></i>标出超过 500 的行</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card reveal">
+          <div class="bento-copy">
+            <span class="bento-tag">不用猜</span>
+            <h3>进度和结果，都说明白</h3>
+            <p>做事时有一条进度，完成后有一句结果和一份可回看的回执，不用猜它干了什么。</p>
+          </div>
+          <div class="bento-art art-result" aria-hidden="true">
+            <div class="mk-card result compact">
+              <div class="mk-card-head">
+                <b>已完成</b>
+                <span class="mk-chip done"><i></i>完成</span>
+              </div>
+              <div class="mk-title">十月报销单整理好了。</div>
+              <p class="mk-text">12 条记录已按日期排好 · 3 条超过 500 的记录已标出。</p>
+              <div class="mk-actions">
+                <span class="mk-btn ghost">查看回执</span>
+                <span class="mk-btn ghost">再用一次</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ EVERYDAY USES ============ -->
+  <section class="block tint" id="uses">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">日常用法</span>
+        <h2>一天里那些顺手的小事</h2>
+        <p>下面这些，都可以顺手交给它。具体支持情况取决于你常用的软件和你选择的模型。</p>
+      </div>
+
+      <div class="use-grid">
+        <article class="use-card reveal">
+          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M9 10v10M15 10v10"/></svg></span>
+          <h3>整理表格</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“把这张表按日期排好，超过 500 的行标出来。”</p>
+          <p class="use-desc">在表格软件里替你选中、排序、再核对一遍。</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+          <h3>新软件里找按钮</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“这个怎么导出 PDF？”</p>
+          <p class="use-desc">圈出控件，告诉你下一步点哪里；最后一下留给你。</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span>
+          <h3>把要点写进文档</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“把这段记录整理成三条要点，放进周报。”</p>
+          <p class="use-desc">帮你归拢内容，写到该去的地方。</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/><path d="M7 9h6M7 13h4"/></svg></span>
+          <h3>问问屏幕上的事</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“这页改了什么？哪几条和我有关？”</p>
+          <p class="use-desc">看懂当前窗口，直接给你重点。</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/></svg></span>
+          <h3>在软件之间搬东西</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“把邮件里的附件存到项目文件夹。”</p>
+          <p class="use-desc">在几个窗口之间来回跑的活，交给它。</p>
+        </article>
+        <article class="use-card reveal">
+          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2.5"/></svg></span>
+          <h3>重复的小操作</h3>
+          <p class="try-line"><img src="../assets/logo.svg" alt="">“把今天下载的图片按日期归档。”</p>
+          <p class="use-desc">同样的流程替你重复，进度就在条上。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS ============ -->
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">怎么用</span>
+        <h2>三步，就会用。</h2>
+        <p>复杂的部分藏在后面，你只管说要做什么，剩下的一直在掌控里。</p>
+      </div>
+
+      <div class="steps">
+        <div class="step reveal">
+          <span class="step-num">1</span>
+          <h3>跟它说一声</h3>
+          <p>点一下悬浮条，或按 <kbd>Alt+Shift+Space</kbd>。像平时说话一样交代一句，打字也行——不用离开正在用的软件。</p>
+        </div>
+        <div class="step reveal">
+          <span class="step-num">2</span>
+          <h3>它先核对，再动手</h3>
+          <p>Aivela 会看清当前窗口、想好步骤，然后在你正在用的软件里做完。进度一直显示在一条小悬浮条上。</p>
+        </div>
+        <div class="step reveal">
+          <span class="step-num">3</span>
+          <h3>你一直知情，也一直说了算</h3>
+          <p>关键操作会等你点头；做完有一句明白的结果和一份回执；任何时候都能接手。</p>
+        </div>
+      </div>
+
+      <div class="reorder-wrap">
+        <div class="reorder-copy reveal">
+          <span class="kicker">窗口变了也不怕</span>
+          <h2>窗口变了，也不会点错。</h2>
+          <p>排序变了、页面刷新了、按钮挪了位置——Aivela 每次点击前都会重新确认目标，落在同一条记录上，而不是照着旧位置乱点。遇到拿不准的情况，它会停下来问你。</p>
+          <ul class="mini-ticks">
+            <li>每次刷新后重新确认目标</li>
+            <li>临时改主意，不会闷头往下做</li>
+            <li>做过什么，都有回执可查</li>
+          </ul>
+        </div>
+
+        <div class="reorder-card reveal" id="reorder-demo"
+             data-note-asc="目标：02 海棠。当前按编号升序排列。"
+             data-note-pending="正在重新确认名称和编号……"
+             data-note-shuffled="顺序变了：02 海棠现在排在最后。它核对了名称和编号，找到的还是同一条记录。"
+             data-note-restored="恢复升序：02 海棠回到第二位，仍是同一条记录。"
+             data-note-dup="两条记录同名，又没有稳定编号：Aivela 停了下来，等你来选。">
+          <div class="demo-window">
+            <div class="demo-bar">
+              <span class="win-dots"><i></i><i></i><i></i></span>
+              <span class="win-doc"><img src="../assets/logo.svg" alt=""> 名单.xlsx</span>
+              <span class="win-chip">示例</span>
+            </div>
+            <div class="demo-list" id="demo-list" aria-live="polite">
+              <div class="dl-row" data-id="01" data-name="青竹"><span class="dl-id">01</span><span class="dl-name">青竹</span></div>
+              <div class="dl-row hit" data-id="02" data-name="海棠"><span class="dl-id">02</span><span class="dl-name">海棠</span></div>
+              <div class="dl-row" data-id="03" data-name="白露"><span class="dl-id">03</span><span class="dl-name">白露</span></div>
+              <div class="dl-row" data-id="04" data-name="云杉"><span class="dl-id">04</span><span class="dl-name">云杉</span></div>
+              <div class="dl-row" data-id="05" data-name="晴川"><span class="dl-id">05</span><span class="dl-name">晴川</span></div>
+            </div>
+          </div>
+          <p class="demo-note" id="demo-note">目标：02 海棠。当前按编号升序排列。</p>
+          <div class="demo-actions">
+            <button type="button" class="btn primary small" id="demo-shuffle">换个顺序试试</button>
+            <button type="button" class="btn ghost small" id="demo-same-name">出现同名怎么办？</button>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="demo">
+  <!-- ============ PEACE OF MIND ============ -->
+  <section class="block tint" id="trust">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">主展示 · 交互示意</div>
-        <h2>名单重新排过，刚才那条还能找到。</h2>
-        <p>重新排序后，Aivela 会再次核对目标并落在同一条记录上，你不用再指一次。用下面的示例数据亲自试试。</p>
+      <div class="sec-head center reveal">
+        <span class="kicker">放心用</span>
+        <h2>好帮手，也有分寸。</h2>
+        <p>好用是一回事，让人放心是另一回事。这些限制写在本机代码里，不是一句口号。</p>
       </div>
-      <div class="demo-play reveal">
-        <div class="demo-list" id="demo-list" aria-live="polite">
-          <div class="dl-row"><span class="dl-id">01</span><span class="dl-name">青竹</span></div>
-          <div class="dl-row hit"><span class="dl-id">02</span><span class="dl-name">海棠</span></div>
-          <div class="dl-row"><span class="dl-id">03</span><span class="dl-name">白露</span></div>
-          <div class="dl-row"><span class="dl-id">04</span><span class="dl-name">云杉</span></div>
-          <div class="dl-row"><span class="dl-id">05</span><span class="dl-name">晴川</span></div>
-        </div>
-        <p class="demo-note" id="demo-note">目标：02 海棠。当前按编号升序排列。</p>
-        <div class="demo-actions">
-          <button type="button" class="btn primary small" id="demo-shuffle">换个排序试试</button>
-          <button type="button" class="btn ghost small" id="demo-same-name">出现同名项目会怎样？</button>
-        </div>
-        <p class="demo-tag">交互示意 · 使用示例数据；不需要授权屏幕或麦克风。</p>
-      </div>
-    </div>
-  </section>
 
-  <section class="block" id="scenes">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">使用场景</div>
-        <h2>四种开始任务的方式</h2>
-        <p>每个场景都写明 Aivela 做什么、什么始终在你手里。</p>
+      <div class="trust-grid">
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+          <div>
+            <h3>先预览，再行动</h3>
+            <p>默认只看计划，不碰你的软件。要它真正动手，需要你另外切换。</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <div>
+            <h3>关键一步，等你点头</h3>
+            <p>发送、删除、付款这类不好撤回的操作，会停下来弹一张确认卡。不点允许，就不会执行。</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+          <div>
+            <h3>随时叫停</h3>
+            <p>任务条上一直有暂停和停止。连按两次 Esc，按键、朗读和待确认事项都会立刻停下。</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+          <div>
+            <h3>数据留在你手里</h3>
+            <p>只看你允许的窗口，密码框不读取；密钥存在 Windows 凭据管理器里，不收集遥测。</p>
+          </div>
+        </div>
       </div>
-      <div class="features">
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
-          <h3>第一次用这个软件？让它指路</h3>
-          <p>引导模式下，Aivela 圈出你要找的控件；最后一步点击永远留给你。</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9.5"/></svg></div>
-          <h3>先看计划，再决定是否执行</h3>
-          <p>Dry-run 对照当前窗口列出每一步。切换执行模式需要单独发出新的指令。</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-          <h3>关键一步，等你点头</h3>
-          <p>确认卡写明将要执行的动作。点取消或让倒计时结束，这一步就不会执行。</p>
-        </div>
-        <div class="feature reveal">
-          <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="2.5"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg></div>
-          <h3>先离线体验，再接模型</h3>
-          <p>离线 Demo 无需密钥即可走完整流程；真实语音与自主任务需另行配置可用的模型服务。</p>
+
+      <div class="models-strip reveal">
+        <span class="models-lead">常用的模型，都能接着用</span>
+        <div class="models-chips">
+          <span>DeepSeek</span><span>OpenAI</span><span>Claude</span><span>Gemini</span><span>通义千问</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="tech">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">技术原理</div>
-        <h2>它怎么知道下一步该核对哪里</h2>
-        <p>先用三句话说明白，机制与证据放在展开区。</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar reveal">
-          <span class="pnum">01 — 变化</span>
-          <h3>持续构建桌面状态</h3>
-          <p>在授权应用中，焦点、结构与属性变化会更新当前窗口和可操作控件。控件表编号只在当前表内有效，每次点击前都会重新核对。</p>
-        </div>
-        <div class="pillar reveal">
-          <span class="pnum">02 — 对话与任务分开</span>
-          <h3>边聊边推进</h3>
-          <p>Live 负责交流，执行后端推进任务。修改要求时冻结后续写入，确认新版计划后再继续；指令送达、排队、生效分别显示。</p>
-        </div>
-        <div class="pillar reveal">
-          <span class="pnum">03 — 核验</span>
-          <h3>操作记录与恢复核验</h3>
-          <p>每个动作都带状态记录。重启后未完成项被分类——跳过、执行、观察或需人工——Aivela 先问你，再碰应用。</p>
-        </div>
-      </div>
-      <details class="fold reveal">
-        <summary>查看技术细节与证据</summary>
-        <ul class="ticks">
-          <li><b>状态更新与目标解析</b>：<a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/desktop_state/store.py">desktop_state/store.py</a> · <a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/desktop_state/entities.py">entities.py</a></li>
-          <li><b>任务控制</b>（暂停 / 修改 / 恢复 / 停止）：<a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/tasks/controller.py">tasks/controller.py</a></li>
-          <li><b>恢复判定</b>：<a href="https://github.com/jihanuo/aivela/blob/main/src/aivela/tasks/recovery.py">tasks/recovery.py</a></li>
-          <li><b>控件表约束</b>（共享 Freefall 核心）：<a href="https://github.com/jihanuo/freefall-windows/blob/main/src/freefall/elements.py">freefall/elements.py</a></li>
-        </ul>
-      </details>
-    </div>
-  </section>
-
-  <section class="block" id="control">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">隐私与控制</div>
-        <h2>你决定它能看到哪里、能做到哪一步</h2>
-        <p>以下每条都由本机代码执行，而不是写在服务条款里。</p>
-      </div>
-      <div class="safety-grid">
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>限定范围</b><span>先选应用窗口；Private 绑定单个实例并遮罩其余内容；密码字段不进入控件表。</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>先看计划、再确认</b><span>Dry-run 默认开启；执行模式与风险动作各自需要单独授权。</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>随时接手</b><span>Esc 连按两次或停止按钮：释放按住的键、停止朗读、清掉待确认卡片。</span></div></div>
-        <div class="safety-item reveal"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg></div><div><b>无遥测</b><span>是否离开本机，取决于你选择的模型服务和你批准的接收方。</span></div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="status">
-    <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">版本进度</div>
-        <h2>今天能试什么？</h2>
-        <p>同一份三态版本表也放在 README。没有构建或实录证明的能力，不会被标成已发布。</p>
-      </div>
-      <div class="status-grid">
-        <div class="status-card reveal">
-          <span class="tag plan">源码预览</span>
-          <h3>已开放源码</h3>
-          <p>应用、运行时、任务控制与恢复均已实现并通过离线测试；构建脚本与文档公开，暂无签名安装包。</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag warn">验证中</span>
-          <h3>中断与恢复</h3>
-          <p>任务中途改要求、重启后核对未完成工作已有测试与夹具覆盖；真机实录待补。</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag plan">开发中</span>
-          <h3>打包与打磨</h3>
-          <p>签名安装包、多显示器覆盖层、更丰富的绘制语法与更顺的 Live 回路。</p>
-        </div>
-        <div class="status-card reveal">
-          <span class="tag open">开放</span>
-          <h3>MIT 许可</h3>
-          <p>审计代码、自带模型、本地运行。欢迎在 <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub</a> 贡献与提 issue。</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
+  <!-- ============ FAQ ============ -->
   <section class="block" id="faq">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <div class="kicker">常见问题</div>
+      <div class="sec-head center reveal">
+        <span class="kicker">常见问题</span>
         <h2>直接回答</h2>
       </div>
       <div class="faq reveal">
         <details open>
-          <summary>它会一直看我的桌面吗？</summary>
-          <p>使用前先选好范围。需要只看一个应用时，选择 Private 并确认绑定的窗口。实时模式下会持续获取授权范围内的画面；结束后关闭对应会话。</p>
+          <summary>它和只会回答问题的工具，有什么不一样？</summary>
+          <p>它可以回答屏幕上的问题，但不止于此：它还能点击、输入、滚动，在 Windows 的软件之间把事做完。你可以让它只指出位置，也可以在某个软件里替你操作，或者在你授权后接管鼠标键盘。</p>
+        </details>
+        <details>
+          <summary>它会一直看着我的屏幕吗？</summary>
+          <p>不会。开始前你先选好范围：仅预览不会碰软件，应用内只在一个窗口里工作，控制整台电脑需要单独授权。实时语音或持续看屏时，也只刷新你允许的区域，关闭后就停止。</p>
         </details>
         <details>
           <summary>哪些内容可能发到云端？</summary>
-          <p>取决于你选择的服务。语音识别可能收到音频，视觉模型可能收到屏幕画面，规划模型可能收到任务文字与控件信息。使用前查看接收方和范围。离线 Demo 只演示预设流程。</p>
+          <p>取决于你选的服务。语音识别可能收到音频，看图的服务可能收到屏幕内容，规划步骤的服务可能收到任务文字和窗口控件信息。开始前可以查看接收方和范围。离线示例只走预设步骤。</p>
         </details>
         <details>
           <summary>我可以随时接手吗？</summary>
-          <p>可以按停止按钮，或在快捷键可用时连按两次 Esc。已经提交给应用的操作可能生效。Windows 管理员窗口可能限制快捷键，测试前先确认停止方式。</p>
+          <p>可以。点任务条上的暂停或停止，或在快捷键可用时连按两次 Esc。已经提交给软件的操作可能已经生效。管理员窗口可能限制快捷键，测试前先确认停止方式。</p>
         </details>
         <details>
-          <summary>开源就能免费用所有功能吗？</summary>
-          <p>源码按 MIT 许可开放。云模型可能收费，实时语音、图像与工具调用的支持情况因模型而异。请按版本说明确认。</p>
+          <summary>它免费吗？</summary>
+          <p>源码按 MIT 许可开放，免费使用。如果用云端模型，服务商可能按用量收费；语音、看图、工具调用等能力因模型而异；也支持本地模型。</p>
         </details>
         <details>
-          <summary>能在所有软件里操作吗？</summary>
-          <p>不同软件开放的控件信息不同。先在引导或预览模式下试一下。目标无法确认时，需要你重新选择或手动完成。</p>
+          <summary>所有软件都能用吗？</summary>
+          <p>不同软件开放的控件信息不一样。建议先用「指给我看」或「仅预览」试试。目标无法确认时，Aivela 会停下来，请你重新选择或手动完成。</p>
         </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GET STARTED ============ -->
+  <section class="get-wrap" id="get">
+    <div class="wrap">
+      <div class="get-band reveal">
+        <div class="get-copy">
+          <span class="get-kicker">现在开始</span>
+          <h2>把电脑里的小事，交给它。</h2>
+          <p>Aivela 是面向 Windows 10 / 11（x64）的开源项目。源码、构建脚本和便携打包版本都在 GitHub 上，签名安装包还在准备中。</p>
+          <div class="get-actions">
+            <a class="btn light" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              前往 GitHub
+            </a>
+            <a class="btn outline-light" href="https://github.com/jihanuo/aivela/releases" target="_blank" rel="noopener">查看 Releases</a>
+          </div>
+          <div class="get-pills">
+            <span>MIT 开源</span>
+            <span>Windows 10 / 11 x64</span>
+            <span>源码与便携版</span>
+          </div>
+        </div>
+        <div class="get-art" aria-hidden="true">
+          <div class="sail-halo"></div>
+          <img src="../assets/logo.svg" alt="">
+        </div>
       </div>
     </div>
   </section>
@@ -304,7 +565,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">Aivela</a>
-        <p>基于 Freefall for Windows 的独立开源项目。</p>
+        <p>Windows 上的 AI 全能助手。基于 Freefall for Windows 的独立开源项目。</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
@@ -315,11 +576,11 @@
           <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE">MIT 许可证</a>
         </div>
         <div class="foot-col">
-          <h4>栏目</h4>
-          <a href="#demo">产品演示</a>
-          <a href="#scenes">使用场景</a>
-          <a href="#tech">技术原理</a>
-          <a href="#status">版本进度</a>
+          <h4>了解</h4>
+          <a href="#what">能做什么</a>
+          <a href="#uses">使用场景</a>
+          <a href="#how">怎么用</a>
+          <a href="#trust">放心用</a>
         </div>
         <div class="foot-col">
           <h4>来源与语言</h4>
