@@ -179,6 +179,67 @@ async def main_checks(tmp: pathlib.Path):
         assert filtered == 0, "full-colour logo images still filtered into avatars"
         await shot(ws, "home-light.png", 210)
 
+        # 1b. Sprint 2: user-language mode labels, scope summary and a Task Run
+        # View driven by the new `run` snapshot shape (synthetic UI state here;
+        # the backend contract is covered by the Python/Rust unit tests).
+        modes = json.loads(await eval_js(ws, "JSON.stringify(Array.from(document.querySelectorAll('#modes button')).map(b => b.textContent))", 211))
+        assert modes == ["Preview only", "In-app", "Control PC", "Show me"], modes
+        scope = await eval_js(ws, "document.getElementById('scopeSummary').textContent", 212)
+        assert "In-app" in scope and "Notepad" in scope, scope
+        await eval_js(ws, """(() => {
+          const now = Date.now() / 1000;
+          S.desktop = Object.assign({}, S.desktop || {}, {
+            task: { id: 'ui-run-1', revision: 2, phase: 'running' },
+            task_phase: 'running',
+            capabilities: { pause: true, resume: true, revise: true, cancel: true }
+          });
+          S.run = {
+            id: 'ui-run-1', revision: 2, phase: 'running', title: 'Type hello in Notepad',
+            app: 'Notepad', mode: 'background', started_at: now - 18, updated_at: now,
+            finished_at: null, verified_count: 2, total: 3, last_error: '', result_summary: '',
+            steps: [
+              { action_id: 'a1', operation: 'observe:uia', status: 'succeeded', revision: 0, evidence: { count: 4 }, updated_at: now },
+              { action_id: 'a2', operation: 'act:mcp', status: 'succeeded', revision: 1, evidence: { text: 'hello' }, updated_at: now },
+              { action_id: 'a3', operation: 'verify:screen', status: 'running', revision: 2, evidence: {}, updated_at: now }
+            ]
+          };
+          renderHome();
+          return true;
+        })()""", 213)
+        run = json.loads(await eval_js(ws, """JSON.stringify({
+          title: (document.querySelector('#taskCard .run-card .task-title') || {}).textContent,
+          phase: (document.querySelector('#taskCard .run-phase') || {}).textContent,
+          steps: document.querySelectorAll('#taskCard .tstep').length,
+          evidence: Array.from(document.querySelectorAll('#taskCard .evidence-chip')).map(e => e.textContent),
+          actions: Array.from(document.querySelectorAll('#taskCard .run-actions [data-act]')).map(e => e.dataset.act),
+          placeholder: document.getElementById('cmdInput').placeholder
+        })""", 214))
+        assert run["title"] == "Type hello in Notepad", run
+        assert "Working" in run["phase"], run
+        assert run["steps"] == 3, run
+        assert any("2 / 3 verified" in e for e in run["evidence"]), run
+        assert {"task-pause", "task-revise", "task-cancel"}.issubset(set(run["actions"])), run
+        assert "progress" in run["placeholder"].lower(), run
+        await shot(ws, "run-view-light.png", 215)
+        await eval_js(ws, """(() => {
+          const now = Date.now() / 1000;
+          S.desktop.task = { id: 'ui-run-1', revision: 2, phase: 'completed' };
+          S.desktop.task_phase = 'completed';
+          S.run = Object.assign({}, S.run, { phase: 'completed', finished_at: now, result_summary: 'Typed hello in Notepad and verified the text.' });
+          renderHome();
+          return true;
+        })()""", 216)
+        done = json.loads(await eval_js(ws, """JSON.stringify({
+          result: (document.querySelector('#taskCard .run-result-text') || {}).textContent,
+          actions: Array.from(document.querySelectorAll('#taskCard .run-result-actions [data-act]')).map(e => e.dataset.act),
+          activeActions: document.querySelectorAll('#taskCard .run-actions [data-act]').length
+        })""", 217))
+        assert "verified the text" in (done["result"] or ""), done
+        assert "run-again" in done["actions"] and "run-dismiss" in done["actions"], done
+        assert done["activeActions"] == 0, done
+        await shot(ws, "run-done-light.png", 218)
+        await eval_js(ws, "S.run = null; S.desktop.task = null; S.desktop.task_phase = null; dismissedRunKey = ''; renderHome(); true", 219)
+
         # 2. Theme toggle must round-trip through Rust settings (not snap back).
         await eval_js(ws, "document.getElementById('themeBtn').click(); true", 220)
         ok = False
@@ -290,7 +351,7 @@ async def amain(update_baseline: bool) -> int:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="aivela-ui-snap-"))
     try:
         await main_checks(tmp)
-        names = ["home-light.png", "home-dark.png", "settings-light.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png"]
+        names = ["home-light.png", "run-view-light.png", "run-done-light.png", "home-dark.png", "settings-light.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png"]
         compare_baseline(names, update_baseline)
         print("UI checks passed; snapshots in", OUT)
         return 0

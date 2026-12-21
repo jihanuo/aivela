@@ -791,3 +791,31 @@ def test_observe_carries_the_authorized_desktop_controls(tmp_path):
         assert controls[0]["rect"] == [100, 80, 80, 30]
 
     asyncio.run(go())
+
+def test_status_exposes_run_view_metadata_and_steps(tmp_path):
+    async def go():
+        server, controller, runtime, backend = await _started(tmp_path)
+        try:
+            client = _client(server)
+            await controller.confirm_plan("t1", True)
+            out = await client.act(["click"])
+            assert out == ["click (ok)"]
+            view = await client.status(task_id="t1")
+            task = view["task"]
+            assert task["id"] == "t1" and task["phase"] == RUNNING
+            assert isinstance(task["started_at"], float) and task["started_at"] > 0
+            assert "result_summary" in task and "last_error" in task
+            assert task["finished_at"] is None
+            steps = view["steps"]
+            assert steps and steps[-1]["operation"] == "act:mcp"
+            assert steps[-1]["status"] == "succeeded"
+            assert steps[-1]["evidence"]["result_count"] == 1
+            await client.cancel("t1", revision=0)
+            done = await client.status(task_id="t1")
+            assert done["task"]["phase"] == "cancelled"
+            assert done["task"]["finished_at"] is not None
+            assert done["task"]["result_summary"] == "Cancelled"
+        finally:
+            await server.stop()
+
+    asyncio.run(go())

@@ -49,8 +49,49 @@ fn find_dll(profile_dir: &Path, build_dir: &Path) -> Option<PathBuf> {
     beside.is_file().then_some(beside)
 }
 
+/// Assemble the single-file Manager HTML from the shell and its CSS/JS
+/// modules, so the release binary stays one offline `include_str!` string
+/// without needing a Node build chain.
+fn build_main_html(out: &Path) {
+    let ui = Path::new("ui");
+    let shell = match fs::read_to_string(ui.join("index.html")) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("cargo:warning=cannot read ui/index.html: {e}");
+            return;
+        }
+    };
+    let css = fs::read_to_string(ui.join("app.css")).unwrap_or_default();
+    let mut js = String::new();
+    for name in [
+        "core.js", "home.js", "history.js", "settings.js", "onboarding.js", "modals.js", "events.js",
+    ] {
+        match fs::read_to_string(ui.join("js").join(name)) {
+            Ok(part) => {
+                js.push_str(&part);
+                if !js.ends_with('\n') {
+                    js.push('\n');
+                }
+            }
+            Err(e) => println!("cargo:warning=cannot read ui/js/{name}: {e}"),
+        }
+    }
+    let html = shell.replace("/*__APP_CSS__*/", &css).replace("//__APP_JS__", &js);
+    if let Err(e) = fs::write(out.join("main.html"), html) {
+        println!("cargo:warning=cannot write main.html: {e}");
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=ui/index.html");
+    println!("cargo:rerun-if-changed=ui/app.css");
+    println!("cargo:rerun-if-changed=ui/js/core.js");
+    println!("cargo:rerun-if-changed=ui/js/home.js");
+    println!("cargo:rerun-if-changed=ui/js/history.js");
+    println!("cargo:rerun-if-changed=ui/js/settings.js");
+    println!("cargo:rerun-if-changed=ui/js/onboarding.js");
+    println!("cargo:rerun-if-changed=ui/js/modals.js");
+    println!("cargo:rerun-if-changed=ui/js/events.js");
     println!("cargo:rerun-if-changed=ui/confirm.html");
     println!("cargo:rerun-if-changed=ui/overlay.html");
     println!("cargo:rerun-if-changed=assets/icon-48.rgba");
@@ -58,6 +99,7 @@ fn main() {
 
     let Ok(out) = env::var("OUT_DIR") else { return };
     let out = PathBuf::from(out);
+    build_main_html(&out);
     // target/<profile>/build/<crate>-<hash>/out
     let Some(build_dir) = out.parent().and_then(|p| p.parent()) else {
         return;

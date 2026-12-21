@@ -42,14 +42,14 @@ use audio::Mic;
 use brain::BrainHandle;
 use hotkey::{Hotkey, HotkeyEvent, HotkeyMonitor};
 use interaction::{ControlKind, InteractionEvent, Notice, Surface, TaskPhase, TaskView};
-use session::{AppInfo, Capabilities as TaskCaps, Configure, SessionEvent, TaskOp, UiCommand};
+use session::{AppInfo, Capabilities as TaskCaps, Configure, ExternalTask, SessionEvent, TaskOp, UiCommand};
 use settings::{
     KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, set_launch_at_login,
     settings_for_ui, store_key,
 };
 use tray::{Tray, TrayEvent};
 
-const MAIN_HTML: &str = include_str!("../ui/index.html");
+const MAIN_HTML: &str = include_str!(concat!(env!("OUT_DIR"), "/main.html"));
 const CONFIRM_HTML: &str = include_str!("../ui/confirm.html");
 const OVERLAY_HTML: &str = include_str!("../ui/overlay.html");
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon-48.rgba");
@@ -131,6 +131,8 @@ struct UiState {
     tasks: Vec<TaskUi>,
     current_task: Option<String>,
     steps: Vec<StepUi>,
+    /// Rich external Task Run View from the Aivela bridge (None for native).
+    run: Option<ExternalTask>,
     say: String,
     entries: Vec<EntryUi>,
     apps: Vec<AppInfo>,
@@ -162,6 +164,7 @@ impl UiState {
             tasks: Vec::new(),
             current_task: None,
             steps: Vec::new(),
+            run: None,
             say: String::new(),
             entries: Vec::new(),
             apps: Vec::new(),
@@ -233,6 +236,7 @@ impl UiState {
             "tasks": self.tasks,
             "current_task": self.current_task,
             "steps": self.steps,
+            "run": self.run,
             "say": self.say,
             "entries": self.entries,
             "apps": self.apps,
@@ -1244,6 +1248,9 @@ fn main() {
                                 state.current_task = Some(id);
                             }
                         }
+                        SessionEvent::TaskRun(task) => {
+                            state.run = task;
+                        }
                         SessionEvent::Label { label, detail } => {
                             if let Some(d) = detail {
                                 state.session_detail = d;
@@ -1710,6 +1717,7 @@ fn main() {
                                 }
                                 state.entry("user", text.clone());
                                 state.steps.clear();
+                                state.run = None;
                                 state.say.clear();
                                 state.current_task = None;
                                 let _ = session_tx.send(UiCommand::Submit(text));
@@ -1906,6 +1914,7 @@ fn main() {
                             if !text.is_empty() {
                                 state.entry("user", text.clone());
                                 state.steps.clear();
+                                state.run = None;
                                 state.say.clear();
                                 state.current_task = None;
                                 let _ = session_tx.send(UiCommand::Submit(text));

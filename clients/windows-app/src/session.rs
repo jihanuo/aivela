@@ -96,9 +96,21 @@ impl Capabilities {
     }
 }
 
+/// One journal-backed action of an external task, for the Task Run View.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct TaskStep {
+    pub action_id: String,
+    pub operation: String,
+    pub status: String,
+    pub revision: u64,
+    pub evidence: Option<Value>,
+    pub updated_at: f64,
+}
+
 /// A task state published by an external brain (the Aivela bridge), the same
-/// fields as [`SessionEvent::TaskState`]. The bridge fills it from the
-/// controller's `status` value and sends [`UiCommand::PublishTask`].
+/// fields as [`SessionEvent::TaskState`], plus the run-view metadata from the
+/// controller's `status` value (timestamps, app/mode, result summary and
+/// journal steps). The bridge sends it through [`UiCommand::PublishTask`].
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ExternalTask {
     pub id: String,
@@ -107,6 +119,22 @@ pub struct ExternalTask {
     pub title: String,
     pub verified_count: Option<u64>,
     pub total: Option<u64>,
+    #[serde(default)]
+    pub app: Option<String>,
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub started_at: Option<f64>,
+    #[serde(default)]
+    pub updated_at: Option<f64>,
+    #[serde(default)]
+    pub finished_at: Option<f64>,
+    #[serde(default)]
+    pub last_error: String,
+    #[serde(default)]
+    pub result_summary: String,
+    #[serde(default)]
+    pub steps: Vec<TaskStep>,
 }
 
 /// One overlay instruction for the annotation webview (contract section 9).
@@ -299,6 +327,9 @@ pub enum SessionEvent {
         /// task updates.
         source: String,
     },
+    /// The richer Task Run View of an external task (same source as TaskState;
+    /// None when there is no external task).
+    TaskRun(Option<ExternalTask>),
     /// Answer to a [`UiCommand::TaskControl`]. `accepted` means the
     /// controller was called; it does not mean the op is done.
     TaskControl {
@@ -869,6 +900,7 @@ impl Worker {
             UiCommand::PublishTask(task) => {
                 match task {
                     Some(t) => {
+                        self.emit(SessionEvent::TaskRun(Some(t.clone())));
                         let terminal = matches!(
                             t.phase.as_str(),
                             "done" | "completed" | "failed" | "cancelled" | "canceled" | "stopped" | "aborted"
@@ -904,6 +936,7 @@ impl Worker {
                         // match a newly published one. If the last live task
                         // vanished without a terminal phase, tell the UI it
                         // is unknown instead of leaving a stale view.
+                        self.emit(SessionEvent::TaskRun(None));
                         let previous = self.external_task.take();
                         let was_live = self.external_task.is_none()
                             && !matches!(
@@ -1469,6 +1502,7 @@ impl Worker {
     /// bridge endpoint, disable the capabilities and make a live external
     /// task visibly unknown instead of leaving the last view in place.
     fn runtime_stopped(&mut self, generation: Option<u64>) {
+        self.emit(SessionEvent::TaskRun(None));
         if let Some(tx) = &self.runtime {
             let _ = tx.send(BridgeUpdate::Stopped { generation });
         }
@@ -2102,6 +2136,14 @@ mod tests {
             title: "Fill the form".into(),
             verified_count: Some(1),
             total: Some(3),
+            app: Some("Notepad".into()),
+            mode: Some("background".into()),
+            started_at: Some(1.0),
+            updated_at: Some(2.0),
+            finished_at: None,
+            last_error: String::new(),
+            result_summary: String::new(),
+            steps: Vec::new(),
         })));
         let mut saw_busy = false;
         let mut state = None;

@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -80,6 +81,11 @@ class ControlState:
     steer: dict | None = None
     plan_confirmed: bool = True
     errors: list[str] = field(default_factory=list)
+    created_at: float = field(default_factory=time.time)
+    updated_at: float = field(default_factory=time.time)
+    finished_at: float | None = None
+    last_error: str = ""
+    result_summary: str = ""
 
     def snapshot(self) -> dict:
         return {
@@ -90,6 +96,11 @@ class ControlState:
             "steer": self.steer,
             "plan_confirmed": self.plan_confirmed,
             "errors": self.errors[-3:],
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+            "finished_at": self.finished_at,
+            "last_error": self.last_error,
+            "result_summary": self.result_summary,
         }
 
 
@@ -171,6 +182,19 @@ class TaskController:
         if previous in TERMINAL and status not in TERMINAL:
             return  # a late event never revives a finished task
         state.status = status
+        state.updated_at = time.time()
+        if status in TERMINAL:
+            if previous not in TERMINAL:
+                state.finished_at = state.updated_at
+            state.result_summary = {
+                DONE: "Completed",
+                FAILED: "Failed",
+                CANCELLED: "Cancelled",
+                STOPPED: "Stopped",
+                UNKNOWN: "Result unknown",
+            }.get(status, state.result_summary)
+        if state.errors:
+            state.last_error = state.errors[-1]
         if status in TERMINAL and previous not in TERMINAL and self.bindings is not None:
             # The task ended: its MCP origin has no active write task any more,
             # so late requests are refused instead of attaching to a new task.
@@ -404,6 +428,7 @@ class TaskController:
         if event.kind == UNKNOWN_EVENT:
             if state.status not in TERMINAL and state.status != UNKNOWN:
                 self._set(state, UNKNOWN)
+                state.result_summary = "Result unknown"
                 return {"unknown": True}
         return None
 

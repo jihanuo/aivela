@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::session::{Capabilities, ControlRequest, ExternalTask, TaskOp, UiCommand};
+use crate::session::{Capabilities, ControlRequest, ExternalTask, TaskOp, TaskStep, UiCommand};
 
 /// Poll interval while a task runs, and while none does.
 const ACTIVE_INTERVAL: Duration = Duration::from_millis(250);
@@ -131,8 +131,24 @@ fn call(ep: &Endpoint, op: &str, mut fields: Value, timeout: Duration) -> Result
 }
 
 /// The published task from a `status` value, if the entry has one.
+fn step_of(value: &Value) -> Option<TaskStep> {
+    Some(TaskStep {
+        action_id: value.get("action_id")?.as_str()?.to_string(),
+        operation: value.get("operation").and_then(Value::as_str).unwrap_or("").to_string(),
+        status: value.get("status").and_then(Value::as_str).unwrap_or("unknown").to_string(),
+        revision: value.get("revision").and_then(Value::as_u64).unwrap_or(0),
+        evidence: value.get("evidence").cloned(),
+        updated_at: value.get("updated_at").and_then(Value::as_f64).unwrap_or(0.0),
+    })
+}
+
 fn task_of(status: &Value) -> Option<ExternalTask> {
     let task = status.get("task")?.as_object()?;
+    let steps = status
+        .get("steps")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(step_of).collect())
+        .unwrap_or_default();
     Some(ExternalTask {
         id: task.get("id")?.as_str()?.to_string(),
         revision: task.get("revision").and_then(Value::as_u64).unwrap_or(0),
@@ -144,6 +160,14 @@ fn task_of(status: &Value) -> Option<ExternalTask> {
         title: task.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
         verified_count: task.get("verified_count").and_then(Value::as_u64),
         total: task.get("total").and_then(Value::as_u64),
+        app: task.get("app").and_then(Value::as_str).map(str::to_string),
+        mode: task.get("mode").and_then(Value::as_str).map(str::to_string),
+        started_at: task.get("started_at").and_then(Value::as_f64),
+        updated_at: task.get("updated_at").and_then(Value::as_f64),
+        finished_at: task.get("finished_at").and_then(Value::as_f64),
+        last_error: task.get("last_error").and_then(Value::as_str).unwrap_or("").to_string(),
+        result_summary: task.get("result_summary").and_then(Value::as_str).unwrap_or("").to_string(),
+        steps,
     })
 }
 
@@ -354,7 +378,7 @@ impl Bridge {
                 .name("aivela-bridge-poll".into())
                 .spawn(move || {
                     let mut last_caps: Option<Capabilities> = None;
-                    let mut last_task_key: Option<(String, u64, String, Option<u64>, Option<u64>)> = None;
+                    let mut last_task_key: Option<ExternalTask> = None;
                     let mut last_watch_seq: u64 = 0;
                     let mut last_annotation: Option<String> = None;
                     let mut failed = false;
@@ -465,15 +489,7 @@ impl Bridge {
                                     last_caps = Some(caps);
                                 }
                                 let task = task_of(&status);
-                                let key = task.as_ref().map(|t| {
-                                    (
-                                        t.id.clone(),
-                                        t.revision,
-                                        t.phase.clone(),
-                                        t.verified_count,
-                                        t.total,
-                                    )
-                                });
+                                let key = task.clone();
                                 if key != last_task_key {
                                     let _ = session_tx.send(UiCommand::PublishTask(task.clone()));
                                     last_task_key = key;
@@ -637,12 +653,20 @@ mod tests {
         let status = json!({
             "seq": 3,
             "capabilities": {"pause": true, "resume": true, "revise": true, "cancel": false, "target_tracking": true},
-            "task": {"id": "t1", "revision": 2, "phase": "running", "title": "Fill the form", "verified_count": 1, "total": 3},
+            "task": {"id": "t1", "revision": 2, "phase": "running", "title": "Fill the form",
+                     "verified_count": 1, "total": 3, "app": "Notepad", "mode": "background",
+                     "started_at": 10.0, "updated_at": 12.0, "finished_at": null, "result_summary": ""},
+            "steps": [{"action_id": "a1", "operation": "act:mcp", "status": "succeeded", "revision": 0, "evidence": {"count": 1}, "updated_at": 11.0}],
             "target": {"valid": true, "rect": [10, 20, 30, 40], "label": "Save", "window": "w1"},
             "desktop": {"revision": 7}
         });
         let task = task_of(&status).unwrap();
         assert_eq!((task.id.as_str(), task.revision, task.phase.as_str()), ("t1", 2, "running"));
+        assert_eq!(task.app.as_deref(), Some("Notepad"));
+        assert_eq!(task.mode.as_deref(), Some("background"));
+        assert_eq!(task.started_at, Some(10.0));
+        assert_eq!(task.steps.len(), 1);
+        assert_eq!(task.steps[0].status, "succeeded");
         let caps = caps_of(&status);
         assert!(caps.pause && caps.resume && caps.revise && !caps.cancel && caps.target_tracking);
         let ann = target_annotation(&status).unwrap();

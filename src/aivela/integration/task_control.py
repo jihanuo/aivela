@@ -367,6 +367,8 @@ class TaskControlServer:
             except KeyError:
                 progress = {}
         expected = state.constraints.get("count") if isinstance(state.constraints, dict) else None
+        app = getattr(self.session, "target_app", None) if self.session is not None else None
+        mode = getattr(self.session, "mode", None) if self.session is not None else None
         return {
             "id": task_id,
             "revision": int(state.revision),
@@ -374,7 +376,42 @@ class TaskControlServer:
             "title": str(getattr(state, "title", "") or ""),
             "verified_count": int(progress.get("verified") or 0),
             "total": expected if isinstance(expected, int) and not isinstance(expected, bool) else None,
+            "app": app.strip() if isinstance(app, str) and app.strip() else None,
+            "mode": mode.strip() if isinstance(mode, str) and mode.strip() else None,
+            "started_at": float(getattr(state, "created_at", 0.0) or 0.0),
+            "updated_at": float(getattr(state, "updated_at", 0.0) or 0.0),
+            "finished_at": (
+                float(state.finished_at) if getattr(state, "finished_at", None) is not None else None
+            ),
+            "last_error": str(getattr(state, "last_error", "") or ""),
+            "result_summary": str(getattr(state, "result_summary", "") or ""),
         }
+
+    def _steps_for(self, task_id: str) -> list[dict]:
+        """Bounded journal actions for the task run view (read-only)."""
+        controller = self.controller
+        journal = getattr(controller, "journal", None) if controller is not None else None
+        if journal is None:
+            return []
+        try:
+            rows = journal.actions(task_id)
+        except Exception:  # noqa: BLE001 - a broken journal must not break status
+            return []
+        out: list[dict] = []
+        for row in rows[-20:]:
+            if not isinstance(row, dict):
+                continue
+            out.append(
+                {
+                    "action_id": row.get("action_id"),
+                    "operation": row.get("operation"),
+                    "status": row.get("status"),
+                    "revision": int(row.get("revision") or 0),
+                    "evidence": row.get("evidence"),
+                    "updated_at": float(row.get("updated_at") or 0.0),
+                }
+            )
+        return out
 
     def _task_for(self, origin: str, request: dict) -> str | None:
         """Which task status is about: the one named, else the origin's bound
@@ -410,7 +447,14 @@ class TaskControlServer:
             "revision": int(current.get("revision") or 0) if authorized else 0,
             "attached": desktop is not None,
         }
-        value: dict[str, Any] = {"seq": self._seq, "capabilities": self._capabilities(), "task": task, "desktop": view}
+        steps = self._steps_for(task["id"]) if task is not None else []
+        value: dict[str, Any] = {
+            "seq": self._seq,
+            "capabilities": self._capabilities(),
+            "task": task,
+            "steps": steps,
+            "desktop": view,
+        }
         if not authorized:
             return value
         # The target is only described while a target is actually authorized:
