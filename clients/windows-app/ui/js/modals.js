@@ -43,18 +43,18 @@ function renderConsent() {
     return;
   }
   const names = S.consent.length ? S.consent.map((n) => `<li>${esc(n)}</li>`).join('')
-    : '<li>the brain on this computer (no hosted service)</li>';
+    : `<li>${esc(t('consent.defaultRecipient'))}</li>`;
   const wasHidden = m.classList.contains('hidden');
   m.classList.remove('hidden');
   m.innerHTML = `<div class="dialog">
     <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></div>
-    <h3>Share with these services?</h3>
-    <p class="dialog-text">Aivela sends your screen, the text you type and the text of the app you use to:</p>
+    <h3>${esc(t('consent.title'))}</h3>
+    <p class="dialog-text">${esc(t('consent.desc'))}</p>
     <ul class="recipients">${names}</ul>
-    <p class="dialog-note">No screen is sent before you accept. Esc twice stops everything.</p>
+    <p class="dialog-note">${esc(t('consent.note'))}</p>
     <div class="row">
-      <button class="btn ghost" data-act="consent-decline">Cancel</button>
-      <button class="btn primary" data-act="consent-accept">Accept and continue</button>
+      <button class="btn ghost" data-act="consent-decline">${esc(t('consent.cancel'))}</button>
+      <button class="btn primary" data-act="consent-accept">${esc(t('consent.accept'))}</button>
     </div>
   </div>`;
   if (wasHidden) { rememberModalFocus(); focusModalFirst(m); }
@@ -68,18 +68,18 @@ function openDriveModal(what) {
   if (what === 'drive') {
     m.innerHTML = `<div class="dialog">
       <div class="card-icon warn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
-      <h3>Enable Control PC?</h3>
-      <p class="dialog-text">Control PC uses your <strong>real mouse and keyboard</strong>. Aivela can click, type and drag anywhere while a task runs.</p>
-      <p class="dialog-note">Esc twice stops everything and lets go of held keys. You can turn it off in Settings at any time.</p>
+      <h3>${esc(t('drive.title'))}</h3>
+      <p class="dialog-text">${t('drive.desc')}</p>
+      <p class="dialog-note">${esc(t('drive.note'))}</p>
       <div class="row">
-        <button class="btn ghost" data-act="drive-cancel">Cancel</button>
-        <button class="btn primary" data-act="drive-enable">Enable Control PC</button>
+        <button class="btn ghost" data-act="drive-cancel">${esc(t('confirm.cancel'))}</button>
+        <button class="btn primary" data-act="drive-enable">${esc(t('drive.enable'))}</button>
       </div></div>`;
   } else {
     m.innerHTML = `<div class="dialog">
       <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg></div>
-      <h3>In-app mode works in one app</h3>
-      <p class="dialog-text">Pick an app in the <strong>App</strong> menu first (for example Notepad), then choose In-app again. Your pointer stays put while Aivela acts inside that app's windows.</p>
+      <h3>${esc(t('inapp.title'))}</h3>
+      <p class="dialog-text">${t('inapp.desc')}</p>
       <div class="row"><button class="btn primary" data-act="drive-cancel">OK</button></div></div>`;
   }
   focusModalFirst(m);
@@ -96,13 +96,13 @@ function openReviseModal() {
   m.classList.remove('hidden');
   m.innerHTML = `<div class="dialog">
     <div class="card-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
-    <h3>Revise the task</h3>
-    <p class="dialog-text">Tell Aivela what to change. The plan is re-checked before anything runs again.</p>
-    <div class="field"><label>Instruction</label><input id="reviseInput" type="text" autocomplete="off" spellcheck="false" placeholder="For example: use the sheet named March"></div>
+    <h3>${esc(t('revise.title'))}</h3>
+    <p class="dialog-text">${esc(t('revise.desc'))}</p>
+    <div class="field"><label>${esc(t('revise.instruction'))}</label><input id="reviseInput" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t('revise.placeholder'))}"></div>
     <p class="dialog-note" id="reviseNote"></p>
     <div class="row">
-      <button class="btn ghost" data-act="revise-cancel">Cancel</button>
-      <button class="btn primary" data-act="revise-send">Send revision</button>
+      <button class="btn ghost" data-act="revise-cancel">${esc(t('revise.cancel'))}</button>
+      <button class="btn primary" data-act="revise-send">${esc(t('revise.send'))}</button>
     </div></div>`;
   $('reviseInput').focus();
   $('reviseInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendRevise(); } });
@@ -113,7 +113,7 @@ function sendRevise() {
   const input = $('reviseInput');
   const text = input ? input.value.trim() : '';
   if (!task || task.revision == null || !capOf('revise')) { closeReviseModal(); return; }
-  if (!text) { const n = $('reviseNote'); if (n) n.textContent = 'Type the change you want first.'; return; }
+  if (!text) { const n = $('reviseNote'); if (n) n.textContent = t('revise.empty'); return; }
   sendIpc({ cmd: 'revise', task_id: task.id, revision: task.revision, instruction: text });
   closeReviseModal();
   // No success claim: the card stays as-is until the snapshot confirms it.

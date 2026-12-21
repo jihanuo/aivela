@@ -44,8 +44,8 @@ use hotkey::{Hotkey, HotkeyEvent, HotkeyMonitor};
 use interaction::{ControlKind, InteractionEvent, Notice, Surface, TaskPhase, TaskView};
 use session::{AppInfo, Capabilities as TaskCaps, Configure, ExternalTask, SessionEvent, TaskOp, UiCommand};
 use settings::{
-    KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, set_launch_at_login,
-    settings_for_ui, store_key,
+    KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, normalize_language,
+    set_launch_at_login, settings_for_ui, store_key,
 };
 use tray::{Tray, TrayEvent};
 
@@ -300,12 +300,26 @@ fn push_main(webview: &WebView, state: &UiState, last: &mut String, ready: bool)
     let _ = webview.evaluate_script(&script);
 }
 
-fn push_confirm(webview: &WebView, confirm: Option<&ConfirmUi>, ready: bool) {
+/// The floating shell reads theme, language and reduced-motion from the same
+/// snapshot. Those UI preferences are added here instead of in
+/// `interaction::snapshot`, which stays the exact contract schema.
+fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
+    let prefs = interaction.settings();
+    let mut snap = interaction::snapshot_stored(interaction, prefs);
+    if let Some(obj) = snap.as_object_mut() {
+        obj.insert("theme".into(), Value::String(prefs.theme.as_str().into()));
+        obj.insert("language".into(), Value::String(prefs.language.clone()));
+        obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
+    }
+    snap
+}
+
+fn push_confirm(webview: &WebView, confirm: Option<&ConfirmUi>, ready: bool, language: &str) {
     if !ready {
         return;
     }
     let payload = match confirm {
-        Some(c) => json!({"show": true, "id": c.id, "summary": c.summary, "countdown_s": c.countdown_s}),
+        Some(c) => json!({"show": true, "id": c.id, "summary": c.summary, "countdown_s": c.countdown_s, "language": language}),
         None => json!({"show": false}),
     };
     let script = format!("window.__ffConfirm && window.__ffConfirm({});", payload);
@@ -547,8 +561,7 @@ fn apply_effects(
             }
             Effect::Refresh => {
                 if let Some(f) = floating {
-                    let snap = interaction::snapshot_stored(interaction, interaction.settings());
-                    f.push(&snap);
+                    f.push(&floating_snapshot(interaction));
                 }
             }
         }
@@ -1349,7 +1362,7 @@ fn main() {
                             confirm_window.set_outer_position(PhysicalPosition::new(x, y));
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language);
                         }
                         SessionEvent::ConfirmDone {
                             confirm_id,
@@ -1359,7 +1372,7 @@ fn main() {
                             if state.confirm.as_ref().is_some_and(|c| c.id == confirm_id) {
                                 state.confirm = None;
                                 confirm_window.set_visible(false);
-                                push_confirm(&confirm_webview, None, confirm_ready);
+                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language);
                                 if timed_out {
                                     state.entry("system", "Confirmation timed out: denied.");
                                 } else if approved {
@@ -1677,7 +1690,7 @@ fn main() {
                     MainMsg::IpcConfirm(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("confirm_ready") => {
                             confirm_ready = true;
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language);
                         }
                         Some("confirm_answer") => {
                             let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
@@ -1698,8 +1711,7 @@ fn main() {
                         // intent, Rust re-checks it against the current state.
                         "floating_ready" => {
                             if let Some(f) = &floating {
-                                let snap = interaction::snapshot_stored(&interaction, &interaction.settings());
-                                f.push(&snap);
+                                f.push(&floating_snapshot(&interaction));
                             }
                         }
                         "submit" => {
@@ -2349,6 +2361,13 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         // Theme is a UI preference only: it must not restart the brain.
         settings.theme = value;
     }
+    if let Some(lang) = v.get("language").and_then(Value::as_str) {
+        let Some(value) = normalize_language(lang) else {
+            return Err(format!("unknown language {lang:?}: expected system, en or zh-CN"));
+        };
+        // Language is a UI preference only: it must not restart the brain.
+        settings.language = value.to_string();
+    }
     // R1 planner and feature switches: stored here, validated before they can
     // reach the brain (an OpenCode path that does not exist is an error).
     if let Some(backend) = v.get("backend").and_then(Value::as_str) {
@@ -2432,5 +2451,21 @@ mod tests {
         let err = apply_settings(&mut s, &json!({"theme": "neon"})).unwrap_err();
         assert!(err.contains("unknown theme"), "{err}");
         assert_eq!(s.theme, "system");
+    }
+
+    #[test]
+    fn apply_settings_persists_language_without_brain_restart() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert_eq!(s.language, "system");
+        assert!(!apply_settings(&mut s, &json!({"language": "zh-CN"})).unwrap());
+        assert_eq!(s.language, "zh-CN");
+        assert!(!apply_settings(&mut s, &json!({"language": "EN-us"})).unwrap());
+        assert_eq!(s.language, "en");
+        assert!(!apply_settings(&mut s, &json!({"language": "system"})).unwrap());
+        assert_eq!(s.language, "system");
+        let err = apply_settings(&mut s, &json!({"language": "tlh"})).unwrap_err();
+        assert!(err.contains("unknown language"), "{err}");
+        assert_eq!(s.language, "system");
     }
 }

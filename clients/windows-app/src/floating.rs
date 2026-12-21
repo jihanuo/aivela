@@ -44,6 +44,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event::WindowEvent;
 use tao::event_loop::{EventLoop, EventLoopProxy, EventLoopWindowTarget};
@@ -294,6 +295,14 @@ struct Quick {
     webview: WebView,
     ready: std::sync::Arc<AtomicBool>,
     visible: AtomicBool,
+    /// Set by `Focused(true)` after the panel is shown. A show that Windows
+    /// refuses to focus (foreground lock when opened from the tray) can emit
+    /// `Focused(true)` followed by `Focused(false)` at once; neither may close
+    /// the just-opened panel.
+    focused: AtomicBool,
+    /// When the panel was last shown; focus-loss events inside the short grace
+    /// window are the activation race, not the user closing the panel.
+    shown_at: Mutex<Option<Instant>>,
     /// Foreground HWND before the user opened the panel; restored when the
     /// panel closes and still owns focus.
     previous_foreground: Mutex<Option<isize>>,
@@ -638,11 +647,25 @@ impl Floating {
                 self.notify_quick_closed();
                 true
             }
+            WindowEvent::Focused(true) => {
+                if let Some(quick) = lock(&self.quick).as_ref() {
+                    quick.focused.store(true, Ordering::SeqCst);
+                }
+                false
+            }
             WindowEvent::Focused(false) => {
-                let visible = lock(&self.quick)
+                let state = lock(&self.quick)
                     .as_ref()
-                    .is_some_and(|q| q.visible.load(Ordering::SeqCst));
-                if !visible {
+                    .map(|q| (q.visible.load(Ordering::SeqCst), q.focused.load(Ordering::SeqCst)));
+                let (visible, focused) = state.unwrap_or((false, false));
+                let just_opened = lock(&self.quick)
+                    .as_ref()
+                    .and_then(|q| *lock(&q.shown_at))
+                    .is_some_and(|at| at.elapsed() < Duration::from_millis(400));
+                if !visible || !focused || just_opened {
+                    // A just-shown panel whose focus was refused (or an
+                    // activation event after it was already hidden) is not a
+                    // user closing it.
                     return false;
                 }
                 self.hide_quick();
@@ -728,6 +751,8 @@ impl Floating {
             self.active_quick.store(true, Ordering::SeqCst);
             let was_visible = quick.visible.swap(true, Ordering::SeqCst);
             if !was_visible {
+                quick.focused.store(false, Ordering::SeqCst);
+                *lock(&quick.shown_at) = Some(Instant::now());
                 // Remember who had focus before the user opened the panel so
                 // closing it can put focus back (not steal it from a new app).
                 let quick_hwnd = window_raw_hwnd(&quick.window);
@@ -837,6 +862,8 @@ impl Floating {
             webview,
             ready,
             visible: AtomicBool::new(false),
+            focused: AtomicBool::new(false),
+            shown_at: Mutex::new(None),
             previous_foreground: Mutex::new(None),
             last: Mutex::new(String::new()),
         })

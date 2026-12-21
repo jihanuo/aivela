@@ -116,16 +116,16 @@ $('onbBack2').addEventListener('click', () => { onbStep = 1; renderOnboarding();
 $('onbNext2').addEventListener('click', () => {
   const p = S.providers.find((x) => x.id === onbProvider);
   const key = $('onbKey').value.trim();
-  if (p.key_env && !p.key_saved && !key) { $('onbErr').textContent = 'Enter an API key, or pick Demo to try offline.'; return; }
+  if (p.key_env && !p.key_saved && !key) { $('onbErr').textContent = t('onb.errKey'); return; }
   const model = $('onbModel').value.trim();
-  if (!model) { $('onbErr').textContent = 'Enter a model name.'; return; }
+  if (!model) { $('onbErr').textContent = t('onb.errModel'); return; }
   $('onbErr').textContent = '';
   onbStep = 3;
   renderOnboarding();
 });
 $('onbBack3').addEventListener('click', () => { onbStep = 2; renderOnboarding(); });
 $('onbFinish').addEventListener('click', () => {
-  if (!$('onbAgree').checked) { $('onbErr3').textContent = 'Please confirm that you agree before starting.'; return; }
+  if (!$('onbAgree').checked) { $('onbErr3').textContent = t('onb.errAgree'); return; }
   sendIpc({
     cmd: 'save_settings',
     provider: onbProvider,

@@ -22,20 +22,18 @@ function desktopTask() {
 function desktopCardHtml() {
   const d = desktopView();
   const ds = desktopSettings();
-  const surfaceText = ds.idle_visibility === 'icon' ? 'Tray icon' : 'Hidden';
-  const activeSurface = d.surface && d.surface !== 'hidden' && d.surface !== 'icon' && SURFACE_LABEL[d.surface]
-    ? SURFACE_LABEL[d.surface] : null;
+  const surfaceText = ds.idle_visibility === 'icon' ? t('surface.icon') : t('surface.hidden');
+  const activeSurface = d.surface && d.surface !== 'hidden' && d.surface !== 'icon' && t('surface.' + d.surface) !== 'surface.' + d.surface
+    ? surfaceLabel(d.surface) : null;
   const hotkey = (S && S.hotkey) || 'Ctrl+Alt+Space';
-  const hiddenHint = ds.idle_visibility === 'icon'
-    ? 'Show desktop assistant icon: on — Aivela keeps a tray icon while idle.'
-    : 'Show desktop assistant icon: off (Hidden). Turn it on in Settings → Desktop → While idle → Tray icon.';
+  const hiddenHint = ds.idle_visibility === 'icon' ? t('home.desktop.idleOn') : t('home.desktop.idleOff');
   return `<section class="card desktop-card" id="desktopCard">
-    <div class="card-head"><span class="eyebrow">Desktop assistant</span><span class="spacer"></span>
-      ${activeSurface ? `<span class="state-badge active"><span class="off-dot"></span>Active: ${esc(activeSurface)}</span>` : ''}
-      <span class="state-badge${ds.idle_visibility === 'icon' ? ' active' : ''}"><span class="off-dot"></span>Desktop: ${esc(surfaceText)}</span></div>
-    <div class="desktop-row"><span class="dk">Talk shortcut</span><span class="hotkey desktop-hotkey">${esc(hotkey)}</span>
-      <span class="dk-hint">Hold to talk, release to send</span></div>
-    <div class="desktop-row"><button class="btn primary small" data-act="open-quick">Open quick panel</button></div>
+    <div class="card-head"><span class="eyebrow">${esc(t('home.desktop.title'))}</span><span class="spacer"></span>
+      ${activeSurface ? `<span class="state-badge active"><span class="off-dot"></span>${esc(t('home.desktop.active', { surface: activeSurface }))}</span>` : ''}
+      <span class="state-badge${ds.idle_visibility === 'icon' ? ' active' : ''}"><span class="off-dot"></span>${esc(t('home.desktop.desktop', { surface: surfaceText }))}</span></div>
+    <div class="desktop-row"><span class="dk">${esc(t('home.desktop.shortcut'))}</span><span class="hotkey desktop-hotkey">${esc(hotkey)}</span>
+      <span class="dk-hint">${esc(t('home.desktop.hint'))}</span></div>
+    <div class="desktop-row"><button class="btn primary small" data-act="open-quick">${esc(t('home.desktop.openQuick'))}</button></div>
     <div class="hint">${esc(hiddenHint)}</div>
   </section>`;
 }
@@ -83,8 +81,15 @@ const STEP_KIND = {
 function stepKind(status) { return STEP_KIND[String(status || '').toLowerCase()] || 'idle'; }
 function opLabel(op) {
   const p = String(op || '').split(':')[0].split('/')[0].toLowerCase();
-  const map = { act: 'Act', action: 'Act', click: 'Act', type: 'Act', key: 'Act', input: 'Act', observe: 'Observe', observation: 'Observe', plan: 'Plan', planning: 'Plan', verify: 'Verify', verification: 'Verify', confirm: 'Confirm', recover: 'Recover' };
-  return map[p] || (p ? p.charAt(0).toUpperCase() + p.slice(1) : 'Step');
+  const map = { act: 'act', action: 'act', click: 'act', type: 'act', key: 'act', input: 'act', observe: 'observe', observation: 'observe', plan: 'plan', planning: 'plan', verify: 'verify', verification: 'verify', confirm: 'confirm', recover: 'recover' };
+  const key = map[p];
+  if (key) return t('run.step.' + key);
+  return p ? p.charAt(0).toUpperCase() + p.slice(1) : t('run.step.generic');
+}
+function stepStatusText(status) {
+  const k = 'run.status.' + String(status || '').toLowerCase();
+  const v = t(k);
+  return v === k ? String(status || '') : v;
 }
 function evidenceText(ev) {
   if (ev == null) return '';
@@ -114,7 +119,7 @@ function runSteps(run) {
   const live = (S.steps || []).map((s, i) => ({
     key: 'l' + i,
     kind: s.ok === true ? 'ok' : (s.ok === false ? 'err' : 'pending'),
-    op: 'Act',
+    op: t('run.step.act'),
     detail: s.line || '',
     status: s.ok === true ? 'succeeded' : (s.ok === false ? 'failed' : 'running'),
     error: s.error || '',
@@ -135,11 +140,11 @@ function runActionBtn(cap, act, label, extra) {
 function runCardHtml(run) {
   const phase = run.phase || 'running';
   const active = runIsActive(run);
-  const phaseLabel = TASK_PHASE_LABEL[phase] || phase;
+  const phaseText = phaseLabel(phase);
   const pcls = phaseClass(phase);
-  const modeLabel = run.mode ? (MODE_LABEL[run.mode] || run.mode) : '';
-  const appName = run.app || (S.settings && S.settings.private_app) || 'Full screen';
-  const title = run.title || 'Task';
+  const modeText = run.mode ? modeLabel(run.mode) : '';
+  const appName = run.app || (S.settings && S.settings.private_app) || t('run.fullScreen');
+  const title = run.title || t('run.task');
   const usable = run.revision != null;
   const steps = runSteps(run);
   const verified = run.verified_count;
@@ -151,21 +156,21 @@ function runCardHtml(run) {
 
   let headActions = '';
   if (active && usable) {
-    if (phase === 'paused') headActions += runActionBtn('resume', 'task-resume', 'Resume');
-    else if (phase !== 'pausing' && phase !== 'cancelling') headActions += runActionBtn('pause', 'task-pause', 'Pause');
-    headActions += runActionBtn('revise', 'task-revise', 'Revise…');
-    headActions += runActionBtn('cancel', 'task-cancel', 'Stop', 'stop');
+    if (phase === 'paused') headActions += runActionBtn('resume', 'task-resume', t('run.resume'));
+    else if (phase !== 'pausing' && phase !== 'cancelling') headActions += runActionBtn('pause', 'task-pause', t('run.pause'));
+    headActions += runActionBtn('revise', 'task-revise', t('run.revise'));
+    headActions += runActionBtn('cancel', 'task-cancel', t('run.stop'), 'stop');
   }
 
   let h = `<section class="card run-card${active ? ' active' : ' terminal'}" data-run-id="${esc(run.id)}">`;
   h += `<div class="run-head">
     <div class="run-head-main">
-      <div class="eyebrow">${active ? 'Current run' : 'Last run'}</div>
+      <div class="eyebrow">${esc(active ? t('run.current') : t('run.last'))}</div>
       <div class="task-title">${esc(title)}</div>
       <div class="run-meta">
-        <span class="run-chip" title="Target app">${esc(appName)}</span>
-        ${modeLabel ? `<span class="run-chip mode">${esc(modeLabel)}</span>` : ''}
-        <span class="run-phase ${esc(pcls)}"><span class="dot"></span>${esc(phaseLabel)}</span>
+        <span class="run-chip">${esc(appName)}</span>
+        ${modeText ? `<span class="run-chip mode">${esc(modeText)}</span>` : ''}
+        <span class="run-phase ${esc(pcls)}"><span class="dot"></span>${esc(phaseText)}</span>
         ${started ? `<span class="run-elapsed" ${elapsedAttr}>${esc(fmtClock(Math.max(0, (end || Date.now() / 1000) - started)))}</span>` : ''}
       </div>
     </div>
@@ -174,54 +179,61 @@ function runCardHtml(run) {
 
   if (pct != null) {
     h += `<div class="run-progress"><div class="run-bar"><span style="width:${pct}%"></span></div>
-      <span class="run-progress-text">${esc(verified)} / ${esc(total)} verified</span></div>`;
+      <span class="run-progress-text">${esc(t('run.verified', { done: verified, total: total }))}</span></div>`;
   }
 
   // Step timeline
-  h += '<div class="run-section"><div class="run-section-head"><span class="eyebrow">Steps</span>';
-  if (steps.length) h += `<span class="run-count">${steps.length} recorded</span>`;
+  h += `<div class="run-section"><div class="run-section-head"><span class="eyebrow">${esc(t('run.steps'))}</span>`;
+  if (steps.length) h += `<span class="run-count">${esc(t('run.recorded', { n: steps.length }))}</span>`;
   h += '</div>';
   if (steps.length) {
     h += '<div class="timeline">';
     for (const s of steps) {
       h += `<div class="tstep ${esc(s.kind)}"><span class="mark">${stepIcon(s.kind)}</span>
         <div class="tstep-body"><div class="tstep-line"><span class="tstep-op">${esc(s.op)}</span><span class="tstep-detail">${esc(s.detail)}</span></div>
-        <div class="tstep-sub"><span class="tstep-status">${esc(s.status)}</span>${s.error ? `<span class="errtext">${esc(s.error)}</span>` : ''}</div></div></div>`;
+        <div class="tstep-sub"><span class="tstep-status">${esc(stepStatusText(s.status))}</span>${s.error ? `<span class="errtext">${esc(s.error)}</span>` : ''}</div></div></div>`;
     }
     h += '</div>';
   } else if (active) {
-    h += '<div class="run-placeholder">Waiting for the first step…</div>';
+    h += `<div class="run-placeholder">${esc(t('run.waiting'))}</div>`;
   } else {
-    h += '<div class="run-placeholder">No steps were recorded for this run.</div>';
+    h += `<div class="run-placeholder">${esc(t('run.noSteps'))}</div>`;
   }
   h += '</div>';
 
   // Evidence
   const journalN = Array.isArray(run.steps) ? run.steps.length : 0;
   if (verified != null || total != null || journalN) {
-    h += `<div class="run-section"><div class="run-section-head"><span class="eyebrow">Evidence</span></div>
+    const vText = total != null
+      ? t('run.verified', { done: verified != null ? verified : 0, total: total })
+      : t('run.verifiedN', { done: verified != null ? verified : 0 });
+    h += `<div class="run-section"><div class="run-section-head"><span class="eyebrow">${esc(t('run.evidence'))}</span></div>
       <div class="evidence-row">
-        ${verified != null || total != null ? `<span class="evidence-chip"><strong>${esc(verified != null ? verified : 0)}</strong>${total != null ? ' / ' + esc(total) : ''} verified</span>` : ''}
-        ${journalN ? `<span class="evidence-chip"><strong>${esc(journalN)}</strong> in journal</span>` : ''}
-        <span class="evidence-note">Checks stay on this PC</span>
+        ${verified != null || total != null ? `<span class="evidence-chip">${esc(vText)}</span>` : ''}
+        ${journalN ? `<span class="evidence-chip">${esc(t('run.inJournal', { n: journalN }))}</span>` : ''}
+        <span class="evidence-note">${esc(t('run.staysLocal'))}</span>
       </div></div>`;
   }
 
   // Result / failure card for terminal phases
   if (!active) {
     const isFail = phase === 'failed';
-    const resLabel = isFail ? 'Failed' : (phase === 'completed' || phase === 'done') ? 'Completed' : (phase === 'cancelled' ? 'Cancelled' : phase === 'stopped' ? 'Stopped' : 'Result unknown');
+    const resLabel = isFail ? t('run.failed') : (phase === 'completed' || phase === 'done') ? t('run.completed') : (phase === 'cancelled' ? t('run.cancelled') : phase === 'stopped' ? t('run.stopped') : t('run.unknown'));
     let summary = run.result_summary || '';
-    if (!summary) summary = isFail ? 'The task did not finish.' : (phase === 'completed' || phase === 'done' ? 'Task finished.' : resLabel + '.');
+    if (!summary) {
+      summary = isFail ? t('run.summaryFailed')
+        : (phase === 'completed' || phase === 'done') ? t('run.summaryDone')
+          : t('run.summaryTerminated', { status: resLabel });
+    }
     const errText = run.last_error && run.last_error !== summary ? run.last_error : '';
     h += `<div class="run-result ${isFail ? 'err' : ''}">
-      <div class="run-result-head"><span class="eyebrow">Result</span><span class="run-phase ${esc(pcls)}"><span class="dot"></span>${esc(resLabel)}</span></div>
+      <div class="run-result-head"><span class="eyebrow">${esc(t('run.result'))}</span><span class="run-phase ${esc(pcls)}"><span class="dot"></span>${esc(resLabel)}</span></div>
       <div class="run-result-text">${esc(summary)}</div>
       ${errText ? `<div class="run-result-err">${esc(errText)}</div>` : ''}
       <div class="run-result-actions">
-        <button class="btn ghost small" data-act="run-again" data-title="${esc(title)}" title="Put this task back in the box — nothing runs until you press Enter">Use again</button>
-        ${usable ? runActionBtn('revise', 'task-revise', 'Revise…', 'ghost') : ''}
-        <button class="btn ghost small" data-act="run-dismiss">Close</button>
+        <button class="btn ghost small" data-act="run-again" data-title="${esc(title)}" title="${esc(t('run.useAgainTitle'))}">${esc(t('run.useAgain'))}</button>
+        ${usable ? runActionBtn('revise', 'task-revise', t('run.revise'), 'ghost') : ''}
+        <button class="btn ghost small" data-act="run-dismiss">${esc(t('run.close'))}</button>
       </div>
     </div>`;
   }
@@ -229,29 +241,46 @@ function runCardHtml(run) {
   return h;
 }
 
+function entryText(e) {
+  if (!e || e.role !== 'system') return e ? e.text : '';
+  const map = {
+    'Settings saved.': 'activity.settingsSaved',
+    'Stopped.': 'activity.stopped',
+    'Approved.': 'activity.approved',
+    'Declined.': 'activity.declined',
+    'Confirmation timed out: denied.': 'activity.confirmTimeout',
+    'Background mode needs a target app: pick one first.': 'activity.bgNeedsApp',
+    'No microphone found: connect one and restart Aivela.': 'activity.noMic',
+  };
+  if (map[e.text]) return t(map[e.text]);
+  const m = /^Removed the saved (.+)\.$/.exec(e.text || '');
+  if (m) return t('activity.removedKey', { env: m[1] });
+  return e.text;
+}
+
 function recentTasksHtml() {
   const all = S.tasks || [];
   if (!all.length) return '';
   const recent = [...all].reverse().slice(0, 3);
-  let h = `<section class="card recent-card"><div class="card-head"><span class="eyebrow">Recent tasks</span><span class="spacer"></span>
-    <button class="link-btn" data-act="open-history">View history</button></div>`;
-  for (const t of recent) {
-    const cls = t.state || 'done';
+  let h = `<section class="card recent-card"><div class="card-head"><span class="eyebrow">${esc(t('recent.title'))}</span><span class="spacer"></span>
+    <button class="link-btn" data-act="open-history">${esc(t('recent.viewHistory'))}</button></div>`;
+  for (const task of recent) {
+    const cls = task.state || 'done';
     const dot = cls === 'active' || cls === 'queued' ? 'orange' : cls === 'done' ? 'green' : 'amber';
-    h += `<div class="recent-row"><span class="dot ${dot}"></span><span class="recent-title">${esc(t.title || 'Task')}</span><span class="recent-state">${esc(STATE_LABEL[cls] || cls)}</span></div>`;
+    h += `<div class="recent-row"><span class="dot ${dot}"></span><span class="recent-title">${esc(task.title || t('common.task'))}</span><span class="recent-state">${esc(stateLabel(cls))}</span></div>`;
   }
   h += '</section>';
   return h;
 }
 
 function scopeSummaryHtml(mode, app) {
-  const label = MODE_LABEL[mode] || mode;
-  const desc = MODE_DESC[mode] || '';
-  const stop = MODE_STOP[mode] || 'Stop anytime';
-  const where = app || 'Full screen (all windows)';
+  const label = modeLabel(mode);
+  const desc = modeDesc(mode);
+  const stop = modeStop(mode);
+  const where = app || t('scope.fullScreen');
   let warn = '';
-  if (mode === 'background' && !app) warn = 'Choose an app for In-app mode, or switch to Preview only.';
-  else if (!app) warn = 'Full screen touches all visible windows.';
+  if (mode === 'background' && !app) warn = t('scope.needApp');
+  else if (!app) warn = t('scope.fullScreenWarn');
   return `<span class="scope-text"><strong>${esc(label)}</strong> · ${esc(where)} — ${esc(desc)}</span>
     <span class="scope-meta">${warn ? `<span class="scope-warn">${esc(warn)}</span>` : ''}<span class="scope-stop">${esc(stop)}</span></span>`;
 }
@@ -281,17 +310,17 @@ function renderHome() {
     b.classList.toggle('active', m === mode);
     const locked = scripted && m !== 'dry-run' && m !== 'guide';
     b.disabled = locked;
-    b.title = locked ? 'The Demo model plans in Preview only' : (MODE_DESC[m] || '');
+    b.title = locked ? t('scope.demoLocked') : modeDesc(m);
   });
   const app = S.settings.private_app || '';
-  $('heroModeBadge').textContent = MODE_LABEL[mode] || mode;
+  $('heroModeBadge').textContent = modeLabel(mode);
   $('scopeSummary').innerHTML = scopeSummaryHtml(mode, app);
 
   const appSig = JSON.stringify([S.apps.map((a) => [a.exe, a.title]), S.settings.private_app, S.apps_loaded]);
   if (appSig !== lastAppsSig) {
     lastAppsSig = appSig;
     const sel = $('appSelect');
-    let opts = '<option value="">Full screen — all windows</option>';
+    let opts = `<option value="">${esc(t('scope.fullScreenOption'))}</option>`;
     const cur = S.settings.private_app || '';
     let found = cur === '';
     for (const a of S.apps) {
@@ -307,7 +336,7 @@ function renderHome() {
   const busysession = S.session.phase === 'busy' || liveOn || S.ptt.recording;
   $('liveBtn').classList.toggle('on', liveOn);
   $('liveBtn').disabled = !S.mic_available && !liveOn;
-  $('liveBtn').title = S.mic_available ? 'Always-on live voice (uses the microphone)' : 'No microphone found';
+  $('liveBtn').title = S.mic_available ? t('hero.liveTitle') : t('hero.liveNoMic');
   $('stopBtn').classList.toggle('hidden', !busysession);
   $('micBtn').classList.toggle('recording', !!S.ptt.recording);
   $('micBtn').disabled = !S.mic_available;
@@ -317,9 +346,9 @@ function renderHome() {
   const cb = $('confirmBanner');
   if (S.confirm) {
     cb.classList.remove('hidden');
-    cb.innerHTML = `<div class="txt"><strong>Confirmation needed</strong>${esc(S.confirm.summary)}</div>
-      <button class="btn ghost small" data-act="confirm" data-id="${esc(S.confirm.id)}" data-ok="0">Cancel</button>
-      <button class="btn primary small" data-act="confirm" data-id="${esc(S.confirm.id)}" data-ok="1">Approve</button>`;
+    cb.innerHTML = `<div class="txt"><strong>${esc(t('confirm.needed'))}</strong>${esc(S.confirm.summary)}</div>
+      <button class="btn ghost small" data-act="confirm" data-id="${esc(S.confirm.id)}" data-ok="0">${esc(t('confirm.cancel'))}</button>
+      <button class="btn primary small" data-act="confirm" data-id="${esc(S.confirm.id)}" data-ok="1">${esc(t('confirm.approve'))}</button>`;
   } else { cb.classList.add('hidden'); cb.innerHTML = ''; }
 
   // Task Run View (or Idle: recent tasks)
@@ -336,31 +365,31 @@ function renderHome() {
   else taskEl.innerHTML = recentTasksHtml();
 
   // composer placeholder: while a run is active, text is a progress question / follow-up
-  $('cmdInput').placeholder = activeRun ? 'Ask about progress or add an instruction…' : 'Ask Aivela to do something…';
+  $('cmdInput').placeholder = activeRun ? t('hero.placeholderRun') : t('hero.placeholder');
 
   let sub;
-  if (S.ptt.recording) sub = 'Listening… release the shortcut to send';
-  else if (liveOn) sub = 'Live voice' + (S.live.provider ? ' · ' + S.live.provider : '') + ' · on';
-  else if (activeRun) sub = 'Task: ' + (TASK_PHASE_LABEL[run.phase] || run.phase);
-  else if (S.session.phase === 'busy') sub = 'Working on your request…';
-  else if (S.brain.state === 'starting') sub = 'Starting the brain…';
-  else if (S.brain.state === 'error') sub = 'The brain is not available';
-  else if (!S.session.verified) sub = 'Connected · brain not verified';
-  else sub = 'Ready for a new task';
+  if (S.ptt.recording) sub = t('status.listeningRelease');
+  else if (liveOn) sub = t('status.liveVoiceOn', { provider: S.live.provider ? ' · ' + S.live.provider : '' });
+  else if (activeRun) sub = t('status.task', { phase: phaseLabel(run.phase) });
+  else if (S.session.phase === 'busy') sub = t('status.workingOnRequest');
+  else if (S.brain.state === 'starting') sub = t('status.startingBrain');
+  else if (S.brain.state === 'error') sub = t('status.brainUnavailable');
+  else if (!S.session.verified) sub = t('status.connectedUnverified');
+  else sub = t('status.readyTask');
   $('heroSub').textContent = sub;
 
   // answer card
   const ansEl = $('answerCard');
   if (S.say) {
-    ansEl.innerHTML = `<div class="answer-card"><div class="answer-head"><div class="answer-avatar"><span class="brand-mark xs" aria-hidden="true"></span></div><span class="answer-label">Aivela says</span></div><div class="answer-text">${esc(S.say)}</div></div>`;
+    ansEl.innerHTML = `<div class="answer-card"><div class="answer-head"><div class="answer-avatar"><span class="brand-mark xs" aria-hidden="true"></span></div><span class="answer-label">${esc(t('answer.says'))}</span></div><div class="answer-text">${esc(S.say)}</div></div>`;
   } else { ansEl.innerHTML = ''; }
 
   // live transcripts
   const liveEl = $('liveCard');
   if (S.transcripts && S.transcripts.length) {
-    let lh = `<div class="live-card"><div class="eyebrow">${liveOn ? 'Live voice · on' : 'Live transcript'}</div>`;
-    for (const t of S.transcripts.slice(-8)) {
-      lh += `<div class="live-line ${esc(t.role)}"><span class="who">${t.role === 'user' ? 'You' : 'Aivela'}</span><span class="txt">${esc(t.text)}</span></div>`;
+    let lh = `<div class="live-card"><div class="eyebrow">${esc(liveOn ? t('status.liveVoiceOn', { provider: '' }) : t('live.transcript'))}</div>`;
+    for (const tr of S.transcripts.slice(-8)) {
+      lh += `<div class="live-line ${esc(tr.role)}"><span class="who">${esc(tr.role === 'user' ? t('answer.you') : t('answer.aivela'))}</span><span class="txt">${esc(tr.text)}</span></div>`;
     }
     if (S.live.error) lh += `<div class="live-line"><span class="txt" style="color:var(--red)">${esc(S.live.error)}</span></div>`;
     liveEl.innerHTML = lh + '</div>';
@@ -373,11 +402,11 @@ function renderHome() {
   const actEl = $('activityCard');
   const rows = (S.entries || []).filter((e) => e.role !== 'say');
   if (rows.length && !run) {
-    let ah = '<div class="card"><div class="eyebrow" style="margin-bottom:4px">Activity</div>';
+    let ah = `<div class="card"><div class="eyebrow" style="margin-bottom:4px">${esc(t('activity.title'))}</div>`;
     for (const e of rows.slice(-6)) {
-      ah += `<div class="activity-row ${esc(e.role)}"><span class="ar-dot"></span><span class="ar-text">${esc(e.text)}</span></div>`;
+      ah += `<div class="activity-row ${esc(e.role)}"><span class="ar-dot"></span><span class="ar-text">${esc(entryText(e))}</span></div>`;
     }
-    if (rows.length > 6) ah += `<div class="activity-more">+ ${rows.length - 6} earlier events</div>`;
+    if (rows.length > 6) ah += `<div class="activity-more">${esc(t('activity.more', { n: rows.length - 6 }))}</div>`;
     actEl.innerHTML = ah + '</div>';
   } else { actEl.innerHTML = ''; }
 
@@ -385,8 +414,8 @@ function renderHome() {
   $('disclosure').textContent = S.disclosure || S.session.detail || '';
   const vchip = $('verifiedChip');
   if (S.brain.state === 'ready') {
-    if (S.session.verified) { vchip.className = 'verified'; vchip.textContent = 'brain verified'; }
-    else { vchip.className = 'verified warn'; vchip.textContent = 'not verified'; }
+    if (S.session.verified) { vchip.className = 'verified'; vchip.textContent = t('footer.brainVerified'); }
+    else { vchip.className = 'verified warn'; vchip.textContent = t('footer.notVerified'); }
   } else { vchip.className = 'verified hidden'; vchip.textContent = ''; }
   const ni = $('notesInline');
   if (S.brain.error) { ni.className = 'foot-note err'; ni.textContent = S.brain.error; ni.title = S.brain.error; }

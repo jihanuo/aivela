@@ -13,15 +13,16 @@ function renderOnboarding() {
     $('onbStep' + n).classList.toggle('hidden', onbStep !== n);
     $('d' + n).classList.toggle('on', onbStep >= n);
   }
-  $('onbStepText').textContent = `Step ${onbStep} of 3`;
+  $('onbStepText').textContent = t('onb.step', { n: onbStep });
   if (onbStep === 3) {
     const p = S.providers.find((x) => x.id === onbProvider) || {};
     let text;
-    if (p.scripted) text = 'The Demo model is scripted and offline: nothing leaves your computer.';
-    else if (p.vendor === 'ollama') text = 'Local (Ollama) runs on this PC: your screen, text and voice stay on this computer.';
+    if (p.scripted) text = t('onb.usage.demo');
+    else if (p.vendor === 'ollama') text = t('onb.usage.ollama');
     else {
-      const stt = (onbProvider === 'openai' || onbProvider === 'deepseek') ? ' and speech-to-text audio' : '';
-      text = `Aivela sends your screen, the text you type and the text of the app you use to ${p.name}${stt} while it runs.`;
+      const sep = currentLanguage() === 'zh-CN' ? '' : ' ';
+      const stt = (onbProvider === 'openai' || onbProvider === 'deepseek') ? sep + t('onb.usage.sttSuffix') : '';
+      text = t('onb.usage.cloud', { name: p.name, stt });
     }
     $('onbDisclosure').textContent = text;
   }
@@ -32,6 +33,6 @@ function updateOnbProviderUI() {
   document.querySelectorAll('#onbProviders .chipbtn').forEach((c) => c.classList.toggle('active', c.dataset.onbProvider === onbProvider));
   $('onbKeyWrap').style.display = p.key_env ? '' : 'none';
   $('onbKeySaved').classList.toggle('hidden', !(p.key_env && p.key_saved));
-  $('onbKey').placeholder = p.key_env ? (p.key_saved ? 'Saved — leave blank to keep' : (p.name ? 'Paste your ' + p.name + ' API key' : 'API key')) : '';
+  $('onbKey').placeholder = p.key_env ? (p.key_saved ? t('onb.keySaved') : (p.name ? t('onb.keyPaste', { name: p.name }) : t('onb.keyApi'))) : '';
   $('onbHint').textContent = p.key_hint || '';
 }

@@ -61,7 +61,7 @@
   <div class="top">
     <span class="label" id="ff-title">
       <svg class="shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-      Aivela needs your confirmation
+      <span id="ffTitleText">Aivela needs your confirmation</span>
     </span>
     <span class="timer" id="timer">60 s</span>
   </div>
@@ -81,6 +81,37 @@
   //  * Esc is not handled here at all (Esc twice is the global stop, handled
   //    by the Rust hotkey monitor), so no key press approves the card.
   // `confirm_ready` and `confirm_answer` are the unchanged IPC commands.
+  const CONFIRM_I18N = {
+    en: {
+      title: 'Aivela needs your confirmation',
+      cancel: 'Cancel',
+      approve: 'Approve Now',
+      hint: 'Esc twice stops everything. No answer within the countdown is a no.',
+    },
+    'zh-CN': {
+      title: 'Aivela 需要你的确认',
+      cancel: '取消',
+      approve: '立即批准',
+      hint: '连按两次 Esc 可停止一切。倒计时结束前未答复视为拒绝。',
+    },
+  };
+  function langOf(raw) {
+    const v = String(raw || '').toLowerCase();
+    if (v.startsWith('zh')) return 'zh-CN';
+    if (v.startsWith('en')) return 'en';
+    try { return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'; } catch (_) { return 'en'; }
+  }
+  function applyLang(raw) {
+    const lang = langOf(raw);
+    const d = CONFIRM_I18N[lang] || CONFIRM_I18N.en;
+    document.documentElement.lang = lang;
+    const tEl = document.getElementById('ffTitleText');
+    if (tEl) tEl.textContent = d.title;
+    cancel.textContent = d.cancel;
+    approve.textContent = d.approve;
+    const hint = document.getElementById('ff-hint');
+    if (hint) hint.textContent = d.hint;
+  }
   let current = null;
   let deadline = 0;
   let timerId = null;
@@ -126,6 +157,7 @@
       card.classList.remove('show');
       return;
     }
+    applyLang(c.language);
     if (c.id !== answeredId) {
       // A new confirmation: both buttons are answerable again.
       cancel.disabled = false;

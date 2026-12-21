@@ -169,6 +169,8 @@ pub struct Settings {
     pub auto_hide_result: bool,
     /// "system", "light" or "dark", handed to the WebViews.
     pub theme: String,
+    /// UI language: "system" (follow Windows), "en" or "zh-CN".
+    pub language: String,
     /// Skip the non-essential pulses and fades.
     pub reduced_motion: bool,
 }
@@ -200,6 +202,7 @@ impl Default for Settings {
             show_screen_feedback: true,
             auto_hide_result: true,
             theme: "system".into(),
+            language: "system".into(),
             reduced_motion: false,
         }
     }
@@ -670,6 +673,18 @@ pub fn set_launch_at_login(_enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Normalize a UI language value to the stored vocabulary:
+/// "system" (follow Windows), "en" or "zh-CN". Unknown values return None.
+pub fn normalize_language(raw: &str) -> Option<&'static str> {
+    let v = raw.trim().to_ascii_lowercase();
+    match v.as_str() {
+        "" | "system" | "auto" => Some("system"),
+        "en" | "en-us" | "en-gb" => Some("en"),
+        "zh" | "zh-cn" | "zh-hans" | "zh-sg" => Some("zh-CN"),
+        _ => None,
+    }
+}
+
 /// What the UI sees about the model and keys (never the key values).
 pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
     let p = s.provider_def();
@@ -693,6 +708,7 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "show_screen_feedback": s.show_screen_feedback,
         "auto_hide_result": s.auto_hide_result,
         "theme": s.theme,
+        "language": s.language,
         "reduced_motion": s.reduced_motion,
         "provider_name": p.name,
         "provider_key_env": p.key_env,

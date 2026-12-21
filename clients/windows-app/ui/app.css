@@ -396,7 +396,7 @@
   /* ================= scope bar + task run view (Sprint 2) ================= */
   .scope-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
   .scope-bar .seg { flex-wrap: wrap; }
-  .scope-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .scope-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
   .scope-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     font-size: 11.5px; color: var(--muted); margin: 0 0 12px; min-height: 17px; line-height: 1.45; }
   .scope-summary strong { color: var(--text-2); }

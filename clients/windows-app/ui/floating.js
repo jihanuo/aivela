@@ -28,6 +28,98 @@
     planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1
   };
 
+  var FL_TEXT = {
+    en: {
+      ready: 'Ready', needsConfirm: 'Needs your confirmation', openCardApproval: 'Open the card to approve',
+      working: 'Working', somethingWrong: 'Something went wrong', listening: 'Listening',
+      releaseToSend: 'Release to send', live: 'Live', aivelaListening: 'Aivela is listening',
+      micUnavailable: 'Microphone unavailable', connectRestart: 'Connect one and restart',
+      sharingScreen: 'Sharing screen', screenCaptureActive: 'Screen capture active', sharing: 'Sharing',
+      confirm: 'Confirm', stop: 'Stop', ask: 'Ask Aivela', askPlaceholder: 'Ask Aivela…', send: 'Send',
+      conversation: 'Conversation', liveListening: 'Live listening', stopEverything: 'Stop everything',
+      closeEscape: 'Close (Escape)', offline: 'Host not connected',
+      emptyQuick: 'Ask Aivela to do something on this PC.', openQuick: 'Open Aivela quick panel',
+      status: 'Aivela status', needsConfirmOpen: 'Needs your confirmation: open the confirmation card',
+      pauseTask: 'Pause the task', resumeTask: 'Resume the task',
+      verifiedN: '{done} verified', ofTotal: '{done} of {total}',
+      'phase.planning': 'Planning', 'phase.running': 'Working', 'phase.waiting': 'Waiting',
+      'phase.needs_approval': 'Needs your confirmation', 'phase.revising': 'Revising the plan',
+      'phase.pausing': 'Pausing', 'phase.paused': 'Paused', 'phase.recovering': 'Recovering',
+      'phase.cancelling': 'Stopping', 'phase.completed': 'Done', 'phase.failed': 'Failed',
+      'phase.cancelled': 'Stopped'
+    },
+    'zh-CN': {
+      ready: '就绪', needsConfirm: '需要你的确认', openCardApproval: '打开确认卡片进行批准',
+      working: '执行中', somethingWrong: '出了点问题', listening: '正在聆听',
+      releaseToSend: '松开即发送', live: '实时语音', aivelaListening: 'Aivela 正在聆听',
+      micUnavailable: '麦克风不可用', connectRestart: '请连接麦克风并重启',
+      sharingScreen: '正在共享屏幕', screenCaptureActive: '屏幕采集进行中', sharing: '共享中',
+      confirm: '确认', stop: '停止', ask: '询问 Aivela', askPlaceholder: '问问 Aivela…', send: '发送',
+      conversation: '对话', liveListening: '实时聆听', stopEverything: '停止一切',
+      closeEscape: '关闭（Esc）', offline: '未连接到主程序',
+      emptyQuick: '让 Aivela 在这台电脑上做点什么。', openQuick: '打开 Aivela 快捷面板',
+      status: 'Aivela 状态', needsConfirmOpen: '需要你的确认：打开确认卡片',
+      pauseTask: '暂停任务', resumeTask: '继续任务',
+      verifiedN: '已验证 {done} 项', ofTotal: '{done} / {total}',
+      'phase.planning': '规划中', 'phase.running': '执行中', 'phase.waiting': '等待中',
+      'phase.needs_approval': '需要你的确认', 'phase.revising': '调整计划',
+      'phase.pausing': '暂停中', 'phase.paused': '已暂停', 'phase.recovering': '恢复中',
+      'phase.cancelling': '停止中', 'phase.completed': '已完成', 'phase.failed': '失败',
+      'phase.cancelled': '已停止'
+    }
+  };
+  var flLangActive = '';
+
+  function flLang() {
+    var raw = str(snap.language).toLowerCase();
+    if (raw.indexOf('zh') === 0) return 'zh-CN';
+    if (raw.indexOf('en') === 0) return 'en';
+    try { return String(navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh-CN' : 'en'; } catch (e) { return 'en'; }
+  }
+
+  function ft(key, vars) {
+    var lang = flLang();
+    var table = FL_TEXT[lang] || FL_TEXT.en;
+    var out = Object.prototype.hasOwnProperty.call(table, key) ? table[key]
+      : (Object.prototype.hasOwnProperty.call(FL_TEXT.en, key) ? FL_TEXT.en[key] : key);
+    if (vars) {
+      Object.keys(vars).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return out;
+  }
+
+  function applyStaticLabels() {
+    var lang = flLang();
+    if (lang === flLangActive) return;
+    flLangActive = lang;
+    root.setAttribute('lang', lang);
+    function setAria(id, key) { var n = document.getElementById(id); if (n) n.setAttribute('aria-label', ft(key)); }
+    function setText(id, key) { var n = document.getElementById(id); if (n) n.textContent = ft(key); }
+    setAria('icon-btn', 'openQuick');
+    setAria('capsule', 'status');
+    setAria('cap-screen', 'screenCaptureActive');
+    setAria('cap-confirm', 'needsConfirmOpen');
+    setAria('cap-pause', 'pauseTask');
+    setAria('cap-resume', 'resumeTask');
+    setAria('cap-stop', 'stop');
+    setText('cap-confirm-label', 'confirm');
+    setAria('quick', 'ask');
+    var sr = document.querySelector('#quick label.sr-only');
+    if (sr) sr.textContent = ft('ask');
+    var qi = document.getElementById('q-input');
+    if (qi) qi.setAttribute('placeholder', ft('askPlaceholder'));
+    setAria('q-send', 'send');
+    var bodyEl = document.querySelector('.quick-body');
+    if (bodyEl) bodyEl.setAttribute('aria-label', ft('conversation'));
+    setAria('q-live', 'liveListening');
+    setText('q-toggle-label', 'live');
+    setAria('q-capture', 'screenCaptureActive');
+    setAria('q-stop', 'stopEverything');
+    setText('q-stop-label', 'stop');
+    setAria('q-close', 'closeEscape');
+    setText('offline', 'offline');
+  }
+
   var root = document.documentElement;
   var views = {
     icon: document.getElementById('view-icon'),
@@ -175,26 +267,15 @@
     var done = t.verified_count;
     var total = t.total;
     if (done == null && total == null) return '';
-    if (total == null) return done + ' verified';
-    return num(done) + ' of ' + num(total);
+    if (total == null) return ft('verifiedN', { done: done });
+    return ft('ofTotal', { done: num(done), total: num(total) });
   }
 
   function phaseLabel(p) {
-    switch (p) {
-      case 'planning': return 'Planning';
-      case 'running': return 'Working';
-      case 'waiting': return 'Waiting';
-      case 'needs_approval': return 'Needs your confirmation';
-      case 'revising': return 'Revising the plan';
-      case 'pausing': return 'Pausing';
-      case 'paused': return 'Paused';
-      case 'recovering': return 'Recovering';
-      case 'cancelling': return 'Stopping';
-      case 'completed': return 'Done';
-      case 'failed': return 'Failed';
-      case 'cancelled': return 'Stopped';
-      default: return '';
-    }
+    if (!p) return '';
+    var key = 'phase.' + p;
+    if (Object.prototype.hasOwnProperty.call(FL_TEXT.en, key)) return ft(key);
+    return '';
   }
 
   /* --------------------------------------------------------------- theme */
@@ -284,30 +365,30 @@
     var sub = '';
 
     if (pending) {
-      title = 'Needs your confirmation';
-      sub = 'Open the card to approve';
+      title = ft('needsConfirm');
+      sub = ft('openCardApproval');
     } else if (active) {
-      title = str(snap.task.title).trim() || phaseLabel(p) || 'Working';
+      title = str(snap.task.title).trim() || phaseLabel(p) || ft('working');
       sub = progressText() || phaseLabel(p);
     } else if (noticeText()) {
       title = noticeText();
       var kind = notice() ? str(notice().kind) : '';
-      sub = kind === 'error' ? 'Something went wrong' : '';
+      sub = kind === 'error' ? ft('somethingWrong') : '';
     } else if (micState() === 'listening' || micState() === 'starting') {
-      title = 'Listening';
-      sub = 'Release to send';
+      title = ft('listening');
+      sub = ft('releaseToSend');
     } else if (snap.live_enabled === true) {
-      title = 'Live';
-      sub = 'Aivela is listening';
+      title = ft('live');
+      sub = ft('aivelaListening');
     } else if (micState() === 'unavailable' || micState() === 'error') {
-      title = 'Microphone unavailable';
-      sub = 'Connect one and restart';
+      title = ft('micUnavailable');
+      sub = ft('connectRestart');
     } else if (captureActive()) {
-      title = 'Sharing screen';
-      sub = screenScope() || 'Screen capture active';
+      title = ft('sharingScreen');
+      sub = screenScope() || ft('screenCaptureActive');
     } else {
       title = 'Aivela';
-      sub = 'Ready';
+      sub = ft('ready');
     }
 
     el.capTitle.textContent = title;
@@ -324,7 +405,7 @@
     if (el.capScreen) {
       el.capScreen.hidden = !captureActive();
       if (el.capScreenLabel) {
-        el.capScreenLabel.textContent = screenScope() || 'Sharing';
+        el.capScreenLabel.textContent = screenScope() || ft('sharing');
       }
     }
 
@@ -374,7 +455,7 @@
     if (!rows.length) {
       var empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Ask Aivela to do something on this PC.';
+      empty.textContent = ft('emptyQuick');
       body.appendChild(empty);
       return;
     }
@@ -401,7 +482,7 @@
 
     if (el.qCapture) {
       el.qCapture.hidden = !captureActive();
-      if (el.qCaptureLabel) el.qCaptureLabel.textContent = screenScope() || 'Sharing';
+      if (el.qCaptureLabel) el.qCaptureLabel.textContent = screenScope() || ft('sharing');
     }
 
     var status = '';
@@ -410,17 +491,17 @@
       status = str(notice().text);
       tone = str(notice().kind) === 'error' ? 'error' : '';
     } else if (taskActive()) {
-      status = phaseLabel(phase()) || 'Working';
+      status = phaseLabel(phase()) || ft('working');
       if (progressText()) status += '  ' + progressText();
       tone = phase() === 'needs_approval' ? 'warn' : '';
     } else if (live) {
-      status = 'Live';
+      status = ft('live');
     } else if (captureActive()) {
-      status = 'Sharing screen';
+      status = ft('sharingScreen');
     } else if (micActive()) {
-      status = 'Listening';
+      status = ft('listening');
     } else {
-      status = 'Ready';
+      status = ft('ready');
     }
     el.qStatus.textContent = status;
     if (tone) el.qStatus.setAttribute('data-tone', tone);
@@ -431,6 +512,7 @@
 
   function render() {
     applyTheme();
+    applyStaticLabels();
 
     var raw = num(snap.mic_level);
     var target = raw > 1 ? raw / 100 : raw;

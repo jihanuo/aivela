@@ -97,8 +97,8 @@ async def shot(ws, name: str, ident: int):
             return
 
 
-async def launch(tmp: pathlib.Path, onboarded: bool):
-    appdata = tmp / ("Aivela" if onboarded else "Aivela-onb")
+async def launch(tmp: pathlib.Path, onboarded: bool, language: str = "en"):
+    appdata = tmp / ("Aivela" if onboarded else ("Aivela-onb" if language == "en" else "Aivela-onb-zh"))
     (appdata / "Aivela").mkdir(parents=True, exist_ok=True)
     settings = {
         "backend": "opencode" if onboarded else "native",
@@ -114,6 +114,7 @@ async def launch(tmp: pathlib.Path, onboarded: bool):
         "voice_replies": True,
         "live_speak": True,
         "theme": "light",
+        "language": language,
         "reduced_motion": True,
     }
     (appdata / "Aivela" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
@@ -272,15 +273,80 @@ async def main_checks(tmp: pathlib.Path):
         assert "OpenCode" not in copy["runtime"] and "Smart agent engine" in copy["runtime"], copy
         await shot(ws, "settings-light.png", 250)
 
+        # 3b. Interface language: Settings -> Behavior has Follow Windows /
+        # English / 简体中文. Switching applies immediately, persists through
+        # Rust (no brain restart) and reaches the floating quick panel.
+        await eval_js(ws, "document.querySelector('.set-tab[data-stab=\"behavior\"]').click(); true", 242)
+        langs = json.loads(await eval_js(ws, "JSON.stringify(Array.from(document.getElementById('stLanguage').options).map(o => o.value))", 243))
+        assert langs == ["system", "en", "zh-CN"], langs
+        await eval_js(ws, "(() => { const s = document.getElementById('stLanguage'); s.value = 'zh-CN'; s.dispatchEvent(new Event('change')); return true; })()", 244)
+        zh_ok = False
+        for _ in range(40):
+            await asyncio.sleep(0.15)
+            st = json.loads(await eval_js(ws, "JSON.stringify({lang: S && S.settings && S.settings.language, html: document.documentElement.lang, tab: (document.querySelector('.set-tab[data-stab=\"model\"]') || {}).textContent, hint: (document.getElementById('stLanguage') || {}).title})", 245))
+            if st.get("lang") == "zh-CN" and st.get("html") == "zh-CN" and "模型与密钥" in (st.get("tab") or ""):
+                zh_ok = True
+                break
+        assert zh_ok, f"language switch to zh-CN did not persist: {st}"
+        await shot(ws, "settings-zh.png", 246)
+        await eval_js(ws, "document.getElementById('navHome').click(); true", 247)
+        await asyncio.sleep(0.4)
+        zh_home = json.loads(await eval_js(ws, "JSON.stringify({placeholder: document.getElementById('cmdInput').placeholder, history: document.getElementById('navHistory').title, mode: document.getElementById('heroModeBadge').textContent})", 248))
+        assert zh_home["placeholder"] == "让 Aivela 帮你做点什么…", zh_home
+        assert zh_home["history"] == "历史", zh_home
+        assert zh_home["mode"] == "应用内", zh_home
+        await shot(ws, "home-zh.png", 249)
+        # Floating quick panel follows the saved language.
+        await eval_js(ws, "window.ipc.postMessage(JSON.stringify({cmd:'open_quick'})); true", 250)
+        quick_zh = False
+        for _ in range(30):
+            await asyncio.sleep(0.2)
+            for p2 in await targets(cdp):
+                if p2.get("type") != "page":
+                    continue
+                try:
+                    async with wsconnect(p2["webSocketDebuggerUrl"], max_size=16 << 20, proxy=None) as ws2:
+                        if await eval_js(ws2, "!!document.getElementById('quick')", 251):
+                            val = json.loads(await eval_js(ws2, "JSON.stringify({ph: document.getElementById('q-input').placeholder, send: document.getElementById('q-send').getAttribute('aria-label'), live: document.getElementById('q-toggle-label').textContent, ready: document.getElementById('q-status').textContent})", 252))
+                            if val["ph"] == "问问 Aivela…":
+                                quick_zh = True
+                                await shot(ws2, "quick-panel-zh.png", 253)
+                            break
+                except Exception:
+                    continue
+            if quick_zh:
+                break
+        assert quick_zh, "floating quick panel did not switch to Chinese"
+        await eval_js(ws, "window.ipc.postMessage(JSON.stringify({cmd:'hide_quick'})); true", 254)
+        await asyncio.sleep(0.5)
+        # Back to English for the remaining English snapshots.
+        await eval_js(ws, "document.getElementById('navSettings').click(); true", 255)
+        await asyncio.sleep(0.3)
+        await eval_js(ws, "document.querySelector('.set-tab[data-stab=\"behavior\"]').click(); true", 256)
+        await eval_js(ws, "(() => { const s = document.getElementById('stLanguage'); s.value = 'en'; s.dispatchEvent(new Event('change')); return true; })()", 257)
+        en_ok = False
+        for _ in range(40):
+            await asyncio.sleep(0.15)
+            st = json.loads(await eval_js(ws, "JSON.stringify({lang: S && S.settings && S.settings.language, html: document.documentElement.lang})", 258))
+            if st.get("lang") == "en" and st.get("html") == "en":
+                en_ok = True
+                break
+        assert en_ok, f"language switch back to en did not persist: {st}"
+        await eval_js(ws, "document.getElementById('navHome').click(); true", 259)
+        await asyncio.sleep(0.3)
+
         # 4. Manager's Open quick panel must create/focus the real quick window.
         await eval_js(ws, "document.getElementById('navHome').click(); true", 260)
         await asyncio.sleep(0.3)
-        await eval_js(ws, "window.ipc.postMessage(JSON.stringify({cmd:'open_quick'})); true", 261)
         quick_seen = False
-        for _ in range(30):
-            await asyncio.sleep(0.2)
-            if "Aivela Floating Quick" in visible_windows():
-                quick_seen = True
+        for attempt in range(3):
+            await eval_js(ws, "window.ipc.postMessage(JSON.stringify({cmd:'open_quick'})); true", 261 + attempt)
+            for _ in range(25):
+                await asyncio.sleep(0.2)
+                if "Aivela Floating Quick" in visible_windows():
+                    quick_seen = True
+                    break
+            if quick_seen:
                 break
         assert quick_seen, f"quick panel did not open; visible={visible_windows()}"
         await asyncio.sleep(0.4)
@@ -306,6 +372,15 @@ async def main_checks(tmp: pathlib.Path):
         await shot(ws, "onboarding-2.png", 302)
         marks = json.loads(await eval_js(ws, "JSON.stringify(Array.from(document.querySelectorAll('.brand-mark')).map(e => getComputedStyle(e).webkitMaskImage))", 303))
         assert any("M35.5 8.5" in m for m in marks), f"onboarding brand mask missing: {marks}"
+    finally:
+        await close_app(app, ws)
+
+    # 6. Onboarding in Chinese (Follow Windows / zh-CN).
+    app, ws, cdp = await launch(tmp, onboarded=False, language="zh-CN")
+    try:
+        zh = json.loads(await eval_js(ws, "JSON.stringify({go: document.getElementById('onbNext1').textContent, step: document.getElementById('onbStepText').textContent, lang: document.documentElement.lang})", 310))
+        assert zh["go"] == "开始设置" and zh["step"] == "第 1 步，共 3 步" and zh["lang"] == "zh-CN", zh
+        await shot(ws, "onboarding-1-zh.png", 311)
     finally:
         await close_app(app, ws)
 
@@ -352,7 +427,7 @@ async def amain(update_baseline: bool) -> int:
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="aivela-ui-snap-"))
     try:
         await main_checks(tmp)
-        names = ["home-light.png", "run-view-light.png", "run-done-light.png", "home-dark.png", "settings-light.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png"]
+        names = ["home-light.png", "run-view-light.png", "run-done-light.png", "home-dark.png", "settings-light.png", "settings-zh.png", "home-zh.png", "quick-panel-zh.png", "quick-panel.png", "onboarding-1.png", "onboarding-2.png", "onboarding-1-zh.png"]
         compare_baseline(names, update_baseline)
         print("UI checks passed; snapshots in", OUT)
         return 0

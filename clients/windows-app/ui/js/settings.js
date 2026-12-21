@@ -18,108 +18,118 @@ function openSettings() {
   let idleChoice = ds.idle_visibility;
   const provOpts = S.providers.map((p) => `<option value="${esc(p.id)}"${p.id === s.provider ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const curStt = sttKey(s.stt);
-  const sttOpts = Object.entries(STT_LABELS).map(([k, v]) => `<option value="${k}"${k === curStt ? ' selected' : ''}>${esc(v)}</option>`).join('');
-  const langSel = [['', 'Detect automatically'], ['en', 'English'], ['zh', 'Chinese'], ['ja', 'Japanese'], ['ko', 'Korean'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['ru', 'Russian'], ['pt', 'Portuguese']]
-    .map(([k, v]) => `<option value="${k}"${k === (s.stt_language || '') ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  const sttOpts = Object.entries(sttLabels()).map(([k, v]) => `<option value="${k}"${k === curStt ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  const speechLangs = ['', 'en', 'zh', 'ja', 'ko', 'es', 'fr', 'de', 'ru', 'pt'];
+  const langSel = speechLangs
+    .map((k) => `<option value="${k}"${k === (s.stt_language || '') ? ' selected' : ''}>${esc(k === '' ? t('lang.auto') : t('lang.' + k))}</option>`).join('');
+  const uiLang = currentLanguageSetting();
+  const uiLangOpts = [['system', 'set.languageSystem'], ['en', 'set.languageEn'], ['zh-CN', 'set.languageZh']]
+    .map(([k, tk]) => `<option value="${k}"${k === uiLang ? ' selected' : ''}>${esc(t(tk))}</option>`).join('');
   const provider = S.providers.find((p) => p.id === s.provider) || {};
-  const keyPlaceholder = provider.key_saved ? 'Saved — leave blank to keep' : (provider.name ? 'Paste your ' + provider.name + ' API key' : 'Enter API key');
+  const keyPlaceholder = provider.key_saved ? t('set.keySavedHint')
+    : (provider.name ? t('set.keyPaste', { name: provider.name }) : t('set.keyEnter'));
   const html = `<div class="set-card">
     <div class="set-nav">
-      <button class="set-tab active" data-stab="model"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>Model &amp; keys</button>
-      <button class="set-tab" data-stab="voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Voice</button>
-      <button class="set-tab" data-stab="behavior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>Behavior</button>
-      <button class="set-tab" data-stab="desktop"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/><path d="M7 11h2l1.5-3 2 6 1.5-3h3"/></svg>Desktop</button>
+      <button class="set-tab active" data-stab="model"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></svg>${esc(t('set.tab.model'))}</button>
+      <button class="set-tab" data-stab="voice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>${esc(t('set.tab.voice'))}</button>
+      <button class="set-tab" data-stab="behavior"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>${esc(t('set.tab.behavior'))}</button>
+      <button class="set-tab" data-stab="desktop"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/><path d="M7 11h2l1.5-3 2 6 1.5-3h3"/></svg>${esc(t('set.tab.desktop'))}</button>
     </div>
     <div class="set-body">
       <div class="set-content">
         <div class="pane active" data-pane="model">
-          <h4>Model &amp; keys</h4>
-          <p class="sub">Pick any provider. Keys are stored in Windows Credential Manager and handed only to the brain on this PC.</p>
-          <div class="field"><label>Provider</label><select id="stProvider">${provOpts}</select></div>
-          <div class="field"><label>Model</label><input id="stModel" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div>
+          <h4>${esc(t('set.model.title'))}</h4>
+          <p class="sub">${esc(t('set.model.sub'))}</p>
+          <div class="field"><label>${esc(t('set.provider'))}</label><select id="stProvider">${provOpts}</select></div>
+          <div class="field"><label>${esc(t('set.model'))}</label><input id="stModel" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div>
           <div class="field">
-            <div class="key-label"><label class="fld">API key ${provider.key_env && provider.key_saved ? '<span class="savedTag">saved</span>' : ''}</label>
-              ${provider.key_env && provider.key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="${esc(provider.key_env)}">Remove saved key</button>` : ''}</div>
+            <div class="key-label"><label class="fld">${esc(t('onb.apiKey'))} ${provider.key_env && provider.key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
+              ${provider.key_env && provider.key_saved ? `<button class="linkbtn" data-act="settings-clear-key" data-env="${esc(provider.key_env)}">${esc(t('set.removeKey'))}</button>` : ''}</div>
             <input id="stApiKey" type="password" placeholder="${esc(keyPlaceholder)}" autocomplete="off" spellcheck="false">
             <div class="hint" id="stKeyHint">${esc(provider.key_hint || '')}</div>
           </div>
-          <div class="sec-label">Agent engine</div>
-          <div class="field"><label>Runtime</label>
+          <div class="sec-label">${esc(t('set.agentEngine'))}</div>
+          <div class="field"><label>${esc(t('set.runtime'))}</label>
             <select id="stBackend">
-              <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>Smart agent engine (recommended)</option>
-              <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>Legacy local planner</option>
+              <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeSmart'))}</option>
+              <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeLegacy'))}</option>
             </select>
-            <div class="hint">The agent engine plans and runs tasks with the restricted desktop tools. Its executable is detected automatically when left blank.</div>
+            <div class="hint">${esc(t('set.runtimeHint'))}</div>
           </div>
-          <div class="field"><label>Agent engine executable</label>
-            <input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="Auto-detected, or C:\\path\\to\\opencode.exe" autocomplete="off" spellcheck="false">
+          <div class="field"><label>${esc(t('set.executable'))}</label>
+            <input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false">
           </div>
-          ${switchRow('stDesktopState', 'Structured desktop state', 'Expose the target app controls to the model and follow highlighted elements', s.desktop_state)}
-          ${switchRow('stTaskControl', 'Task control and journal', 'Pause, resume, revise or stop running tasks, with an action journal', s.task_control)}
+          ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state)}
+          ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control)}
         </div>
         <div class="pane" data-pane="voice">
-          <h4>Voice</h4>
-          <p class="sub">Push to talk streams microphone audio to the speech-to-text provider you choose.</p>
-          <div class="field"><label>Speech-to-text</label><select id="stStt">${sttOpts}</select></div>
-          <div class="field"><label>OpenAI key (for voice) ${s.openai_key_saved ? '<span class="savedTag">saved</span>' : ''}</label>
-            <input id="stOpenAiKey" type="password" placeholder="${s.openai_key_saved ? 'Saved — leave blank to keep' : 'sk-... (only needed for OpenAI speech)'}" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label>Deepgram key ${s.deepgram_key_saved ? '<span class="savedTag">saved</span>' : ''}</label>
-            <input id="stDeepgramKey" type="password" placeholder="${s.deepgram_key_saved ? 'Saved — leave blank to keep' : 'only needed for Deepgram speech'}" autocomplete="off" spellcheck="false"></div>
-          <div class="field"><label>Speech language</label><select id="stLang">${langSel}</select></div>
+          <h4>${esc(t('set.voice.title'))}</h4>
+          <p class="sub">${esc(t('set.voice.sub'))}</p>
+          <div class="field"><label>${esc(t('set.stt'))}</label><select id="stStt">${sttOpts}</select></div>
+          <div class="field"><label>${esc(t('set.openaiKeyVoice'))} ${s.openai_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
+            <input id="stOpenAiKey" type="password" placeholder="${esc(s.openai_key_saved ? t('set.keySavedHint') : t('set.openaiKeyPlaceholder'))}" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label>${esc(t('set.deepgramKey'))} ${s.deepgram_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</label>
+            <input id="stDeepgramKey" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label>${esc(t('set.speechLanguage'))}</label><select id="stLang">${langSel}</select></div>
         </div>
         <div class="pane" data-pane="behavior">
-          <h4>Behavior</h4>
-          <p class="sub">Shortcut and window preferences.</p>
-          <div class="field"><label>Talk shortcut (hold to speak)</label><input id="stHotkey" type="text" value="${esc(s.hotkey)}" autocomplete="off" spellcheck="false">
-            <div class="hint">For example ctrl+alt+space, ctrl+shift+space or shift+f9.</div></div>
-          <div class="sec-label">Startup &amp; window</div>
-          ${switchRow('stLogin', 'Start Aivela when I sign in', 'Runs minimized in the tray at login', s.launch_at_login)}
-          ${switchRow('stAlways', 'Keep the window on top', 'Stay above other windows', s.always_on_top)}
-          <div class="sec-label">Modes &amp; replies</div>
-          ${switchRow('stDrive', 'Allow Control PC', 'Moves your real mouse and keyboard after an explicit confirmation', s.drive_consent)}
-          ${switchRow('stVoice', 'Speak replies aloud', 'Read say lines with the built-in Windows voice', s.voice_replies)}
-          ${switchRow('stLiveSpeak', 'Live voice answers aloud', 'Let the Live model speak its replies', s.live_speak)}
-          ${switchRow('stDraw', 'Draw on screen in Show me', 'Show pointers, circles, arrows and highlights', s.draw)}
+          <h4>${esc(t('set.behavior.title'))}</h4>
+          <p class="sub">${esc(t('set.behavior.sub'))}</p>
+          <div class="field"><label class="fld">${esc(t('set.language'))}</label>
+            <select id="stLanguage">${uiLangOpts}</select>
+            <div class="hint">${esc(t('set.languageHint'))}</div>
+          </div>
+          <div class="field"><label>${esc(t('set.hotkey'))}</label><input id="stHotkey" type="text" value="${esc(s.hotkey)}" autocomplete="off" spellcheck="false">
+            <div class="hint">${esc(t('set.hotkeyHint'))}</div></div>
+          <div class="sec-label">${esc(t('set.startup'))}</div>
+          ${switchRow('stLogin', t('set.login'), t('set.loginDesc'), s.launch_at_login)}
+          ${switchRow('stAlways', t('set.always'), t('set.alwaysDesc'), s.always_on_top)}
+          <div class="sec-label">${esc(t('set.modesReplies'))}</div>
+          ${switchRow('stDrive', t('set.drive'), t('set.driveDesc'), s.drive_consent)}
+          ${switchRow('stVoice', t('set.voiceReplies'), t('set.voiceRepliesDesc'), s.voice_replies)}
+          ${switchRow('stLiveSpeak', t('set.liveSpeak'), t('set.liveSpeakDesc'), s.live_speak)}
+          ${switchRow('stDraw', t('set.draw'), t('set.drawDesc'), s.draw)}
         </div>
         <div class="pane" data-pane="desktop">
-          <h4>Desktop</h4>
-          <p class="sub">How Aivela behaves as a desktop assistant: what stays on screen while idle, and what it shows during a task.</p>
-          <div class="sec-label">Desktop appearance</div>
-          <div class="field"><label class="fld">While idle</label>
+          <h4>${esc(t('set.desktop.title'))}</h4>
+          <p class="sub">${esc(t('set.desktop.sub'))}</p>
+          <div class="sec-label">${esc(t('set.desktopAppearance'))}</div>
+          <div class="field"><label class="fld">${esc(t('set.idle'))}</label>
             <div class="seg radio" id="stIdleSeg">
-              <button type="button" data-idle="hidden"${ds.idle_visibility === 'hidden' ? ' class="active"' : ''}>Hidden (recommended)</button>
-              <button type="button" data-idle="icon"${ds.idle_visibility === 'icon' ? ' class="active"' : ''}>Tray icon</button>
+              <button type="button" data-idle="hidden"${ds.idle_visibility === 'hidden' ? ' class="active"' : ''}>${esc(t('set.idleHidden'))}</button>
+              <button type="button" data-idle="icon"${ds.idle_visibility === 'icon' ? ' class="active"' : ''}>${esc(t('set.idleTray'))}</button>
             </div>
-            <div class="hint">Hidden keeps nothing floating over your apps until you hold the shortcut or a task runs. A tray icon stays visible but does not take focus.</div>
+            <div class="hint">${esc(t('set.idleHint'))}</div>
           </div>
-          ${switchRow('stStartBg', 'Start in the background', 'Once onboarded, Aivela starts hidden at sign-in instead of opening this window', ds.start_in_background)}
-          ${switchRow('stShowScreen', 'Show on-screen highlights', 'Turning this off hides highlights only; screen sharing permission is unchanged', ds.show_screen_feedback)}
-          ${switchRow('stAutoHide', 'Hide the result automatically', 'After a finished task the result card fades out after a few seconds. Errors and approvals never auto-hide', ds.auto_hide_result)}
-          <div class="sec-label">Appearance &amp; motion</div>
-          <div class="field"><label class="fld">Theme</label><select id="stTheme">
-            <option value="system"${ds.theme === 'system' ? ' selected' : ''}>System</option>
-            <option value="light"${ds.theme === 'light' ? ' selected' : ''}>Light</option>
-            <option value="dark"${ds.theme === 'dark' ? ' selected' : ''}>Dark</option>
+          ${switchRow('stStartBg', t('set.startBg'), t('set.startBgDesc'), ds.start_in_background)}
+          ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
+          ${switchRow('stAutoHide', t('set.autoHide'), t('set.autoHideDesc'), ds.auto_hide_result)}
+          <div class="sec-label">${esc(t('set.appearanceMotion'))}</div>
+          <div class="field"><label class="fld">${esc(t('set.theme'))}</label><select id="stTheme">
+            <option value="system"${ds.theme === 'system' ? ' selected' : ''}>${esc(t('set.themeSystem'))}</option>
+            <option value="light"${ds.theme === 'light' ? ' selected' : ''}>${esc(t('set.themeLight'))}</option>
+            <option value="dark"${ds.theme === 'dark' ? ' selected' : ''}>${esc(t('set.themeDark'))}</option>
           </select>
-          <div class="hint">System follows the Windows app theme. The toggle in the side rail changes this setting.</div></div>
-          ${switchRow('stReduced', 'Reduce motion', 'Turn off pulsing and sliding animations', ds.reduced_motion)}
-          <div class="sec-label">Accessibility</div>
-          <div class="hint" style="margin-top:6px">Status and result text use the contrast of the chosen theme.</div>
+          <div class="hint">${esc(t('set.themeHint'))}</div></div>
+          ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
+          <div class="sec-label">${esc(t('set.accessibility'))}</div>
+          <div class="hint" style="margin-top:6px">${esc(t('set.accessibilityNote'))}</div>
         </div>
       </div>
       <div class="set-foot">
-        <button class="btn ghost" id="stClose">Back</button>
-        <button class="btn primary" id="stSave">Save changes</button>
+        <button class="btn ghost" id="stClose">${esc(t('set.back'))}</button>
+        <button class="btn primary" id="stSave">${esc(t('set.save'))}</button>
       </div>
     </div>
   </div>`;
   const m = $('settingsMount');
   m.innerHTML = html;
+  const tabTo = (name) => {
+    m.querySelectorAll('.set-tab').forEach((t) => t.classList.toggle('active', t.dataset.stab === name));
+    m.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === name));
+  };
   m.querySelectorAll('.set-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      m.querySelectorAll('.set-tab').forEach((t) => t.classList.toggle('active', t === tab));
-      m.querySelectorAll('.pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === tab.dataset.stab));
-    });
+    tab.addEventListener('click', () => tabTo(tab.dataset.stab));
   });
   $('stProvider').addEventListener('change', () => {
     const p = S.providers.find((x) => x.id === $('stProvider').value);
@@ -127,7 +137,8 @@ function openSettings() {
     $('stModel').value = p.scripted ? 'demo' : p.default_model;
     $('stKeyHint').textContent = p.key_hint || '';
     $('stApiKey').value = '';
-    $('stApiKey').placeholder = p.key_saved ? 'Saved — leave blank to keep' : (p.name ? 'Paste your ' + p.name + ' API key' : 'Enter API key');
+    $('stApiKey').placeholder = p.key_saved ? t('set.keySavedHint')
+      : (p.name ? t('set.keyPaste', { name: p.name }) : t('set.keyEnter'));
     if (p.id === 'deepseek' && $('stStt') && $('stStt').value === 'off') $('stStt').value = 'deepseek';
   });
   m.querySelectorAll('#stIdleSeg button').forEach((b) => {
@@ -141,8 +152,20 @@ function openSettings() {
   $('stReduced').addEventListener('change', () => {
     document.body.dataset.reducedMotion = $('stReduced').checked ? 'true' : 'false';
   });
+  // Language applies immediately and re-renders the Settings page in place.
+  $('stLanguage').addEventListener('change', () => {
+    const lang = normalizeLanguage($('stLanguage').value);
+    setLanguageSetting(lang);
+    sendIpc({ cmd: 'save_settings', language: lang });
+    const active = m.querySelector('.set-tab.active');
+    const keep = active ? active.dataset.stab : 'model';
+    openSettings();
+    const next = $('settingsMount').querySelector(`.set-tab[data-stab="${keep}"]`);
+    if (next) next.click();
+  });
   $('stClose').addEventListener('click', closeSettings);
   $('stSave').addEventListener('click', () => {
+    const langValue = $('stLanguage') ? $('stLanguage').value : (s.language || 'system');
     sendIpc({
       cmd: 'save_settings',
       provider: $('stProvider').value,
@@ -168,9 +191,11 @@ function openSettings() {
       show_screen_feedback: $('stShowScreen') ? $('stShowScreen').checked : ds.show_screen_feedback,
       auto_hide_result: $('stAutoHide') ? $('stAutoHide').checked : ds.auto_hide_result,
       theme: $('stTheme') ? $('stTheme').value : ds.theme,
+      language: langValue,
       reduced_motion: $('stReduced') ? $('stReduced').checked : ds.reduced_motion,
     });
     setThemeMode($('stTheme') ? $('stTheme').value : ds.theme);
+    setLanguageSetting(langValue);
     closeSettings();
   });
 }
@@ -181,13 +206,15 @@ function closeSettings() {
   renderWorkspace();
 }
 
-const STT_LABELS = {
-  off: 'Off',
-  deepseek: 'DeepSeek — ASR (same API key)',
-  openai: 'OpenAI — gpt-4o-mini-transcribe',
-  deepgram: 'Deepgram — nova-3',
-  fake: 'Fake transcript (offline, testing)',
-};
+function sttLabels() {
+  return {
+    off: t('stt.off'),
+    deepseek: t('stt.deepseek'),
+    openai: t('stt.openai'),
+    deepgram: t('stt.deepgram'),
+    fake: t('stt.fake'),
+  };
+}
 function sttKey(spec) {
   if (!spec) return 'off';
   if (spec.startsWith('deepseek')) return 'deepseek';

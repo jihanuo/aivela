@@ -19,15 +19,12 @@ function sendIpc(o) { window.ipc.postMessage(JSON.stringify(o)); }
 
 window.__ff = { state(s) { S = s; render(); } };
 
-const MODE_LABEL = { 'dry-run': 'Preview only', 'background': 'In-app', 'drive': 'Control PC', 'guide': 'Show me' };
-const MODE_DESC = {
-  'dry-run': 'Looks at your screen and plans each step. Nothing is clicked or typed.',
-  'background': 'Acts inside the selected app while your mouse and keyboard stay free.',
-  'drive': 'Uses your real mouse and keyboard. Press Esc twice to stop.',
-  'guide': 'Explains and points at what to do. Never clicks or types.',
-};
-const MODE_STOP = { 'dry-run': 'Stop anytime', 'background': 'Stop anytime', 'drive': 'Esc twice or Stop', 'guide': 'Stop anytime' };
-const STATE_LABEL = { active: 'Working', queued: 'Queued', done: 'Done', stopped: 'Stopped' };
+function modeLabel(mode) { return t('mode.' + (mode || 'dry-run')); }
+function modeDesc(mode) { return t('mode.' + (mode || 'dry-run') + '.desc'); }
+function modeStop(mode) { return t('mode.' + (mode || 'dry-run') + '.stop'); }
+function stateLabel(state) { const k = 'state.' + state; const v = t(k); return v === k ? state : v; }
+function phaseLabel(phase) { const k = 'phase.' + phase; const v = t(k); return v === k ? phase : v; }
+function surfaceLabel(surface) { const k = 'surface.' + surface; const v = t(k); return v === k ? surface : v; }
 
 /* ---------------- theme ----------------
    `S.settings.theme` is the source of truth: "system" | "light" | "dark".
@@ -99,13 +96,6 @@ function capOf(name) {
   return d.capabilities[name] === true;
 }
 const CAP_TOOLTIP = 'Not available with the current planner';
-const SURFACE_LABEL = { hidden: 'Hidden', icon: 'Tray icon', capsule: 'Capsule', quick_panel: 'Quick panel', manager: 'Manager window' };
-const TASK_PHASE_LABEL = {
-  idle: 'Idle', planning: 'Planning', running: 'Working', waiting: 'Waiting', needs_approval: 'Needs approval',
-  revising: 'Revising', pausing: 'Pausing', paused: 'Paused', recovering: 'Recovering', cancelling: 'Stopping',
-  completed: 'Completed', failed: 'Failed', unknown: 'Unknown',
-  updating: 'Updating', done: 'Completed', cancelled: 'Cancelled', stopped: 'Stopped',
-};
 const ACTIVE_PHASES = ['planning', 'running', 'waiting', 'needs_approval', 'revising', 'pausing', 'paused', 'recovering', 'cancelling', 'updating'];
 const TERMINAL_PHASES = ['completed', 'done', 'failed', 'unknown', 'cancelled', 'stopped'];
 function fmtClock(ts) {
@@ -117,29 +107,36 @@ function fmtClock(ts) {
 }
 function disabledControl(attr, label, tooltip) {
   // A disabled button swallows mouse events, so the tooltip lives on a wrapper.
-  return `<span class="tip-wrap" title="${esc(tooltip || CAP_TOOLTIP)}"><button ${attr} class="pill-btn" disabled>${esc(label)}</button></span>`;
+  return `<span class="tip-wrap" title="${esc(tooltip || t('cap.unavailable'))}"><button ${attr} class="pill-btn" disabled>${esc(label)}</button></span>`;
 }
 
 function headerStatus() {
-  if (!S) return { text: 'Starting…', cls: 'amber' };
-  if (S.brain.state === 'starting') return { text: 'Starting brain…', cls: 'amber' };
-  if (S.brain.state === 'error') return { text: 'Brain error', cls: 'red' };
+  if (!S) return { text: t('status.starting'), cls: 'amber' };
+  if (S.brain.state === 'starting') return { text: t('status.startingBrain'), cls: 'amber' };
+  if (S.brain.state === 'error') return { text: t('status.brainError'), cls: 'red' };
   // Desktop state (V1.2) when the snapshot carries it; only known words.
   const d = desktopView();
-  if (d.mic === 'error') return { text: S.ptt.error || 'Microphone error', cls: 'red' };
-  if (d.speech === 'playing') return { text: 'Speaking…', cls: 'green' };
-  if (d.mic === 'listening' || d.mic === 'starting') return { text: d.mic === 'starting' ? 'Mic starting…' : 'Listening…', cls: 'orange' };
-  if (d.task_phase && ACTIVE_PHASES.includes(d.task_phase)) return { text: 'Task: ' + TASK_PHASE_LABEL[d.task_phase], cls: 'orange' };
-  if (d.task_phase === 'failed') return { text: 'Task failed', cls: 'red' };
-  if (S.ptt.recording) return { text: 'Listening…', cls: 'orange' };
-  if (S.live.on) return { text: 'Live', cls: 'green' };
-  if (S.session.phase === 'busy') return { text: 'Working…', cls: 'orange' };
+  if (d.mic === 'error') return { text: S.ptt.error || t('status.micError'), cls: 'red' };
+  if (d.speech === 'playing') return { text: t('status.speaking'), cls: 'green' };
+  if (d.mic === 'listening' || d.mic === 'starting') return { text: d.mic === 'starting' ? t('status.micStarting') : t('status.listening'), cls: 'orange' };
+  if (d.task_phase && ACTIVE_PHASES.includes(d.task_phase)) return { text: t('status.task', { phase: phaseLabel(d.task_phase) }), cls: 'orange' };
+  if (d.task_phase === 'failed') return { text: t('status.taskFailed'), cls: 'red' };
+  if (S.ptt.recording) return { text: t('status.listening'), cls: 'orange' };
+  if (S.live.on) return { text: t('status.live'), cls: 'green' };
+  if (S.session.phase === 'busy') return { text: t('status.working'), cls: 'orange' };
   if (S.session.phase === 'error') return { text: S.session.detail || 'Error', cls: 'red' };
-  return { text: 'Ready', cls: 'green' };
+  return { text: t('status.ready'), cls: 'green' };
 }
 
 function render() {
   if (!S) return;
+  // Adopt the persisted UI language; "system" follows the OS locale.
+  if (S.settings && typeof S.settings.language === 'string') {
+    const want = normalizeLanguage(S.settings.language);
+    if (want !== uiLanguageSetting || (want === 'system' && (detectSystemLanguage() !== uiLanguage))) {
+      setLanguageSetting(want);
+    }
+  }
   // Adopt the persisted theme only when the backend actually sends the key;
   // an older snapshot without `theme` must not override a local toggle.
   // "system" is re-evaluated on every render so an OS theme switch is picked

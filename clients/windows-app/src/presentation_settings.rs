@@ -14,6 +14,8 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::settings::normalize_language;
+
 /// `hidden` or `icon`: what the floating shell shows when nothing is going on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -116,6 +118,8 @@ pub struct PresentationSettings {
     pub auto_hide_result: bool,
     /// Passed to the WebViews.
     pub theme: Theme,
+    /// Passed to the WebViews: "system", "en" or "zh-CN".
+    pub language: String,
     /// No pulses or fades.
     pub reduced_motion: bool,
 }
@@ -129,6 +133,7 @@ impl Default for PresentationSettings {
             show_screen_feedback: true,
             auto_hide_result: true,
             theme: Theme::System,
+            language: "system".into(),
             reduced_motion: false,
         }
     }
@@ -152,6 +157,8 @@ impl PresentationSettings {
             Theme::Unknown => Theme::System,
             other => other,
         };
+        let raw_lang = pick(v, "language", d.language.clone());
+        let language = normalize_language(&raw_lang).unwrap_or("system").to_string();
         PresentationSettings {
             idle_visibility,
             start_in_background: pick(v, "start_in_background", d.start_in_background),
@@ -162,6 +169,7 @@ impl PresentationSettings {
             show_screen_feedback: pick(v, "show_screen_feedback", d.show_screen_feedback),
             auto_hide_result: pick(v, "auto_hide_result", d.auto_hide_result),
             theme,
+            language,
             reduced_motion: pick(v, "reduced_motion", d.reduced_motion),
         }
     }
