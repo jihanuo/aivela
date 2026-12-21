@@ -299,6 +299,8 @@ class TaskController:
             self._set(state, RUNNING)
         else:
             # Not safe: stay frozen; the user is told and decides.
+            if note:
+                state.errors.append(f"plan refused: {note}"[:200])
             self._set(state, PAUSED)
         return {**state.snapshot(), "plan_note": note}
 

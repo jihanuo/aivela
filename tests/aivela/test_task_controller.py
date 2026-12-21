@@ -119,6 +119,40 @@ def test_update_bumps_the_revision_and_waits_for_the_plan_to_be_confirmed(tmp_pa
     asyncio.run(run())
 
 
+def test_update_voids_queued_old_revision_actions_and_runs_new_ones(tmp_path):
+    async def run():
+        c, client, runtime, journal, act, store = make(tmp_path)
+        s = await c.start("write 10 records")
+        tid = s["task_id"]
+        act.gate = asyncio.Event()
+        first = asyncio.create_task(runtime.run_action(tid, 0, "act:type", ['type "a"'], action_id="a1"))
+        while not act.calls:
+            await asyncio.sleep(0.01)
+        second = asyncio.create_task(runtime.run_action(tid, 0, "act:type", ['type "b"'], action_id="a2"))
+        await asyncio.sleep(0.02)
+        updating = asyncio.create_task(c.update(tid, {"skip": ["type B"]}, "skip type B"))
+        await asyncio.sleep(0.05)
+        act.gate.set()
+        await first
+        # The queued old-revision action never reaches the desktop.
+        with pytest.raises(Exception):
+            await second
+        updated = await updating
+        assert updated["revision"] == 1 and updated["status"] == "updating"
+        assert act.calls == [['type "a"']]
+        # Old revision refused at the runtime; new revision only after confirm.
+        with pytest.raises(Exception):
+            await runtime.run_action(tid, 0, "act:type", ['type "c"'], action_id="a3")
+        with pytest.raises(Exception, match="updating"):
+            await runtime.run_action(tid, 1, "act:type", ['type "c"'], action_id="a3")
+        await c.confirm_plan(tid, True)
+        out = await runtime.run_action(tid, 1, "act:type", ['type "c"'], action_id="a3")
+        assert out["ok"] is True and journal.actions(tid)[-1]["revision"] == 1
+        store.close()
+
+    asyncio.run(run())
+
+
 def test_resume_verifies_the_target_and_the_last_action_first(tmp_path):
     async def run():
         c, client, runtime, journal, act, store = make(tmp_path)

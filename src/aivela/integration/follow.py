@@ -73,10 +73,16 @@ class EntityFollow:
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("a subscription needs a task id")
         annotation_id = f"a-{next(self._ids)}"
+        authorized = bool(getattr(self.state, "authorized", False)) and self.state.scope is not None
+        window = self.state.scope.window.key() if authorized else None
         self._subscriptions[annotation_id] = {
             "entity_id": entity_id.strip(),
             "task_id": task_id.strip(),
             "label": label if isinstance(label, str) and label.strip() else None,
+            # The target window this subscription was made on. If the bound
+            # target later changes, the old annotation must be removed rather
+            # than matched against the new window's controls.
+            "window": window,
         }
         # A new subscription must be visible to the very next resolve.
         self._last_at = None
@@ -98,13 +104,14 @@ class EntityFollow:
         return dict(self._subscriptions)
 
     # --------------------------------------------------------------- resolve
-    def resolve_all(self, now: float | None = None) -> list[dict]:
-        """Every subscription's current resolution (throttled)."""
-        return self._current(now)
+    def resolve_all(self, now: float | None = None, *, force: bool = False) -> list[dict]:
+        """Every subscription's current resolution (throttled unless forced)."""
+        return self._refresh(now) if force else self._current(now)
 
-    def resolve_task(self, task_id: str, now: float | None = None) -> list[dict]:
+    def resolve_task(self, task_id: str, now: float | None = None, *, force: bool = False) -> list[dict]:
         """Only the subscriptions of one task, from the same resolution."""
-        return [entry for entry in self._current(now) if entry["task_id"] == task_id]
+        entries = self._refresh(now) if force else self._current(now)
+        return [entry for entry in entries if entry["task_id"] == task_id]
 
     def resolve_one(self, annotation_id: str, *, now: float | None = None, force: bool = False) -> dict:
         """One subscription's resolution. ``force`` skips the throttle: the
@@ -114,7 +121,27 @@ class EntityFollow:
             if entry["annotation_id"] == annotation_id:
                 return dict(entry)
         # Unsubscribed between the two calls: say so rather than nothing.
-        return self._removal(annotation_id, self._subscriptions.get(annotation_id), None, "unsubscribed")
+        return self.removal_entry(annotation_id, reason="unsubscribed")
+
+    def removal_entry(
+        self,
+        annotation_id: str,
+        *,
+        sub: dict | None = None,
+        reason: str = "unsubscribed",
+        revision: int | None = None,
+        window: str | None = None,
+    ) -> dict:
+        """A removal in the same shape as a resolution, for an annotation
+        that was unsubscribed or whose subscription disappeared."""
+        sub = sub if sub is not None else self._subscriptions.get(annotation_id)
+        state = self.state
+        authorized = bool(getattr(state, "authorized", False)) and state.scope is not None
+        if window is None and authorized:
+            window = state.scope.window.key()
+        if revision is None:
+            revision = int(getattr(state, "desktop_revision", 0) or 0)
+        return self._removal(annotation_id, sub, revision, reason, window)
 
     # --------------------------------------------------------------- internals
     def _current(self, now: float | None) -> list[dict]:
@@ -133,6 +160,10 @@ class EntityFollow:
         for annotation_id, sub in self._subscriptions.items():
             if not authorized:
                 out.append(self._removal(annotation_id, sub, revision, "no target authorized"))
+                continue
+            bound_window = sub.get("window")
+            if bound_window is not None and bound_window != window:
+                out.append(self._removal(annotation_id, sub, revision, "target_changed", window))
                 continue
             # Only the CURRENT table counts: resolve answers gone, ambiguous,
             # stale_table or found, and only found is drawable.

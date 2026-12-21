@@ -39,11 +39,15 @@ class Decision:
 
 
 class Recovery:
-    def __init__(self, journal: TaskJournal, backend, *, classify=None):
+    def __init__(self, journal: TaskJournal, backend, *, classify=None, evidence_source=None):
         self.journal = journal
         self.backend = backend
         # What counts as "cannot be undone": the default list, or the caller's.
         self.classify = classify or is_irreversible
+        # Optional trusted server-side evidence reader; when omitted, a
+        # backend that exposes latest_evidence/recovery_evidence/evidence is
+        # asked. Evidence never comes from the desktop client's claims.
+        self.evidence_source = evidence_source
 
     # ------------------------------------------------------------- on restart
     def mark_interrupted(self) -> list[str]:
@@ -69,9 +73,36 @@ class Recovery:
         return list(out.values())
 
     # ---------------------------------------------------------- verification
+    def _latest_evidence(self, task_id: str) -> dict | None:
+        """Latest trusted evidence: an injected server-side reader first, then
+        a backend-provided hook. Never an untrusted client claim."""
+        if self.evidence_source is not None:
+            try:
+                out = self.evidence_source(task_id)
+            except Exception:  # noqa: BLE001 - unreadable evidence is no evidence
+                return None
+            return out if isinstance(out, dict) else None
+        backend = self.backend
+        if backend is None:
+            return None
+        for name in ("latest_evidence", "recovery_evidence", "evidence"):
+            hook = getattr(backend, name, None)
+            if not callable(hook):
+                continue
+            try:
+                out = hook(task_id)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(out, dict):
+                return out
+        return None
+
     def verify_last(self, task_id: str, evidence: dict | None = None) -> Decision:
         """Decide what to do with the last action of a task, from the
-        journal and the evidence the caller read from the real target."""
+        journal and the latest trusted server/backend evidence read from the
+        real target. A client-submitted claim is never passed here."""
+        if evidence is None:
+            evidence = self._latest_evidence(task_id)
         rows = self.journal.actions(task_id)
         if not rows:
             return Decision(EXECUTE, "no action was recorded for this task")

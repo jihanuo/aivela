@@ -64,6 +64,8 @@ def scope_from_info(info: Scope | Mapping[str, Any] | None) -> Scope | None:
         if isinstance(value, cls):
             return value
         if isinstance(value, Mapping):
+            if cls is WindowIdentity:
+                return cls(str(value["instance"]), int(value["hwnd"]), int(value["lifecycle"]))
             return cls(*[int(value[k]) for k in keys])
         raise TypeError(f"{cls.__name__} must be an instance or a mapping")
 
@@ -111,11 +113,43 @@ class DesktopStateSubscriber:
         except Exception:  # noqa: BLE001 - a listener must not break the store
             log.exception("desktop state subscriber dropped a table")
 
-    def bind(self, scope: Scope | Mapping[str, Any]) -> None:
+    def bind(self, scope: Scope | Mapping[str, Any]) -> Scope | None:
         """Bind (or re-bind) the target the tables belong to."""
-        self.scope = scope_from_info(scope)
+        resolved = scope_from_info(scope)
+        if resolved is not None:
+            self.scope = resolved
+            self.state.authorize(resolved)
+        return self.scope
+
+    def update_scope(self, scope: Scope | Mapping[str, Any] | None = None, **info: Any) -> Scope | None:
+        """Called by production/bootstrap when real target info arrives.
+
+        A full ``Scope``/mapping replaces the binding; a partial ``info``
+        (e.g. a new ``window`` or ``task_revision``) is merged over the
+        current binding; no arguments at all revokes the target (target loss
+        or authorization withdrawn) and clears every stored reference.
+        """
+        if scope is not None:
+            return self.bind(scope)
+        if not info:
+            return self.revoke()
+        base: dict[str, Any] = {}
         if self.scope is not None:
-            self.state.authorize(self.scope)
+            base = {
+                "app": self.scope.app,
+                "window": self.scope.window,
+                "task_id": self.scope.task_id,
+                "task_revision": self.scope.task_revision,
+            }
+        for key in ("app", "window", "task_id", "task_revision"):
+            if key in info and info[key] is not None:
+                base[key] = info[key]
+        return self.bind(base)
+
+    def revoke(self) -> None:
+        """The target was lost or its authorization withdrawn."""
+        self.scope = None
+        self.state.revoke()
 
 
 __all__ = ["DesktopStateSubscriber", "element_table_payload", "scope_from_info"]

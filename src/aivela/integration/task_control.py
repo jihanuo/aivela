@@ -37,7 +37,7 @@ from ..tasks.actions import (
     ResultUnknown,
     StaleRevision,
 )
-from ..tasks.controller import PAUSED, PAUSING, TERMINAL
+from ..tasks.controller import PAUSED, PAUSING, TERMINAL, UPDATING
 from ..tasks.recovery import EXECUTE, SKIP, Recovery
 from .follow import EntityFollow
 from .mcp import PermissionDenied
@@ -52,6 +52,20 @@ FOLLOW_OPS = ("subscribe", "unsubscribe", "resolve")
 UI_OPS = CONTROL_OPS + ("capabilities", "status", "watch") + FOLLOW_OPS
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
+# Ops that change task state and therefore require the caller's revision.
+REVISION_OPS = ("pause", "resume", "update", "cancel")
+# The shape of one follow entry carried by watch.
+FOLLOW_WATCH_FIELDS = (
+    "annotation_id",
+    "task_id",
+    "status",
+    "rect",
+    "label",
+    "desktop_revision",
+    "space",
+    "window",
+    "reason",
+)
 
 
 class TaskControlError(RuntimeError):
@@ -93,7 +107,9 @@ class TaskControlServer:
         self.recovery = recovery
         # Follow is bound only when a desktop state was passed: without one
         # there is nothing to resolve.
+        explicit_follow = follow is not None
         self.follow = follow if follow is not None else (EntityFollow(desktop_state) if desktop_state is not None else None)
+        self._follow_auto = not explicit_follow and self.follow is not None
         # Per-run secret: generated here, handed to the child through its
         # environment, never logged and never persisted outside the config.
         self.token = secrets.token_urlsafe(32)
@@ -109,6 +125,10 @@ class TaskControlServer:
         self._seq = 0
         self._watch: deque = deque(maxlen=WATCH_MAX)
         self._pause_window: dict[str, str] = {}
+        # Incremental watch state: the last follow resolution per annotation
+        # and the last desktop fingerprint; changes become bounded events.
+        self._follow_state: dict[str, dict] = {}
+        self._desktop_last = self._desktop_fingerprint()
 
     # ------------------------------------------------------------------- life
     async def start(self) -> "TaskControlServer":
@@ -154,9 +174,13 @@ class TaskControlServer:
         if recovery is not None:
             self.recovery = recovery
         if desktop_state is not None:
+            changed = self.desktop_state is not desktop_state
             self.desktop_state = desktop_state
-            if self.follow is None:
+            if changed and (self.follow is None or self._follow_auto):
                 self.follow = EntityFollow(desktop_state)
+                self._follow_auto = True
+            if changed and self._desktop_last is None:
+                self._desktop_last = self._desktop_fingerprint()
 
     # --------------------------------------------------------------- protocol
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -377,7 +401,7 @@ class TaskControlServer:
         rect = None
         valid = False
         if self.follow is not None and task is not None:
-            for entry in self.follow.resolve_task(task["id"]):
+            for entry in self.follow.resolve_task(task["id"], force=True):
                 if entry.get("status") == "upsert":
                     rect = entry.get("rect")
                     valid = True
@@ -399,6 +423,10 @@ class TaskControlServer:
         state = controller.states.get(task_id)
         if state is None:
             raise NoActiveTask(f"unknown task {task_id}")
+        # Every state-changing op revalidates the current revision on this
+        # side too (the Rust bridge always sends task_id + revision). A stale
+        # client cannot pause, resume, revise or cancel a newer task version.
+        revision = self._check_revision(op, task_id, state, request)
         if state.status in TERMINAL and op != "stop_speaking":
             # The controller answers a finished task with a silent snapshot;
             # the entry says so instead of reporting an accepted no-op.
@@ -410,7 +438,7 @@ class TaskControlServer:
         elif op == "resume":
             await self._resume(task_id, controller)
         elif op == "update":
-            await self._update(task_id, request, state, controller)
+            await self._update(task_id, revision, request, state, controller)
         elif op == "cancel":
             await controller.cancel(task_id)
         else:  # stop_speaking
@@ -424,12 +452,31 @@ class TaskControlServer:
             "phase": state.status,
         }
 
-    async def _update(self, task_id: str, request: dict, state, controller) -> None:
+    def _check_revision(self, op: str, task_id: str, state, request: dict) -> int | None:
+        """Validate the caller's revision against the live controller task and
+        the runtime task. Required for every state-changing control op;
+        ``stop_speaking`` is task-scoped and may omit it."""
+        present = request.get("revision") is not None
+        if not present:
+            if op in REVISION_OPS:
+                raise PermissionDenied(f"{op} needs the task revision the caller was shown")
+            return None
         revision = request.get("revision")
         if not isinstance(revision, int) or isinstance(revision, bool):
-            raise PermissionDenied("update needs the task revision the caller was shown")
-        if revision != state.revision:
+            raise PermissionDenied(f"{op} revision must be an integer")
+        if revision != int(state.revision):
             raise StaleRevision(f"task {task_id} is at revision {state.revision}, not {revision}")
+        try:
+            task = self.runtime.get(task_id)
+        except KeyError:
+            task = None
+        if task is not None and int(task.revision) != revision:
+            raise StaleRevision(f"task {task_id} is at revision {task.revision}, not {revision}")
+        return revision
+
+    async def _update(self, task_id: str, revision: int | None, request: dict, state, controller) -> None:
+        if not isinstance(revision, int) or isinstance(revision, bool):
+            raise PermissionDenied("update needs the task revision the caller was shown")
         constraints = request.get("constraints")
         if constraints is None:
             constraints = {}
@@ -439,9 +486,30 @@ class TaskControlServer:
         if not isinstance(reason, str) or not reason.strip():
             instruction = request.get("instruction")
             reason = instruction if isinstance(instruction, str) else ""
-        await controller.update(task_id, dict(constraints), reason)
-        # The server never confirms the new plan: the task stays `updating`
-        # until a trusted plan check accepts it against the constraints.
+        expected = int(state.revision) + 1
+        result = await controller.update(task_id, dict(constraints), reason)
+        # Trusted plan check: only the controller state (new revision and
+        # phase) and the backend's structured steer result decide. Model
+        # prose, model reports of success, or the caller's instruction are
+        # never proof. Nothing resumes on a queued/unapplied steer.
+        if not isinstance(result, dict):
+            return
+        if state.status != UPDATING or int(state.revision) != expected or result.get("revision") != expected:
+            return
+        steer = result.get("steer")
+        if not isinstance(steer, dict):
+            steer = state.steer if isinstance(state.steer, dict) else {}
+        if steer.get("applied") is True:
+            # The server took the instruction as a delivery steer into the
+            # same session; the new revision is bound and running can resume.
+            await controller.confirm_plan(task_id, True, note="steer admitted")
+        elif steer.get("status") == "failed":
+            note = steer.get("error")
+            if not isinstance(note, str) or not note.strip():
+                note = state.errors[-1] if state.errors else "steer failed"
+            await controller.confirm_plan(task_id, False, note=str(note)[:200])
+        # Queued / not applied: stay updating; the old plan never resumes on
+        # an unconfirmed steer.
 
     async def _resume(self, task_id: str, controller) -> None:
         """Section 11.2: the client cannot assert target_ok/last_action_ok.
@@ -510,10 +578,127 @@ class TaskControlServer:
             }
         )
 
+    def _append_watch(self, event: dict) -> None:
+        """One new incremental event with the next sequence number."""
+        self._seq += 1
+        item = {"seq": self._seq}
+        item.update(event)
+        self._watch.append(item)
+
+    def _emit_follow(self, entry: dict) -> None:
+        if not isinstance(entry, dict):
+            return
+        payload = {key: entry.get(key) for key in FOLLOW_WATCH_FIELDS}
+        self._append_watch({"kind": "follow", **payload})
+
+    def _desktop_fingerprint(self):
+        desktop = self.desktop_state
+        if desktop is None:
+            return None
+        authorized = bool(getattr(desktop, "authorized", False)) and getattr(desktop, "scope", None) is not None
+        if not authorized:
+            return (False, 0, 0, None, None, None)
+        scope = desktop.scope
+        window = scope.window.key() if scope is not None else None
+        return (
+            True,
+            int(getattr(desktop, "desktop_revision", 0) or 0),
+            int(getattr(desktop, "frame_seq", 0) or 0),
+            window,
+            getattr(desktop, "table_id", None),
+            getattr(scope, "task_id", None),
+        )
+
+    def _sync_desktop_watch(self) -> None:
+        """Append a bounded desktop event when authorization, window,
+        desktop_revision or frame_seq changed since the last watch."""
+        current = self._desktop_fingerprint()
+        previous = self._desktop_last
+        if current == previous:
+            return
+        self._desktop_last = current
+        if current is None:
+            if previous is not None:
+                self._append_watch(
+                    {
+                        "kind": "desktop",
+                        "authorized": False,
+                        "revision": 0,
+                        "desktop_revision": 0,
+                        "frame_seq": 0,
+                        "window": None,
+                        "table_id": None,
+                        "task_id": None,
+                        "reason": "target detached",
+                    }
+                )
+            return
+        authorized, revision, frame_seq, window, table_id, task_id = current
+        if not authorized:
+            reason = "no target authorized"
+        elif previous is None or not previous[0]:
+            reason = "target authorized"
+        elif previous[3] != window:
+            reason = "target_changed"
+        else:
+            reason = "changed"
+        self._append_watch(
+            {
+                "kind": "desktop",
+                "authorized": authorized,
+                "revision": revision,
+                "desktop_revision": revision,
+                "frame_seq": frame_seq,
+                "window": window,
+                "table_id": table_id,
+                "task_id": task_id,
+                "reason": reason,
+            }
+        )
+
+    def _sync_follow_watch(self) -> None:
+        """Resolve every subscription against the current state and append a
+        follow event whenever its resolution (upsert/remove/rect/window/...)
+        changed. Old annotations are removed instead of keeping stale rects."""
+        follow = self.follow
+        if follow is None:
+            return
+        try:
+            entries = follow.resolve_all(force=True)
+        except Exception:  # noqa: BLE001 - a bad state must not break watch
+            return
+        current: dict[str, dict] = {}
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            annotation_id = entry.get("annotation_id")
+            if not isinstance(annotation_id, str) or not annotation_id:
+                continue
+            current[annotation_id] = entry
+            if self._follow_state.get(annotation_id) == entry:
+                continue
+            self._follow_state[annotation_id] = dict(entry)
+            self._emit_follow(entry)
+        for annotation_id in list(self._follow_state):
+            if annotation_id in current:
+                continue
+            last = self._follow_state.pop(annotation_id)
+            removal = follow.removal_entry(
+                annotation_id,
+                sub={"task_id": last.get("task_id"), "label": last.get("label")},
+                reason="not subscribed",
+            )
+            self._emit_follow(removal)
+
+    def _sync_watch(self) -> None:
+        self._sync_desktop_watch()
+        self._sync_follow_watch()
+
     def _watch_since(self, request: dict) -> dict:
         since = request.get("since", 0)
         if not isinstance(since, int) or isinstance(since, bool) or since < 0:
             raise ValueError("since must be a non-negative integer")
+        self._sync_watch()
         return {"seq": self._seq, "events": [dict(event) for event in self._watch if event["seq"] > since]}
 
     # ------------------------------------------------------ UI v1.2 (section 12)
@@ -531,19 +716,42 @@ class TaskControlServer:
                 raise PermissionDenied("subscribe needs entity.entity_id")
             if not isinstance(task_id, str) or not task_id.strip():
                 raise PermissionDenied("subscribe needs entity.task_id")
+            entity_id = entity_id.strip()
+            task_id = task_id.strip()
+            if self.controller is not None and task_id not in self.controller.states:
+                raise NoActiveTask(f"unknown task {task_id}")
             label = entity.get("label") if isinstance(entity.get("label"), str) else None
             annotation_id = follow.subscribe(entity_id, task_id, label=label)
-            # Answer with the state as it is now, not a throttled earlier one.
-            return follow.resolve_one(annotation_id, force=True)
+            # Answer with the state as it is now, not a throttled earlier one;
+            # the same entry is announced through watch.
+            entry = follow.resolve_one(annotation_id, force=True)
+            self._follow_state[annotation_id] = dict(entry)
+            self._emit_follow(entry)
+            return entry
         if op == "unsubscribe":
             annotation_id = request.get("annotation_id")
             if not isinstance(annotation_id, str) or not annotation_id.strip():
                 raise PermissionDenied("unsubscribe needs an annotation_id")
-            return {"annotation_id": annotation_id, "removed": bool(follow.unsubscribe(annotation_id))}
+            annotation_id = annotation_id.strip()
+            sub = follow.subscriptions.get(annotation_id)
+            removed = bool(follow.unsubscribe(annotation_id))
+            if removed:
+                entry = follow.removal_entry(annotation_id, sub=sub, reason="unsubscribed")
+                self._follow_state.pop(annotation_id, None)
+                self._emit_follow(entry)
+            else:
+                entry = follow.removal_entry(
+                    annotation_id,
+                    sub=sub or {"task_id": (self._follow_state.get(annotation_id) or {}).get("task_id")},
+                    reason="not subscribed",
+                )
+            # The answer is the removal itself, so the caller can clear it even
+            # without watching.
+            return {**entry, "removed": removed}
         task_id = request.get("task_id")
         if not isinstance(task_id, str) or not task_id.strip():
             raise PermissionDenied("resolve needs a task_id")
-        return {"task_id": task_id.strip(), "entities": follow.resolve_task(task_id.strip())}
+        return {"task_id": task_id.strip(), "entities": follow.resolve_task(task_id.strip(), force=True)}
 
 
 class TaskControlClient:
@@ -579,11 +787,17 @@ class TaskControlClient:
     async def status(self, task_id: str | None = None) -> Any:
         return await self._call("status", **({"task_id": task_id} if task_id else {}))
 
-    async def pause(self, task_id: str) -> Any:
-        return await self._call("pause", task_id=task_id)
+    async def pause(self, task_id: str, revision: int | None = None) -> Any:
+        payload: dict[str, Any] = {"task_id": task_id}
+        if revision is not None:
+            payload["revision"] = revision
+        return await self._call("pause", **payload)
 
-    async def resume(self, task_id: str) -> Any:
-        return await self._call("resume", task_id=task_id)
+    async def resume(self, task_id: str, revision: int | None = None) -> Any:
+        payload: dict[str, Any] = {"task_id": task_id}
+        if revision is not None:
+            payload["revision"] = revision
+        return await self._call("resume", **payload)
 
     async def update(self, task_id: str, *, revision: int, instruction: str = "", constraints: dict | None = None) -> Any:
         # The revision is what the caller was shown; the entry refuses a stale one.
@@ -595,8 +809,11 @@ class TaskControlClient:
             constraints=dict(constraints or {}),
         )
 
-    async def cancel(self, task_id: str) -> Any:
-        return await self._call("cancel", task_id=task_id)
+    async def cancel(self, task_id: str, revision: int | None = None) -> Any:
+        payload: dict[str, Any] = {"task_id": task_id}
+        if revision is not None:
+            payload["revision"] = revision
+        return await self._call("cancel", **payload)
 
     async def stop_speaking(self, task_id: str) -> Any:
         return await self._call("stop_speaking", task_id=task_id)
