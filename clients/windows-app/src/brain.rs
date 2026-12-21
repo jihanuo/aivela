@@ -210,6 +210,9 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
     cmd.env("FREEFALL_TASK_CONTROL", if settings.task_control { "1" } else { "0" });
     // Keep the brain's SQLite store and notes inside Aivela's own folder.
     cmd.env("FREEFALL_DATA_DIR", brain_data_dir());
+    // R1: load the Aivela production runtime hook. The public brain only
+    // imports the factory the launching app names; this is the Aivela app.
+    cmd.env("FREEFALL_RUNTIME_HOOK", "aivela.integration.production:hook");
     cmd.env("FREEFALL_EXIT_WITH_APP", "1");
     cmd.env("PYTHONUNBUFFERED", "1");
     cmd.env(owner::TOKEN_ENV, token);
@@ -233,6 +236,9 @@ mod tests {
     #[test]
     fn the_command_names_the_model_voice_and_owner_token() {
         let s = Settings {
+            backend: "native".into(),
+            desktop_state: false,
+            task_control: false,
             provider: "openai".into(),
             model: "gpt-6-luna".into(),
             stt: "openai:gpt-4o-mini-transcribe".into(),
@@ -279,19 +285,25 @@ mod tests {
             envs.iter()
                 .any(|(k, v)| k == "FREEFALL_DATA_DIR" && v.as_deref().is_some_and(|p| p.ends_with("Aivela\\data")))
         );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_RUNTIME_HOOK"
+                    && v.as_deref() == Some("aivela.integration.production:hook"))
+        );
     }
 
     #[test]
     fn opencode_settings_reach_the_command() {
         let s = Settings {
-            backend: "opencode".into(),
             opencode_bin: "C:\\OC\\opencode.exe".into(),
-            desktop_state: true,
-            task_control: true,
             ..Settings::default()
         };
         let addr: SocketAddr = "127.0.0.1:8765".parse().unwrap();
         let cmd = command(Path::new("python.exe"), addr, &"a".repeat(64), &s);
+        let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let joined = args.join(" ");
+        assert!(joined.contains("--app-provider deepseek:deepseek-flash"), "{joined}");
+        assert!(joined.contains("--stt deepseek:asr"), "{joined}");
         let envs: Vec<(String, Option<String>)> = cmd
             .get_envs()
             .map(|(k, v)| {

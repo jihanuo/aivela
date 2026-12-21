@@ -8,6 +8,7 @@ import pytest
 from aivela.desktop_state import (
     AppIdentity,
     DesktopState,
+    DesktopStateSubscriber,
     Scope,
     WindowIdentity,
     desktop_find_element,
@@ -17,6 +18,7 @@ from aivela.desktop_state import (
     desktop_wait_for,
     summary_for_model,
 )
+from freefall.elements import ElementTable
 
 APP = AppIdentity(4242, 1)
 WIN = WindowIdentity("app", 100, 1)
@@ -207,6 +209,44 @@ def test_wait_for_returns_the_latest_state_or_a_clear_outcome():
         assert out["status"] == "target_lost"
 
     asyncio.run(run())
+
+
+def test_subscriber_scope_update_and_revoke_clear_stale_target_state():
+    s = DesktopState()
+    sub = DesktopStateSubscriber(
+        s,
+        scope={"app": {"pid": 7, "start_time": 1}, "window": {"instance": "w", "hwnd": 10, "lifecycle": 1}, "task_id": "t1"},
+    )
+    assert s.authorized and s.scope.window.key() == "w:10:1"
+    sub.on_table(
+        ElementTable(
+            table="tbl-1",
+            frame_seq=1,
+            width=800,
+            height=600,
+            elements={1: {"role": "button", "name": "Save", "id": "save", "path": "form", "x": 10, "y": 20, "w": 30, "h": 12}},
+        )
+    )
+    assert s.refs and s.refs[0].entity_id == "form|button#save"
+    # Real target info arrives: a new window clears every old reference.
+    sub.update_scope(window=WindowIdentity("w", 11, 1))
+    assert s.scope.window.key() == "w:11:1"
+    assert s.refs == [] and s.table_id is None and s.desktop_revision == 0
+    # A table stamped for another window is refused, never matched.
+    refused = s.ingest(
+        {"table": "tbl-2", "window": "w:10:1", "frame_seq": 2, "elements": [{"role": "button", "name": "Save", "id": "save"}]},
+        frame_seq=2,
+        observed_at=2.0,
+    )
+    assert refused["status"] == "refused" and s.refs == []
+    # Target lost / authorization withdrawn: revoked, all references gone.
+    sub.on_table(
+        ElementTable(table="tbl-2", frame_seq=2, width=800, height=600, elements={1: {"role": "button", "name": "OK", "id": "ok"}})
+    )
+    assert s.refs
+    sub.update_scope()
+    assert s.scope is None and s.refs == [] and s.task_revision == 0
+    assert desktop_get_state(s) == {"status": "unavailable"}
 
 
 def test_the_summary_carries_no_pixels_and_only_the_bounded_controls():

@@ -96,3 +96,21 @@ def test_resync_before_any_stream_event_takes_the_whole_history():
         assert s.last_seq == 2
 
     asyncio.run(run())
+
+
+def test_open_uses_the_after_cursor_and_replays_durable_history():
+    async def run():
+        client = FakeClient()
+        await client.create_session()
+        # A prompt admitted before the subscription exists is in history.
+        await client.prompt("ses_1", "hello", delivery="steer", resume=True)
+        s = SessionEvents(client, "ses_1", after=0)
+        await s.open()
+        assert client.open_events_calls == [("ses_1", 0)]
+        client.emit("ses_1", "session.next.step.started", {"step": "1"})
+        client.end_stream("ses_1")
+        out = [e async for e in s.stream()]
+        assert [e.kind for e in out] == ["session.next.prompt.admitted", "session.next.step.started"]
+        assert out[0].seq == 1 and out[1].seq == 2
+
+    asyncio.run(run())

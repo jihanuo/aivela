@@ -16,8 +16,9 @@ def journal_for(tmp_path):
 
 
 class Backend:
-    def __init__(self):
+    def __init__(self, latest_evidence=None):
         self.resumed = []
+        self.latest_evidence = latest_evidence
 
     async def resume(self, task_id):
         self.resumed.append(task_id)
@@ -138,5 +139,25 @@ def test_resume_rebinds_and_only_continues_when_it_is_safe(tmp_path):
         assert out["resumed"] is False and "no session" in out["reason"]
         store.close()
         store2.close()
+
+    asyncio.run(run())
+
+
+def test_verify_last_uses_backend_latest_evidence_for_unknown_results(tmp_path):
+    async def run():
+        journal, store = journal_for(tmp_path)
+        seed(journal, {"a1": "prepared"})
+        journal.mark_interrupted_unknown()
+        assert journal.action("a1")["status"] == "unknown"
+        # No backend evidence: unknown and reversible -> observe, not resume.
+        backend = Backend()
+        r = Recovery(journal, backend)
+        assert r.verify_last("t1").action == OBSERVE
+        # The backend's latest trusted observation is used when the caller
+        # (the server) has no explicit evidence; it is never a client claim.
+        backend.latest_evidence = lambda task_id: {"done": True} if task_id == "t1" else None
+        decision = r.verify_last("t1")
+        assert decision.action == SKIP and journal.action("a1")["status"] == "verified"
+        store.close()
 
     asyncio.run(run())

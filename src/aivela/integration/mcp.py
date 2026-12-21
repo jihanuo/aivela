@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,15 @@ from pathlib import Path
 from typing import Any
 
 from freefall.mcp import Bridge, build as build_mcp
+
+from ..runtime.opencode.provider import (
+    CONFIG_SCHEMA,
+    CREDENTIAL_ENVS,
+    opencode_provider_config,
+    parse_model_id,
+    validate_model_id,
+    validate_provider_entry,
+)
 
 # The tools the task model may see. Anything else is refused by name.
 CORE_TOOLS = ("freefall_observe", "freefall_act")
@@ -251,6 +261,12 @@ def opencode_mcp_config(
         "FREEFALL_MCP_STRICT": "1",
         "FREEFALL_MCP_TOKEN": token,
         "FREEFALL_PORT": str(port),
+        # Verified on 1.19.6: OpenCode passes its whole parent environment to
+        # an MCP child (model key, server password, unrelated variables); an
+        # empty value in this map overrides the inherited one. Clear the model
+        # credential(s) here, and the child entry scrubs them again at startup.
+        **{name: "" for name in sorted(CREDENTIAL_ENVS)},
+        "OPENCODE_SERVER_PASSWORD": "",
         **control_env,
     }
     if expected_session:
@@ -267,36 +283,49 @@ def opencode_mcp_config(
     }
 
 
+# Builtin tools the task model may never use: it reaches the desktop only
+# through the restricted MCP tools. Both the tools map and the permission
+# rules are closed because OpenCode 1.19.6 v2 still offers builtin tool ids
+# when only "tools" is set; the permission deny is what stops execution
+# (verified live: bash and read are refused when denied here).
+_FORBIDDEN_TOOLS = (
+    "shell",
+    "bash",
+    "write",
+    "edit",
+    "multiedit",
+    "apply_patch",
+    "read",
+    "glob",
+    "grep",
+    "list",
+    "webfetch",
+    "websearch",
+    "todowrite",
+    "todoread",
+    "task",
+    "skill",
+    "question",
+)
+
+
 def opencode_restriction_config() -> dict:
     """OpenCode's own tools and permissions, closed down: no shell, no file
-    writing, no external directories, no other MCP server."""
+    reading or writing, no external directories, no other MCP server."""
     return {
-        "tools": {
-            "shell": False,
-            "write": False,
-            "edit": False,
-            "bash": False,
-            "multiedit": False,
-            "webfetch": False,
-            "todowrite": False,
-            "todoread": False,
-            "task": False,
-        },
-        "permission": {
-            "edit": "deny",
-            "bash": "deny",
-            "webfetch": "deny",
-            # No "task": false here: OpenCode 1.19.6 rejects a bare false where
-            # it expects a PermissionRuleConfig, and the task tool is already
-            # disabled under "tools" above.
-        },
+        "tools": {name: False for name in _FORBIDDEN_TOOLS},
+        # PermissionRuleConfig wants a string rule; OpenCode 1.19.6 rejects
+        # a bare false here. "deny" is also what blocks execution in v2.
+        "permission": {name: "deny" for name in _FORBIDDEN_TOOLS},
     }
 
 
 def _restrict_access(path: Path) -> None:
     """Best effort: this file carries a token. POSIX gets 0600; Windows drops
-    the inherited permissions and leaves the current user read-only access.
-    A failure here never blocks startup; the file is removed on exit anyway."""
+    the inherited permissions and leaves only the current user modify access
+    (read/write/delete, so the file can still be replaced and removed on
+    exit). A failure here never blocks startup; the file is removed on exit
+    anyway."""
     try:
         os.chmod(path, 0o600)
     except OSError:
@@ -309,7 +338,7 @@ def _restrict_access(path: Path) -> None:
     account = f"{os.environ['USERDOMAIN']}\\{user}" if os.environ.get("USERDOMAIN") else user
     try:
         subprocess.run(
-            ["icacls", str(path), "/inheritance:r", "/grant:r", f"{account}:R"],
+            ["icacls", str(path), "/inheritance:r", "/grant:r", f"{account}:M"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=10,
@@ -319,38 +348,125 @@ def _restrict_access(path: Path) -> None:
         pass
 
 
-def write_opencode_config(config_dir: str | Path, mcp: dict, restriction: dict | None = None) -> Path:
+def write_opencode_config(
+    config_dir: str | Path,
+    mcp: dict,
+    restriction: dict | None = None,
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+) -> Path:
     """Write the isolated ``opencode.json`` and verify it cannot reopen the
     closed permissions (no shell/write tools, no other MCP, no allow-all).
 
+    The provider/model selection comes from
+    ``opencode.runtime.provider.opencode_provider_config`` (DeepSeek
+    ``deepseek-flash`` by default). Merge order is provider/model, then the
+    restriction, then the MCP entry, and the complete result is checked by
+    ``assert_restricted``; a provider block can never override tools,
+    permission or mcp.
+
     Written atomically and with narrowed access, because the file carries the
     brain token; a temporary left by a crashed earlier run is removed."""
+    if not isinstance(mcp, dict):
+        raise PermissionDenied("the MCP configuration must be an object")
     restriction = restriction or opencode_restriction_config()
-    merged = {**restriction, **mcp}
+    if not isinstance(restriction, dict):
+        raise PermissionDenied("the restriction configuration must be an object")
+    provider_cfg = opencode_provider_config(provider, model)
+    merged = {"$schema": CONFIG_SCHEMA, **provider_cfg, **restriction, **mcp}
     assert_restricted(merged)
     path = Path(config_dir) / "opencode.json"
     path.parent.mkdir(parents=True, exist_ok=True)
+    def _remove(candidate: Path) -> None:
+        try:
+            candidate.unlink(missing_ok=True)
+        except OSError:
+            # A previously restricted temp file may be read-only on Windows:
+            # re-grant the current user modify access, then remove it.
+            _restrict_access(candidate)
+            try:
+                os.chmod(candidate, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+            candidate.unlink(missing_ok=True)
+
     for stale in path.parent.glob(path.name + ".*.tmp"):
-        stale.unlink(missing_ok=True)
+        _remove(stale)
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(merged, fh, indent=2)
-        _restrict_access(Path(tmp_name))
-        os.replace(tmp_name, path)
+        try:
+            os.replace(tmp_name, path)
+        except PermissionError:
+            # An earlier version restricted the config read-only, which blocks
+            # replacing it on Windows; repair the ACL or remove it, then retry.
+            if path.exists():
+                _restrict_access(path)
+                try:
+                    os.replace(tmp_name, path)
+                except PermissionError:
+                    _remove(path)
+                    os.replace(tmp_name, path)
+            else:
+                raise
+        _restrict_access(path)
     except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
+        _remove(Path(tmp_name))
         raise
     return path
 
 
+_ALLOWED_CONFIG_KEYS = frozenset({"$schema", "model", "small_model", "provider", "tools", "permission", "mcp"})
+
+
 def assert_restricted(cfg: dict) -> None:
     """Refuse a configuration that would give the model more than the task
-    tools: a shell/write tool, an extra MCP server, an allow-all permission."""
+    tools: a shell/write tool, an extra MCP server, an allow-all permission,
+    a provider block that overrides them, or a literal provider key.
+
+    Only ``$schema``, ``model``, ``small_model``, ``provider``, ``tools``,
+    ``permission`` and ``mcp`` are accepted at the top level. Provider/model
+    strings are validated minimally; a catalogued provider must match its
+    verified endpoint and ``{env:NAME}`` credential reference.
+    """
+    if not isinstance(cfg, dict):
+        raise PermissionDenied("configuration must be an object")
+    unknown = set(cfg) - _ALLOWED_CONFIG_KEYS
+    if unknown:
+        raise PermissionDenied(f"configuration keys not allowed: {sorted(unknown)}")
+    if "$schema" in cfg:
+        schema = cfg["$schema"]
+        if not isinstance(schema, str) or not schema.strip() or not schema.startswith("https://"):
+            raise PermissionDenied("$schema must be an https:// URL")
+    for key in ("model", "small_model"):
+        if key in cfg:
+            try:
+                validate_model_id(cfg[key])
+            except ValueError as exc:
+                raise PermissionDenied(f"{key}: {exc}") from exc
+    provider_cfg = cfg.get("provider")
+    if provider_cfg is not None:
+        if not isinstance(provider_cfg, dict):
+            raise PermissionDenied("provider must be an object")
+        for provider_id, entry in provider_cfg.items():
+            try:
+                validate_provider_entry(provider_id, entry)
+            except ValueError as exc:
+                raise PermissionDenied(f"provider '{provider_id}': {exc}") from exc
+        for key in ("model", "small_model"):
+            if key not in cfg:
+                continue
+            provider_id, model_id = parse_model_id(cfg[key])
+            entry = provider_cfg.get(provider_id)
+            if isinstance(entry, dict) and isinstance(entry.get("models"), dict):
+                if model_id not in entry["models"]:
+                    raise PermissionDenied(f"{key} names an unconfigured model {model_id!r} for {provider_id!r}")
     tools = cfg.get("tools", {})
     if not isinstance(tools, dict):
         raise PermissionDenied("tools must be an object")
-    for name in ("shell", "bash", "write", "edit", "multiedit", "task"):
+    for name in _FORBIDDEN_TOOLS:
         if tools.get(name) not in (False, None):
             raise PermissionDenied(f"tool '{name}' must stay disabled")
     servers = cfg.get("mcp", {})
@@ -378,6 +494,11 @@ def assert_restricted(cfg: dict) -> None:
         token = env.get("FREEFALL_MCP_TOKEN")
         if not isinstance(token, str) or len(token) < 32 or not token.isascii() or " " in token:
             raise PermissionDenied("the desktop MCP server needs the brain token")
+        for credential_env in CREDENTIAL_ENVS:
+            if credential_env in env and env.get(credential_env) != "":
+                raise PermissionDenied(f"the desktop MCP environment must not carry {credential_env}")
+        if env.get("OPENCODE_SERVER_PASSWORD") not in (None, ""):
+            raise PermissionDenied("the desktop MCP environment must not carry the OpenCode server password")
         session = env.get("FREEFALL_MCP_EXPECTED_SESSION")
         if session is not None and (not isinstance(session, str) or not session.strip() or not session.isascii()):
             raise PermissionDenied("FREEFALL_MCP_EXPECTED_SESSION must be a non-empty ASCII session id")
@@ -395,9 +516,12 @@ def assert_restricted(cfg: dict) -> None:
     permission = cfg.get("permission", {})
     if not isinstance(permission, dict):
         raise PermissionDenied("permission must be an object")
-    for key in ("edit", "bash", "webfetch"):
+    for key in _FORBIDDEN_TOOLS:
         if permission.get(key) not in ("deny", False, None):
             raise PermissionDenied(f"permission '{key}' must stay denied")
+    for key, value in permission.items():
+        if value == "allow":
+            raise PermissionDenied(f"permission '{key}' may not allow a tool")
     if permission.get("*") == "allow" or tools.get("*"):
         raise PermissionDenied("no allow-all rule")
 

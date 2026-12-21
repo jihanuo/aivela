@@ -83,7 +83,7 @@ def test_session_prompt_and_history_use_the_v2_api_surface():
             return httpx.Response(200, json={"data": [{"id": "evt_1", "type": "session.idle"}], "hasMore": False})
         if request.url.path == f"{API_ROOT}/session/ses_abc/interrupt":
             return httpx.Response(204)
-        if request.url.path == f"{API_ROOT}/session/status":
+        if request.url.path == "/session/status":
             return httpx.Response(200, json={"ses_abc": {"type": "busy"}})
         return httpx.Response(404, json={"message": "not found"})
 
@@ -92,6 +92,7 @@ def test_session_prompt_and_history_use_the_v2_api_surface():
             session = await c.create_session("a title")
             admitted = await c.prompt("ses_abc", "write", delivery="steer", message_id="msg_7")
             queued = await c.prompt("ses_abc", "later", delivery="queue")
+            not_resumed = await c.prompt("ses_abc", "later still", resume=False)
             history = await c.history("ses_abc")
             await c.interrupt("ses_abc")
             status = await c.status()
@@ -106,10 +107,16 @@ def test_session_prompt_and_history_use_the_v2_api_surface():
     assert history[0]["type"] == "session.idle"
     assert status == {"ses_abc": {"type": "busy"}}
     prompt_calls = [c for c in calls if c[1].endswith("/prompt")]
-    assert prompt_calls[0][2] == {"prompt": {"text": "write"}, "delivery": "steer", "resume": False, "id": "msg_7"}
+    assert prompt_calls[0][2] == {"prompt": {"text": "write"}, "delivery": "steer", "resume": True, "id": "msg_7"}
     assert prompt_calls[1][2]["delivery"] == "queue"
-    # Every path is under the one API root: no mixing of path versions.
-    assert all(path.startswith(API_ROOT) or path == "/global/health" for _, path, _ in calls)
+    assert prompt_calls[1][2]["resume"] is True
+    assert prompt_calls[2][2]["resume"] is False  # an explicit value is preserved
+    # Session paths are under /api; status and health are the only unprefixed
+    # endpoints (the /api/session/status path answers 400 on 1.19.6).
+    assert all(
+        path.startswith(API_ROOT) or path in ("/global/health", "/session/status") for _, path, _ in calls
+    )
+    assert any(path == "/session/status" for _, path, _ in calls)
 
 
 def test_invalid_delivery_and_message_id_are_refused_before_the_network():
@@ -165,3 +172,69 @@ def test_an_event_stream_error_is_reported_not_swallowed():
                 await c.open_events("ses_abc")
 
     asyncio.run(run())
+
+
+def test_history_pages_with_after_and_limit_without_dropping_events():
+    pages: list[dict] = []
+    events = [
+        {"id": f"evt_{i}", "type": "session.next.step.started", "durable": {"aggregateID": "ses_abc", "seq": i}}
+        for i in range(1, 6)
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == f"{API_ROOT}/session/ses_abc/history"
+        params = dict(request.url.params)
+        pages.append(params)
+        after = int(params.get("after", "0"))
+        limit = int(params.get("limit", "200"))
+        remaining = [e for e in events if e["durable"]["seq"] > after]
+        page = remaining[:limit]
+        return httpx.Response(200, json={"data": page, "hasMore": len(remaining) > len(page)})
+
+    async def run():
+        async with OpenCodeClient("http://127.0.0.1:1", PASSWORD, transport=httpx.MockTransport(handler)) as c:
+            return await c.history("ses_abc", limit=2)
+
+    got = asyncio.run(run())
+    assert [e["durable"]["seq"] for e in got] == [1, 2, 3, 4, 5]
+    assert pages == [
+        {"limit": "2"},
+        {"limit": "2", "after": "2"},
+        {"limit": "2", "after": "4"},
+    ]
+
+
+def test_open_events_sends_after_and_has_no_read_timeout():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["after"] = request.url.params.get("after")
+        seen["timeout"] = request.extensions.get("timeout")
+        return httpx.Response(200, text="", headers={"content-type": "text/event-stream"})
+
+    async def run():
+        async with OpenCodeClient("http://127.0.0.1:1", PASSWORD, transport=httpx.MockTransport(handler)) as c:
+            response = await c.open_events("ses_abc", after=0)
+            await response.aclose()
+
+    asyncio.run(run())
+    assert seen["after"] == "0"
+    timeout = seen["timeout"] or {}
+    assert timeout.get("read") is None
+    assert timeout.get("connect") == 30.0
+
+
+def test_history_default_page_size_is_within_the_server_limit():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, json={"data": [], "hasMore": False})
+
+    async def run():
+        async with OpenCodeClient("http://127.0.0.1:1", PASSWORD, transport=httpx.MockTransport(handler)) as c:
+            await c.history("ses_abc")
+
+    asyncio.run(run())
+    assert int(seen[0]["limit"]) == 100  # 1.19.6 rejects limit > 100
+    assert "after" not in seen[0]

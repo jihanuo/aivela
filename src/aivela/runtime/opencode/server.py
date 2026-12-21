@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import secrets
 import socket
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # What a child needs to start and to run a tool: no API keys, proxies or
@@ -42,7 +43,23 @@ ENV_ALLOWLIST = (
     "TERM",
 )
 
-DEFAULT_STARTUP_TIMEOUT_S = 30.0
+DEFAULT_STARTUP_TIMEOUT_S = 60.0
+
+# Variables the child's environment owns. extra_env may never override them.
+_ISOLATION_ENV_NAMES = (
+    "OPENCODE_SERVER_PASSWORD",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_DATA_DIR",
+    "OPENCODE_DISABLE_AUTOUPDATE",
+    "OPENCODE_DISABLE_PROJECT_CONFIG",
+    "OPENCODE_DISABLE_CLAUDE_CODE",
+    "OPENCODE_DISABLE_EXTERNAL_SKILLS",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+)
+_ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class OpenCodeServerError(RuntimeError):
@@ -61,6 +78,10 @@ class ServerConfig:
     startup_timeout_s: float = DEFAULT_STARTUP_TIMEOUT_S
     extra_args: tuple[str, ...] = ()
     env_allowlist: tuple[str, ...] = ENV_ALLOWLIST
+    # Explicit credential variables only (for example DEEPSEEK_API_KEY).
+    # Nothing is copied from the parent environment; the bootstrap builds
+    # this from provider_credential_env() + os.environ.
+    extra_env: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -77,23 +98,52 @@ def _free_port(host: str) -> int:
         return int(s.getsockname()[1])
 
 
-def child_env(config: ServerConfig, password: str, environ: dict[str, str]) -> dict[str, str]:
-    """The child's environment: the allowlist plus the OpenCode settings.
+def _validated_extra_env(extra: dict[str, str]) -> dict[str, str]:
+    """Validate explicit child variables: named variables, never isolation."""
+    if not isinstance(extra, dict):
+        raise ValueError("extra_env must be an object of explicit environment variables")
+    out: dict[str, str] = {}
+    for key, value in extra.items():
+        if not isinstance(key, str) or not _ENV_NAME_RE.match(key):
+            raise ValueError(f"extra_env key is not a variable name: {key!r}")
+        if key in _ISOLATION_ENV_NAMES or key.startswith("OPENCODE_") or key.startswith("XDG_"):
+            raise ValueError(f"extra_env may not override the isolated variable {key}")
+        if not isinstance(value, str) or "\x00" in value:
+            raise ValueError(f"extra_env[{key}] must be a string without NUL")
+        out[key] = value
+    return out
 
-    ``environ`` is passed in so the rule is testable without a process.
+
+def _instance_env(config: ServerConfig, password: str) -> dict[str, str]:
+    data = config.data_dir
+    return {
+        "OPENCODE_SERVER_PASSWORD": password,
+        "OPENCODE_CONFIG_DIR": str(config.config_dir),
+        "OPENCODE_DATA_DIR": str(data),
+        # OPENCODE_DATA_DIR is not honoured by 1.19.6 in every path; the XDG
+        # roots are (verified: DB, logs, locks, cache all stay under data_dir).
+        "XDG_CONFIG_HOME": str(data / "xdg-config"),
+        "XDG_DATA_HOME": str(data / "xdg-data"),
+        "XDG_STATE_HOME": str(data / "xdg-state"),
+        "XDG_CACHE_HOME": str(data / "xdg-cache"),
+        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
+        "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+        "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
+    }
+
+
+def child_env(config: ServerConfig, password: str, environ: dict[str, str]) -> dict[str, str]:
+    """The child's environment: allowlist + explicit extra_env + isolation.
+
+    ``environ`` is passed in so the rule is testable without a process. The
+    parent environment is never copied wholesale; ``config.extra_env`` is
+    the only way a credential (for example ``DEEPSEEK_API_KEY``) reaches the
+    child, and the child's own isolation variables cannot be overridden.
     """
     env = {k: environ[k] for k in config.env_allowlist if k in environ}
-    env.update(
-        {
-            "OPENCODE_SERVER_PASSWORD": password,
-            "OPENCODE_CONFIG_DIR": str(config.config_dir),
-            "OPENCODE_DATA_DIR": str(config.data_dir),
-            "OPENCODE_DISABLE_AUTOUPDATE": "1",
-            "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
-            "OPENCODE_DISABLE_CLAUDE_CODE": "1",
-            "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
-        }
-    )
+    env.update(_validated_extra_env(config.extra_env))
+    env.update(_instance_env(config, password))
     return env
 
 
@@ -179,14 +229,17 @@ class OpenCodeServer:
         raise OpenCodeServerError(f"OpenCode did not become healthy in {timeout_s:.0f}s ({last}): {self.log_tail()}")
 
     def log_tail(self, limit: int = 600) -> str:
-        """The end of the child's output, with the password removed."""
+        """The end of the child's output, with every secret removed."""
         if self._log_file is None:
             return ""
         try:
             text = self._log_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return ""
-        return text[-limit:].replace(self.password, "<redacted>")
+        secrets = [self.password, *self.config.extra_env.values()]
+        for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
+            text = text.replace(secret, "<redacted>")
+        return text[-limit:]
 
     async def stop(self) -> None:
         """Stop the child this process started; nothing else."""

@@ -1,10 +1,13 @@
 """Normalized events for one session, with a resync from history.
 
-The stream is opened before anything is submitted, so no event of the first
-turn is missed. Each event keeps the durable sequence number the server gave
-it (``durable.seq``), which lets a reconnect ask history for everything after
-the last event it saw instead of replaying the whole session. Raw payloads
-stay in memory only; logs get the event type and sequence, never the payload.
+The subscription is opened with ``after=0`` after the prompt is admitted:
+OpenCode 1.19.6 replays every durable event from the start and then streams
+live events, so nothing durable is missed even though the response headers
+can wait for the first event (opening before the prompt can deadlock). Each
+event keeps the durable sequence number the server gave it (``durable.seq``),
+which lets history paging and resync continue after the last event seen.
+Raw payloads stay in memory only; logs get the event type and sequence,
+never the payload.
 """
 
 from __future__ import annotations
@@ -75,22 +78,39 @@ class _Seen:
 class SessionEvents:
     """The event stream of one session plus its bounded in-memory history."""
 
-    def __init__(self, client: OpenCodeClient, session_id: str, *, max_events: int = DEFAULT_MAX_EVENTS):
+    def __init__(
+        self,
+        client: OpenCodeClient,
+        session_id: str,
+        *,
+        max_events: int = DEFAULT_MAX_EVENTS,
+        after: int | None = None,
+    ):
         self.client = client
         self.session_id = session_id
         self.events: deque[NormalizedEvent] = deque(maxlen=max_events)
         self.last_seq: int | None = None
         self.closed = False
         self.errors: list[str] = []
+        self._after = after
         self._response: httpx.Response | None = None
         self._seen = _Seen()
 
-    async def open(self) -> None:
-        """Subscribe. Call it before submitting: the connection is up when
-        this returns, so the first event cannot be missed."""
+    async def open(self, after: int | None = None) -> None:
+        """Subscribe to the session's event stream.
+
+        ``after`` is the durable replay cursor (``0`` replays from the start).
+        When omitted, the cursor given to the constructor is used. Callers
+        open after the prompt is admitted (or with ``after=0`` so a replay
+        exists) so waiting for headers cannot deadlock the prompt.
+        """
         if self._response is not None:
             return
-        self._response = await self.client.open_events(self.session_id)
+        cursor = self._after if after is None else after
+        if cursor is None:
+            self._response = await self.client.open_events(self.session_id)
+        else:
+            self._response = await self.client.open_events(self.session_id, after=cursor)
 
     async def aclose(self) -> None:
         response, self._response = self._response, None

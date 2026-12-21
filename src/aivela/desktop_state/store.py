@@ -72,14 +72,18 @@ class DesktopState:
         if self.scope is not None and self.scope.key() != scope.key():
             self.clear()
             self.scope = scope
+            self.task_revision = scope.task_revision
             return True
         self.scope = scope
         self.task_revision = scope.task_revision
         return False
 
     def revoke(self) -> None:
+        """Target lost or unauthorized: every reference and highlight of the
+        old target is cleared so nothing can match it again."""
         self.clear()
         self.scope = None
+        self.task_revision = 0
 
     def clear(self) -> None:
         self.refs = []
@@ -127,6 +131,12 @@ class DesktopState:
         # A late old frame: never over the newer one already held.
         if frame_seq < self.frame_seq:
             return {"status": "stale", "reason": f"frame {frame_seq} is older than {self.frame_seq}"}
+        # A table that names its window must belong to the bound target: a
+        # frame of another window can never be matched against this scope.
+        table_window = table.get("window") or table.get("window_id")
+        if isinstance(table_window, str) and table_window and self.scope is not None:
+            if table_window != self.scope.window.key():
+                return {"status": "refused", "reason": "the table belongs to another window"}
         elements = table.get("elements")
         elements = elements if isinstance(elements, list) else []
         refs = [to_ref(e, table_id) for e in elements if isinstance(e, dict)]

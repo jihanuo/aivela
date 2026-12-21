@@ -49,6 +49,9 @@ log = logging.getLogger("aivela.tasks.controller")
 
 IDLE = "session.idle"
 ERROR = "session.error"
+STEP_ENDED = "session.next.step.ended"
+STEP_FAILED = "session.next.step.failed"
+UNKNOWN_EVENT = "session.unknown"
 
 # Control states of a task (the product's own; `tasks.status` is untouched).
 RUNNING = "running"
@@ -71,6 +74,7 @@ class ControlState:
     task_id: str
     revision: int = 0
     status: str = RUNNING
+    title: str = ""
     constraints: dict = field(default_factory=dict)
     reason: str = ""
     steer: dict | None = None
@@ -121,9 +125,17 @@ class TaskController:
         self._completion_waiters: dict[str, list[asyncio.Future]] = {}
 
     # ------------------------------------------------------------------ start
-    async def start(self, text: str, *, task_id: str | None = None, constraints: dict | None = None) -> dict:
+    async def start(
+        self,
+        text: str,
+        *,
+        task_id: str | None = None,
+        constraints: dict | None = None,
+        title: str | None = None,
+    ) -> dict:
         """Start a task: the backend owns the session, the runtime owns
-        dispatch, the journal records the actions."""
+        dispatch, the journal records the actions. ``title`` is the short
+        user-facing label; ``text`` goes to the backend unchanged."""
         # At most one active write task per Brain session. Refused before a
         # session is created, so a second concurrent task cannot leave an
         # orphan behind or steal the binding.
@@ -131,7 +143,9 @@ class TaskController:
             raise OriginBusy(f"the Brain session {self.origin} already has an active write task")
         submitted = await self.backend.submit(text, task_id=task_id)
         task_id = submitted["task_id"]
-        self.states[task_id] = ControlState(task_id, constraints=dict(constraints or {}))
+        state = ControlState(task_id, constraints=dict(constraints or {}))
+        state.title = " ".join((title or text).split())[:120]
+        self.states[task_id] = state
         # The single submission path: the runtime binding follows the
         # session this start created, and an already-bound task is adopted,
         # never given a second session.
@@ -205,6 +219,12 @@ class TaskController:
         if isinstance(expected, int) and expected > 0:
             out["remaining"] = max(0, expected - len(writes))
         return out
+
+    def progress(self, task_id: str) -> dict:
+        """Verified facts for one task (the same journal counts ``status``
+        uses). A read-only public view for callers that must not reach into
+        ``_progress``: the loopback entry builds the UI's status from it."""
+        return self._progress(self._state(task_id))
 
     # ----------------------------------------------------------------- status
     async def status(self, task_id: str) -> dict:
@@ -293,6 +313,8 @@ class TaskController:
             self._set(state, RUNNING)
         else:
             # Not safe: stay frozen; the user is told and decides.
+            if note:
+                state.errors.append(f"plan refused: {note}"[:200])
             self._set(state, PAUSED)
         return {**state.snapshot(), "plan_note": note}
 
@@ -367,6 +389,22 @@ class TaskController:
             if state.status not in TERMINAL:
                 self._set(state, FAILED)
             return {"failed": True}
+        if event.kind == STEP_ENDED:
+            finish = event.data.get("finish") if isinstance(event.data, dict) else None
+            if finish == "tool-calls":
+                return None
+            if state.status in TERMINAL:
+                return {"ignored": True, "status": state.status}
+            self._set(state, DONE)
+            return {"done": True}
+        if event.kind == STEP_FAILED:
+            if state.status not in TERMINAL:
+                self._set(state, FAILED)
+            return {"failed": True}
+        if event.kind == UNKNOWN_EVENT:
+            if state.status not in TERMINAL and state.status != UNKNOWN:
+                self._set(state, UNKNOWN)
+                return {"unknown": True}
         return None
 
     # --------------------------------------------------------------- shutdown

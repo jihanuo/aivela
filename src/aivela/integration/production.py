@@ -1,0 +1,844 @@
+"""Production runtime hook for the Aivela brain (R1).
+
+``hook(cfg, host=..., port=...)`` returns a ``RuntimeHook`` the public
+``freefall.server.Hub`` calls only after the owner session proved the owner
+token and finished ``session.create``. The hook then assembles the real
+runtime around that authenticated Session:
+
+- the product task store in ``cfg.data_dir`` (or ``FREEFALL_DATA_DIR``);
+- the real ``session_act(session)`` and a ``local_stop`` that calls
+  ``session.call("stop")`` through the same trusted Session;
+- an ``authorize(task_id, revision)`` that checks the current runtime,
+  controller state, task revision, owner session and (when enabled) the
+  desktop-state authorization; never a constant;
+- the bound scope derived from the session's target app (never a full-screen
+  authorization) and the default ``DesktopStateSubscriber`` over
+  ``session.elements`` attached by ``bootstrap``;
+- the brain control endpoint token read from the file
+  ``freefall.server.socket_path(port)`` written for the brain's own port.
+
+Only the owner WebSocket ever receives control endpoint information, in
+``runtime.ready``. The token is not logged, stored in notes/status or echoed
+in ``runtime.stopped``. Failures emit ``runtime.stopped`` with a bounded,
+sanitized reason and release every resource; the brain session stays alive.
+One owner runtime exists at a time; a newer owner session (or a duplicate
+``session_ready``) closes the previous runtime, bumps the generation and
+starts fresh; ``session_closed`` closes the current runtime in the order
+``Runtime.close`` already implements.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ..desktop_state import AppIdentity, Scope, WindowIdentity, scope_from_info
+from .bootstrap import Settings, bootstrap
+from .selflock import session_act
+
+log = logging.getLogger("aivela.integration.production")
+
+CAPABILITY_KEYS = ("pause", "resume", "revise", "cancel", "stop_speaking", "target_tracking", "follow")
+PLANNER_BACKENDS = ("native", "opencode")
+_TRUE = frozenset({"1", "true"})
+
+# Desktop-control instructions for the model running inside OpenCode. The
+# model's only desktop doors are the restricted MCP tools; without this the
+# general coding-agent prompt has no idea what a Freefall command line is.
+DESKTOP_PROMPT = """You are Aivela, a desktop agent controlling this Windows PC through three tools:
+- aivela-desktop_freefall_observe: returns the latest screenshot and a JSON object with the current desktop state.
+- aivela-desktop_freefall_act: runs Freefall command lines on the real desktop. Pass `lines` as a list of strings, one command per string.
+- aivela-desktop_freefall_stop: stops the current task in an emergency.
+The observation JSON carries `desktop_state.controls`: each listed control has `n` (its element number in this observation), `entity_id`, `role`, `name` and `rect`. Prefer element lines whenever the control is listed: press #N, click #N, type #N "text", focus #N. Never guess pixels for a listed control.
+Freefall command lines (coordinates are pixels of the screenshot from freefall_observe, origin top-left):
+open "App Name"            open or bring an app to the front
+click X Y [left|right|middle]     double X Y     move X Y
+type "text"                type into the focused field
+press KEY[+KEY]            e.g. press return, press ctrl+s
+scroll X Y DX DY           scroll at X,Y (DY > 0 scrolls down)
+wait MS                    pause (max 10000)
+drag X1 Y1 X2 Y2           drag with the mouse
+say "text"                 brief message for the user
+Rules: use only the tools above (no shell or file tools exist). Start by observing. After acting, observe again to verify the screen really changed before claiming success. Keep each act call to a few lines. Do not send, delete, buy or submit anything the user did not ask for. When the task is done, reply with a short summary and no further tool calls."""
+
+
+def desktop_prompt(text: str, *, mode: str = "", target: str = "") -> str:
+    context = f"Current mode: {mode or 'dry-run'}."
+    if target:
+        context += f" Target app: {target}."
+    return f"{DESKTOP_PROMPT}\n{context}\n\nUser task: {text}"
+
+
+_PROGRESS_QUERY = re.compile(
+    r"(what.*(progress|status|happening|doing)|how\s+(far|is\s+it|is\s+the\s+task)|where\s+are\s+we|"
+    r"task\s+(status|progress)|any\s+progress|are\s+we\s+done|still\s+(running|working)|"
+    r"进度|进展|做到哪|怎么样了|还在跑吗|完成了吗|状态)",
+    re.IGNORECASE,
+)
+_ACTIVE_CONTROL = frozenset({"running", "pausing", "paused", "updating"})
+
+
+def _looks_like_progress_query(text: str) -> bool:
+    """Whether a typed message during an active task asks for progress.
+
+    Only a question/status phrasing is routed to a read-only progress answer;
+    anything else stays a second task request and is refused as busy."""
+    t = text.strip()
+    if not t:
+        return False
+    return "?" in t or "？" in t or bool(_PROGRESS_QUERY.search(t))
+
+
+@dataclass(frozen=True)
+class _RuntimeConfig:
+    backend: str
+    opencode_bin: str | None
+    desktop_state: bool
+    task_control: bool
+    data_dir: Path
+    provider: str
+    model: str
+
+
+@dataclass
+class _RuntimeSlot:
+    generation: int
+    session: Any
+    session_id: str
+    holder: dict[str, Any] = field(default_factory=dict)
+    runtime: Any = None
+    task_store: Any = None
+    active: bool = True
+    revocation_reason: str | None = None
+    secrets: list[str] = field(default_factory=list)
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
+    failed: str | None = None
+
+
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in _TRUE
+
+
+def _provider_model(cfg) -> tuple[str, str]:
+    """Provider/model from ``cfg.provider`` (``vendor:model``), never a key.
+
+    The production defaults are DeepSeek ``deepseek-flash``; an explicit
+    spec's vendor and model win when present."""
+    provider, model = "deepseek", "deepseek-flash"
+    spec = getattr(cfg, "provider", None)
+    if isinstance(spec, str) and spec.strip():
+        raw = spec.strip()
+        vendor, _, rest = raw.partition(":")
+        vendor = vendor.strip()
+        rest = rest.strip()
+        if vendor:
+            provider = vendor[:64]
+            model = rest[:128] if rest else "deepseek-flash"
+    return provider, model
+
+
+def _discover_opencode() -> str | None:
+    """Find an OpenCode executable when ``FREEFALL_OPENCODE_BIN`` is not set:
+    explicit environment overrides (``AIVELA_OPENCODE_BIN``, then
+    ``FREEFALL_OPENCODE_BIN``), PATH, next to the running interpreter, and the
+    usual Windows install folders. An explicit non-empty override is returned
+    as-is so a typo still fails loudly at startup instead of silently using
+    another copy."""
+    for name in ("AIVELA_OPENCODE_BIN", "FREEFALL_OPENCODE_BIN"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    found = shutil.which("opencode") or shutil.which("opencode.exe")
+    if found:
+        return found
+    candidates: list[Path] = []
+    try:
+        exe = Path(sys.executable).resolve()
+        for parent in list(exe.parents)[:3]:
+            candidates.extend(
+                [
+                    parent / "opencode.exe",
+                    parent / "opencode" / "opencode.exe",
+                    parent / "bin" / "opencode.exe",
+                    parent / "resources" / "opencode.exe",
+                ]
+            )
+    except OSError:
+        pass
+    local = os.environ.get("LOCALAPPDATA", "").strip()
+    if local:
+        root = Path(local)
+        candidates.extend(
+            [
+                root / "Programs" / "opencode" / "opencode.exe",
+                root / "opencode" / "opencode.exe",
+                root / "Microsoft" / "WinGet" / "Links" / "opencode.exe",
+            ]
+        )
+    home = Path.home()
+    candidates.extend(
+        [
+            home / ".opencode" / "bin" / "opencode.exe",
+            home / ".bun" / "bin" / "opencode.exe",
+            home / "scoop" / "shims" / "opencode.exe",
+            home / "AppData" / "Roaming" / "npm" / "opencode.exe",
+        ]
+    )
+    for var in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(var, "").strip()
+        if root:
+            candidates.append(Path(root) / "OpenCode" / "opencode.exe")
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return str(candidate)
+        except OSError:
+            continue
+    return None
+
+
+def _parse_config(cfg) -> _RuntimeConfig:
+    raw_backend = os.environ.get("FREEFALL_PLANNER_BACKEND")
+    if raw_backend is None or not raw_backend.strip():
+        # The default is opencode only when this runtime hook is loaded;
+        # bootstrap's own default (native) is unchanged.
+        backend = "opencode"
+    else:
+        backend = raw_backend.strip().lower()
+    if backend not in PLANNER_BACKENDS:
+        raise ValueError("FREEFALL_PLANNER_BACKEND must be native or opencode")
+    opencode_bin = os.environ.get("FREEFALL_OPENCODE_BIN")
+    if opencode_bin is not None:
+        opencode_bin = opencode_bin.strip() or None
+    if backend == "opencode" and not opencode_bin:
+        opencode_bin = _discover_opencode()
+    if backend == "opencode" and not opencode_bin:
+        raise ValueError("planner backend opencode needs FREEFALL_OPENCODE_BIN")
+    data_dir_raw = os.environ.get("FREEFALL_DATA_DIR") or getattr(cfg, "data_dir", None)
+    if not isinstance(data_dir_raw, (str, os.PathLike)) or not str(data_dir_raw).strip():
+        raise ValueError("no data directory configured (FREEFALL_DATA_DIR or cfg.data_dir)")
+    provider, model = _provider_model(cfg)
+    return _RuntimeConfig(
+        backend=backend,
+        opencode_bin=opencode_bin,
+        desktop_state=_flag("FREEFALL_DESKTOP_STATE"),
+        task_control=_flag("FREEFALL_TASK_CONTROL"),
+        data_dir=Path(str(data_dir_raw)).expanduser(),
+        provider=provider,
+        model=model,
+    )
+
+
+def _scope_for(session) -> Scope | None:
+    """The authorized scope for this session, or None when it binds no app.
+
+    The current public Session exposes ``target_app`` (an executable/app stem)
+    and ``elements``. When a newer server provides real identity fields
+    (``scope``/``scope_info`` or app/window identities) those are used; when
+    only ``target_app`` is present a deterministic, conservative placeholder
+    identity keyed on that app name is used, with ``task_id=None`` and no
+    full-screen authorization. R4 is expected to replace the placeholder with
+    the server's real pid/window identity.
+    """
+    target = getattr(session, "target_app", None)
+    if not isinstance(target, str) or not target.strip():
+        return None
+    target = target.strip()[:128]
+    for attr in ("scope", "scope_info", "target_scope"):
+        explicit = getattr(session, attr, None)
+        if explicit is not None:
+            try:
+                scope = scope_from_info(explicit)
+            except (TypeError, ValueError, KeyError):
+                scope = None
+            if scope is not None:
+                return scope
+    app_attr = getattr(session, "target_app_identity", None) or getattr(session, "app_identity", None)
+    win_attr = getattr(session, "target_window_identity", None) or getattr(session, "window_identity", None)
+    if app_attr is not None and win_attr is not None:
+        try:
+            scope = scope_from_info({"app": app_attr, "window": win_attr})
+        except (TypeError, ValueError, KeyError):
+            scope = None
+        if scope is not None:
+            return scope
+    digest = hashlib.sha256(f"aivela.target_app:{target}".encode("utf-8")).digest()
+    app = AppIdentity(
+        pid=int.from_bytes(digest[0:4], "big") | 1,
+        start_time=int.from_bytes(digest[4:12], "big"),
+    )
+    window = WindowIdentity(
+        instance=f"target_app:{target}"[:64],
+        hwnd=int.from_bytes(digest[12:16], "big") | 1,
+        lifecycle=0,
+    )
+    return Scope(app=app, window=window, task_id=None, task_revision=0)
+
+
+def _read_mcp_token(port) -> str:
+    """The brain's per-run control token from its endpoint file.
+
+    On Windows the endpoint file is JSON ``{"port": ..., "token": ...}``. A
+    missing, malformed or stale file is a clean startup failure; its content
+    never reaches the error message."""
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("the brain control port is unknown")
+    from freefall.server import socket_path
+
+    path = Path(socket_path(port))
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"brain control endpoint {path.name} is not available") from exc
+    try:
+        endpoint = json.loads(raw)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"brain control endpoint {path.name} is invalid") from exc
+    token = endpoint.get("token") if isinstance(endpoint, dict) else None
+    if (
+        not isinstance(token, str)
+        or len(token) < 32
+        or not token.isascii()
+        or not token.isprintable()
+        or " " in token
+    ):
+        raise ValueError(f"brain control endpoint {path.name} carries no usable token")
+    return token
+
+
+def _missing_credential(provider: str) -> str | None:
+    """The provider's required credential env var when it is unset/empty.
+
+    Reports the variable name only, never a value. The caller turns it into a
+    clean MissingKey runtime failure rather than starting a runtime that
+    would fail every model call."""
+    provider_mod = None
+    try:
+        from ..runtime.opencode import provider as provider_mod
+    except ImportError:
+        return None
+    lookup = getattr(provider_mod, "provider_credential_env", None)
+    if not callable(lookup):
+        return None
+    name = lookup(provider)
+    if not isinstance(name, str) or not name:
+        return None
+    if os.environ.get(name, "").strip():
+        return None
+    return name
+
+
+def _secrets_for(slot: _RuntimeSlot, extra: list[str] | None = None) -> list[str]:
+    out: list[str] = [s for s in (extra or []) if isinstance(s, str) and s]
+    out.extend(s for s in slot.secrets if isinstance(s, str) and s)
+    runtime = slot.runtime
+    if runtime is not None:
+        task_control = getattr(runtime, "task_control", None)
+        token = getattr(task_control, "token", None) if task_control is not None else None
+        if isinstance(token, str) and token:
+            out.append(token)
+        server = getattr(runtime, "server", None)
+        password = getattr(server, "password", None) if server is not None else None
+        if isinstance(password, str) and password:
+            out.append(password)
+    for name in ("DEEPSEEK_API_KEY",):
+        value = os.environ.get(name)
+        if value:
+            out.append(value)
+    return list(dict.fromkeys(s for s in out if isinstance(s, str) and len(s) >= 8))
+
+
+def _safe_reason(exc: BaseException, secrets: list[str] | None = None) -> str:
+    """A bounded, single-line, credential-free reason for ``runtime.stopped``."""
+    secrets = [s for s in (secrets or []) if isinstance(s, str) and len(s) >= 8]
+    raw = str(exc) or type(exc).__name__
+    try:
+        from freefall.redact import redact_provider_text
+
+        text = redact_provider_text(raw, extra=secrets)
+    except Exception:  # noqa: BLE001 - fall back to direct replacement
+        text = raw
+    for value in sorted(set(secrets), key=len, reverse=True):
+        if value in text:
+            text = text.replace(value, "[redacted]")
+    text = " ".join(text.split())
+    text = "".join(ch for ch in text if ch.isprintable())[:200].strip()
+    return text or "runtime failed"
+
+
+def _capabilities(runtime, task_control) -> dict[str, bool]:
+    caps = {name: False for name in CAPABILITY_KEYS}
+    found = None
+    for attr in ("capabilities", "_capabilities"):
+        fn = getattr(task_control, attr, None)
+        if callable(fn):
+            try:
+                value = fn()
+            except Exception:  # noqa: BLE001 - a missing capability is false
+                value = None
+            if isinstance(value, dict):
+                found = value
+                break
+    try:
+        status = runtime.status() if hasattr(runtime, "status") else {}
+    except Exception:  # noqa: BLE001
+        status = {}
+    if not isinstance(status, dict):
+        status = {}
+    if found is None:
+        found = status.get("task_control") if isinstance(status.get("task_control"), dict) else {}
+    for name in CAPABILITY_KEYS:
+        caps[name] = bool(found.get(name, False)) if isinstance(found, dict) else False
+    if not isinstance(found, dict) or not any(k in found for k in ("pause", "resume", "revise", "cancel")):
+        has_control = getattr(runtime, "controller", None) is not None
+        for name in ("pause", "resume", "revise", "cancel", "stop_speaking"):
+            if not caps[name]:
+                caps[name] = bool(has_control)
+    desktop = status.get("desktop_state") if isinstance(status.get("desktop_state"), dict) else {}
+    desktop_ok = bool(getattr(runtime, "desktop_state", None) is not None and desktop.get("authorized"))
+    caps["target_tracking"] = bool(caps["target_tracking"] and desktop_ok)
+    caps["follow"] = bool(caps["follow"] and desktop_ok)
+    return caps
+
+
+class RuntimeHook:
+    """One active production runtime per owner session, owned by the Hub."""
+
+    def __init__(self, cfg, *, host=None, port=None):
+        self.cfg = cfg
+        self.host = host
+        self.port = port
+        self._generation = 0
+        self._lock = asyncio.Lock()
+        self._active: _RuntimeSlot | None = None
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    @property
+    def runtime(self):
+        return self._active.runtime if self._active is not None else None
+
+    @property
+    def active_session_id(self) -> str | None:
+        return self._active.session_id if self._active is not None else None
+
+    # --------------------------------------------------------------- callbacks
+    def _make_authorize(self, slot: _RuntimeSlot):
+        def authorize(task_id, revision) -> bool:
+            """The real write permission check: a live owner session, the
+            current runtime generation, an existing task at the exact revision
+            and an authorized desktop state when that feature is enabled."""
+            if not slot.active or slot.revocation_reason is not None:
+                return False
+            if self._active is not slot:
+                return False
+            session = slot.session
+            if not getattr(session, "owner", False):
+                return False
+            if getattr(session, "closed", False):
+                return False
+            if getattr(session, "id", None) != slot.session_id:
+                return False
+            runtime = slot.holder.get("runtime") or slot.runtime
+            if runtime is None or task_id is None:
+                return False
+            if isinstance(revision, bool):
+                return False
+            try:
+                revision = int(revision)
+            except (TypeError, ValueError):
+                return False
+            controller = getattr(runtime, "controller", None) or slot.holder.get("controller")
+            if controller is None:
+                return False
+            state = controller.states.get(task_id)
+            if state is None:
+                return False
+            if int(getattr(state, "revision", -1)) != revision:
+                return False
+            tasks = getattr(runtime, "tasks", None)
+            if tasks is not None:
+                task = tasks.tasks.get(task_id)
+                if task is None:
+                    return False
+                if int(getattr(task, "revision", -1)) != revision:
+                    return False
+            settings = getattr(runtime, "settings", None)
+            if (
+                settings is not None
+                and getattr(settings, "desktop_state_enabled", False)
+                and getattr(session, "target_app", None)
+            ):
+                # A bound target app must still be the authorized one. A
+                # full-screen Drive session has no target app (and no element
+                # tables); its actions remain gated by the Session's own
+                # safety gate, mode and fresh-frame checks.
+                desktop = getattr(runtime, "desktop_state", None)
+                if desktop is None or not bool(getattr(desktop, "authorized", False)):
+                    return False
+            return True
+
+        return authorize
+
+    def _make_local_stop(self, slot: _RuntimeSlot):
+        async def local_stop(task_id=None):
+            """The real local gate: ``Session.call("stop")``. Safe while the
+            session is closing (a closed transport never raises into a close)."""
+            session = slot.session
+            if session is None:
+                return None
+            try:
+                return await session.call("stop")
+            except asyncio.CancelledError:
+                if slot.holder.get("closing") or not slot.active:
+                    return None
+                raise
+            except Exception:  # noqa: BLE001 - the session may already be closed
+                return None
+
+        return local_stop
+
+    def _install_task_router(self, slot: _RuntimeSlot, session) -> None:
+        """Route user tasks through the OpenCode controller as soon as the
+        owner session exists. While the runtime is still starting the
+        submitter waits for it (no silent native-planner fallback); if startup
+        failed it reports the error and declines the task instead of letting
+        the native planner run in OpenCode mode."""
+
+        async def fail_task(sess, text, message: str) -> dict:
+            try:
+                await sess.emit("error", code="task_failed", message=message)
+                await sess.emit(
+                    "task.updated",
+                    task_id=0,
+                    state="stopped",
+                    title=text[:120],
+                    notes=[message],
+                    origin="user",
+                )
+            except Exception:  # noqa: BLE001 - the session may already be gone
+                pass
+            return {"task_id": None, "state": "failed", "error": message}
+
+        async def submitter(sess, text, *, mode=None, decider=None, user=False):
+            if not slot.ready.is_set():
+                try:
+                    await asyncio.wait_for(slot.ready.wait(), timeout=120.0)
+                except TimeoutError:
+                    slot.failed = slot.failed or "OpenCode runtime is still starting"
+                except asyncio.CancelledError:
+                    raise
+            if not slot.active or self._active is not slot or slot.revocation_reason is not None or slot.failed:
+                message = slot.failed or slot.revocation_reason or "OpenCode runtime is not available"
+                return await fail_task(sess, text, message)
+            runtime = slot.runtime
+            controller = getattr(runtime, "controller", None) if runtime is not None else None
+            settings = getattr(runtime, "settings", None) if runtime is not None else None
+            if controller is None or settings is None or getattr(settings, "planner_backend", "native") != "opencode":
+                return await fail_task(sess, text, "OpenCode runtime is not ready")
+            # E05: a text question while a task is active is answered from the
+            # verified controller/journal facts, not started as a second task.
+            active = None
+            active_state = None
+            for task_id, state in getattr(controller, "states", {}).items():
+                if getattr(state, "status", "") in _ACTIVE_CONTROL:
+                    active, active_state = task_id, state
+                    break
+            if active is not None and active_state is not None and _looks_like_progress_query(text):
+                try:
+                    info = await controller.status(active)
+                    progress = info.get("progress") if isinstance(info, dict) else {}
+                    control = info.get("control") if isinstance(info, dict) else {}
+                    progress = progress if isinstance(progress, dict) else {}
+                    control = control if isinstance(control, dict) else {}
+                    verified = int(progress.get("verified") or 0)
+                    actions = int(progress.get("actions") or 0)
+                    pending = int(progress.get("succeeded_unverified") or 0)
+                    phase = str(control.get("status") or getattr(active_state, "status", "active"))
+                    message = (
+                        f"Task {active} is {phase} (revision {int(control.get('revision') or 0)}). "
+                        f"Verified actions: {verified} of {actions} recorded"
+                        + (f"; {pending} awaiting verification." if pending else ".")
+                    )
+                except Exception:  # noqa: BLE001 - progress is read-only, never start a task
+                    phase = str(getattr(active_state, "status", "active"))
+                    message = f"Task {active} is {phase}."
+                try:
+                    await sess.emit("say", text=message)
+                except Exception:  # noqa: BLE001 - the session may be closing
+                    pass
+                return {
+                    "task_id": active,
+                    "state": "active",
+                    "title": message[:120],
+                    "origin": "user" if user else "model",
+                    "progress": message,
+                }
+            target = getattr(sess, "target_app", None) or ""
+            prompt = desktop_prompt(
+                text,
+                mode=mode or getattr(sess, "mode", ""),
+                target=target if isinstance(target, str) else "",
+            )
+            try:
+                started = await controller.start(prompt, title=text)
+            except Exception as exc:  # noqa: BLE001 - report through the session, never crash it
+                message = " ".join(str(exc).split())[:200] or type(exc).__name__
+                return await fail_task(sess, text, message)
+            return {
+                "task_id": started.get("task_id"),
+                "state": "active",
+                "title": text[:120],
+                "origin": "user" if user else "model",
+            }
+
+        try:
+            session.task_submitter = submitter
+        except Exception:  # noqa: BLE001 - native planner remains available
+            log.warning("could not install the OpenCode task router on this session")
+
+    # ------------------------------------------------------------------ close
+    async def _close_slot(self, slot: _RuntimeSlot, *, emit_stopped: bool, reason: str) -> None:
+        # Revoke first: no authorization survives the moment a close starts.
+        slot.active = False
+        if slot.failed is None:
+            slot.failed = reason[:200]
+        slot.ready.set()
+        if slot.revocation_reason is None:
+            slot.revocation_reason = reason[:200]
+        runtime = slot.runtime
+        if runtime is not None:
+            desktop = getattr(runtime, "desktop_state", None)
+            if desktop is not None:
+                try:
+                    desktop.revoke()
+                except Exception:  # noqa: BLE001
+                    pass
+        session = slot.session
+        if session is not None and getattr(session, "task_submitter", None) is not None:
+            try:
+                session.task_submitter = None
+            except Exception:  # noqa: BLE001 - best effort on a closing session
+                pass
+        slot.holder["closing"] = True
+        slot.holder.pop("runtime", None)
+        slot.holder.pop("controller", None)
+        close_failed = False
+        if runtime is not None:
+            try:
+                # Runtime.close implements the required order: local stop ->
+                # events/controller -> task_control -> journal -> backend/
+                # client/server.
+                await runtime.close()
+            except asyncio.CancelledError:
+                close_failed = True
+            except Exception:  # noqa: BLE001
+                close_failed = True
+            if close_failed:
+                # Belt and braces if close was interrupted midway.
+                for attr, method in (("task_control", "stop"), ("server", "stop")):
+                    obj = getattr(runtime, attr, None)
+                    fn = getattr(obj, method, None) if obj is not None else None
+                    if not callable(fn):
+                        continue
+                    if attr == "task_control" and getattr(obj, "port", None) is None:
+                        continue
+                    try:
+                        await fn()
+                    except Exception:  # noqa: BLE001
+                        pass
+            slot.runtime = None
+        slot.holder.clear()
+        slot.holder["closing"] = True
+        store = slot.task_store
+        slot.task_store = None
+        if store is not None:
+            try:
+                store.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if emit_stopped:
+            try:
+                await slot.session.emit("runtime.stopped", generation=slot.generation, reason=reason)
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001 - the session transport may be gone
+                pass
+
+    # ------------------------------------------------------------- hook calls
+    async def session_ready(self, session, host=None, port=None):
+        """Called by the Hub after owner proof and ``session.create``.
+
+        Non-owner sessions and sessions without an id are ignored: no runtime
+        is ever started for them."""
+        if session is None or not getattr(session, "owner", False):
+            return
+        session_id = getattr(session, "id", None)
+        if not isinstance(session_id, str) or not session_id.strip():
+            return
+        session_id = session_id.strip()
+        ws_port = port if port is not None else self.port
+        async with self._lock:
+            previous = self._active
+            if previous is not None:
+                self._active = None
+                await self._close_slot(previous, emit_stopped=True, reason="replaced by a new owner session")
+            self._generation += 1
+            generation = self._generation
+            slot = _RuntimeSlot(generation=generation, session=session, session_id=session_id)
+            self._active = slot
+            mcp_token = None
+            # OpenCode is the production default. Install the task router
+            # before any startup step so a task submitted while startup is
+            # running (or after it failed) never silently falls through to the
+            # native planner. An explicit native backend keeps the native path.
+            explicit_backend = os.environ.get("FREEFALL_PLANNER_BACKEND", "").strip().lower()
+            if explicit_backend != "native":
+                self._install_task_router(slot, session)
+            try:
+                runtime_cfg = _parse_config(self.cfg)
+                missing_env = _missing_credential(runtime_cfg.provider)
+                if missing_env:
+                    raise RuntimeError(
+                        f"MissingKey: {missing_env} is not set; save the API key in Aivela Settings and retry"
+                    )
+                mcp_token = _read_mcp_token(ws_port)
+                slot.secrets.append(mcp_token)
+                from freefall.tasks import TaskStore
+
+                data_dir = runtime_cfg.data_dir
+                base = data_dir / "runtime"
+                base.mkdir(parents=True, exist_ok=True)
+                data_dir.mkdir(parents=True, exist_ok=True)
+                store = TaskStore(data_dir / "tasks.sqlite", session=session_id)
+                slot.task_store = store
+                slot.holder.update(
+                    {
+                        "session": session,
+                        "session_id": session_id,
+                        "generation": generation,
+                        "task_store": store,
+                        "runtime": None,
+                        "controller": None,
+                        "desktop_state": None,
+                        "task_control": None,
+                    }
+                )
+                act = session_act(session)
+                scope = _scope_for(session)
+                authorize = self._make_authorize(slot)
+                local_stop = self._make_local_stop(slot)
+                settings = Settings(
+                    planner_backend=runtime_cfg.backend,
+                    desktop_state_enabled=runtime_cfg.desktop_state,
+                    task_control_enabled=runtime_cfg.task_control,
+                    opencode_bin=runtime_cfg.opencode_bin,
+                    provider=runtime_cfg.provider,
+                    model=runtime_cfg.model,
+                )
+                runtime = await bootstrap(
+                    settings,
+                    session=session,
+                    expected_session=session_id,
+                    task_store=store,
+                    mcp_port=ws_port,
+                    mcp_token=mcp_token,
+                    mcp_python=sys.executable,
+                    act=act,
+                    authorize=authorize,
+                    local_stop=local_stop,
+                    scope=scope,
+                    table_subscriber=None,
+                    workdir=base / "work",
+                    data_dir=base / "data",
+                    config_dir=base / "config",
+                    live_backend=None,
+                )
+                slot.runtime = runtime
+                slot.holder.update(
+                    {
+                        "runtime": runtime,
+                        "controller": getattr(runtime, "controller", None),
+                        "desktop_state": getattr(runtime, "desktop_state", None),
+                        "task_control": getattr(runtime, "task_control", None),
+                    }
+                )
+                task_control = getattr(runtime, "task_control", None)
+                if (
+                    task_control is None
+                    or getattr(task_control, "port", None) is None
+                    or not getattr(task_control, "token", None)
+                ):
+                    raise RuntimeError("task control is not available")
+                if (
+                    not slot.active
+                    or self._active is not slot
+                    or not getattr(session, "owner", False)
+                    or getattr(session, "closed", False)
+                ):
+                    raise RuntimeError("the owner session ended during startup")
+                capabilities = _capabilities(runtime, task_control)
+                control = {
+                    "host": "127.0.0.1",
+                    "port": int(task_control.port),
+                    "token": task_control.token,
+                    "origin": session_id,
+                }
+                slot.ready.set()
+                await session.emit(
+                    "runtime.ready",
+                    generation=generation,
+                    backend=getattr(runtime.settings, "planner_backend", runtime_cfg.backend),
+                    control=control,
+                    capabilities=capabilities,
+                )
+                return
+            except asyncio.CancelledError:
+                slot.failed = "startup cancelled"
+                slot.ready.set()
+                if self._active is slot:
+                    self._active = None
+                await self._close_slot(slot, emit_stopped=True, reason="startup cancelled")
+                raise
+            except Exception as exc:  # noqa: BLE001 - a failed runtime never kills the brain
+                if self._active is slot:
+                    self._active = None
+                secrets = _secrets_for(slot, [mcp_token] if mcp_token else None)
+                reason = _safe_reason(exc, secrets)
+                slot.failed = reason
+                slot.ready.set()
+                await self._close_slot(slot, emit_stopped=True, reason=reason)
+                log.warning("runtime hook generation %s failed: %s", generation, reason)
+
+    async def session_closed(self, session):
+        """Close the runtime this session owns (if any) and revoke it."""
+        if session is None:
+            return
+        async with self._lock:
+            slot = self._active
+            if slot is None:
+                return
+            if slot.session is not session:
+                return  # stale close from an older session/generation
+            self._active = None
+            await self._close_slot(slot, emit_stopped=True, reason="session closed")
+
+
+def hook(cfg, host=None, port=None):
+    """The runtime hook factory the CLI loads as
+    ``aivela.integration.production:hook``."""
+    return RuntimeHook(cfg, host=host, port=port)
+
+
+__all__ = ["CAPABILITY_KEYS", "RuntimeHook", "hook"]

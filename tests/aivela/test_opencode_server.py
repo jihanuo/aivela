@@ -84,15 +84,47 @@ def healthy(monkeypatch, *, version="1.19.6"):
 
 def test_child_environment_is_an_allowlist_plus_the_instance_settings(tmp_path):
     cfg = config(tmp_path)
-    environ = {"PATH": "p", "SYSTEMROOT": "C:/Windows", "API_KEY": "secret", "HTTPS_PROXY": "http://x"}
+    cfg.extra_env = {"DEEPSEEK_API_KEY": "dummy-key"}
+    environ = {
+        "PATH": "p",
+        "SYSTEMROOT": "C:/Windows",
+        "API_KEY": "secret",
+        "DEEPSEEK_API_KEY": "parent-key-not-copied",
+        "HTTPS_PROXY": "http://x",
+    }
     env = child_env(cfg, "pw-0123456789abcdef0123456789abcdef", environ)
     assert env["PATH"] == "p" and env["SYSTEMROOT"] == "C:/Windows"
     assert "API_KEY" not in env and "HTTPS_PROXY" not in env
+    assert env["DEEPSEEK_API_KEY"] == "dummy-key"  # explicit extra_env only
     assert env["OPENCODE_SERVER_PASSWORD"] == "pw-0123456789abcdef0123456789abcdef"
     assert env["OPENCODE_CONFIG_DIR"] == str(cfg.config_dir)
     assert env["OPENCODE_DATA_DIR"] == str(cfg.data_dir)
-    # Every key is either allowlisted or an OpenCode setting.
-    assert all(k in ENV_ALLOWLIST or k.startswith("OPENCODE_") for k in env)
+    for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
+        assert Path(env[key]).is_relative_to(cfg.data_dir), key
+    # Every key is allowlisted, an explicit extra_env credential, or an
+    # OpenCode/XDG setting; nothing else from the parent is copied.
+    assert all(
+        k in ENV_ALLOWLIST or k in cfg.extra_env or k.startswith(("OPENCODE_", "XDG_")) for k in env
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"OPENCODE_SERVER_PASSWORD": "override"},
+        {"OPENCODE_CONFIG_DIR": "elsewhere"},
+        {"OPENCODE_DATA_DIR": "elsewhere"},
+        {"XDG_DATA_HOME": "elsewhere"},
+        {"OPENCODE_DISABLE_AUTOUPDATE": "0"},
+        {"not a name": "x"},
+        {"DEEPSEEK_API_KEY": 123},
+    ],
+)
+def test_extra_env_cannot_override_isolation_or_be_malformed(tmp_path, extra):
+    cfg = config(tmp_path)
+    cfg.extra_env = extra
+    with pytest.raises(ValueError):
+        child_env(cfg, "pw-0123456789abcdef0123456789abcdef", {})
 
 
 def test_start_passes_the_password_in_the_environment_only(tmp_path, monkeypatch):
@@ -100,6 +132,7 @@ def test_start_passes_the_password_in_the_environment_only(tmp_path, monkeypatch
     proc = FakeProc()
     spy = SpawnSpy(proc)
     cfg = config(tmp_path)
+    cfg.extra_env = {"DEEPSEEK_API_KEY": "dummy-key"}
     srv = OpenCodeServer(cfg, spawn=spy, environ={"PATH": "p", "SECRET_TOKEN": "do-not-pass"})
     info = asyncio.run(srv.start())
     argv, kw = spy.calls[0]
@@ -107,9 +140,12 @@ def test_start_passes_the_password_in_the_environment_only(tmp_path, monkeypatch
     assert "--hostname" in argv and "127.0.0.1" in argv
     assert "--port" in argv and str(srv.port) in argv
     assert "--pure" in argv
-    # The password never appears on the command line.
+    # The password and credential never appear on the command line.
     assert srv.password not in argv and all(srv.password not in a for a in argv)
+    assert "dummy-key" not in argv and all("dummy-key" not in a for a in argv)
     assert kw["env"]["OPENCODE_SERVER_PASSWORD"] == srv.password
+    assert kw["env"]["DEEPSEEK_API_KEY"] == "dummy-key"
+    assert kw["env"]["XDG_DATA_HOME"] == str(cfg.data_dir / "xdg-data")
     assert "SECRET_TOKEN" not in kw["env"]
     assert kw["cwd"] == str(cfg.workdir)
     assert cfg.workdir.is_dir() and cfg.config_dir.is_dir() and cfg.data_dir.is_dir()
@@ -235,3 +271,17 @@ def test_the_real_binary_starts_healthily_and_stops(tmp_path):
         ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
         ctypes.windll.kernel32.CloseHandle(handle)
         assert exit_code.value != 259  # STILL_ACTIVE
+
+
+def test_log_tail_redacts_the_password_and_explicit_credentials(tmp_path):
+    cfg = config(tmp_path)
+    cfg.extra_env = {"DEEPSEEK_API_KEY": "dummy-secret-value"}
+    srv = OpenCodeServer(cfg, spawn=SpawnSpy(FakeProc()), environ={})
+    cfg.workdir.mkdir(parents=True, exist_ok=True)
+    (cfg.workdir / "opencode-serve.log").write_text(
+        f"pw={srv.password} key=dummy-secret-value other=ok\n", encoding="utf-8"
+    )
+    srv._log_file = cfg.workdir / "opencode-serve.log"
+    tail = srv.log_tail()
+    assert srv.password not in tail and "dummy-secret-value" not in tail
+    assert tail.count("<redacted>") == 2 and "other=ok" in tail

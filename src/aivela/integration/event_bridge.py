@@ -114,6 +114,51 @@ class BackendEventBridge:
                 log.exception("event pump for %s failed", task_id)
             if self._stop.is_set() or task_id not in self.controller.states:
                 return
+            # The iterator ends when the backend marks the task finished. If
+            # the backend ended in an unknown state (stream lost, server
+            # unreachable), tell the controller so it never keeps pretending
+            # the task is still running. Real durable events already mark
+            # done/failed; this only fills the unknown gap.
+            try:
+                backend_state = getattr(self.backend, "_tasks", {}).get(task_id)
+                status = getattr(backend_state, "status", None) if backend_state is not None else None
+                if (
+                    backend_state is not None
+                    and getattr(backend_state, "completion_notified", False)
+                    and status in ("unknown", "failed")
+                ):
+                    controller_state = self.controller.states.get(task_id)
+                    if controller_state is not None and controller_state.status not in (
+                        "done",
+                        "failed",
+                        "cancelled",
+                        "stopped",
+                        "unknown",
+                    ):
+                        kind = "session.next.step.failed" if status == "failed" else "session.unknown"
+                        # NormalizedEvent shape without importing the runtime
+                        # module here (keeps the bridge generic).
+                        from ..runtime.opencode.events import NormalizedEvent
+
+                        synthetic = NormalizedEvent(
+                            kind=kind,
+                            session_id=controller_state.task_id,
+                            event_id=f"bridge:terminal:{task_id}:{status}",
+                            seq=None,
+                            timestamp=None,
+                            data={},
+                        )
+                        key = synthetic.event_id
+                        if key not in seen:
+                            seen.add(key)
+                            await self.controller.on_event(task_id, synthetic)
+                            self.delivered.append((task_id, synthetic.kind))
+            except KeyError:
+                return
+            except Exception:  # noqa: BLE001 - terminal notification must not kill the pump
+                log.exception("event bridge terminal check for %s failed", task_id)
+            if task_id not in self.controller.states:
+                return
             if getattr(self.backend, "_tasks", {}).get(task_id) is None:
                 return
             # The iterator ended at a completion. Stay resident: a resume
