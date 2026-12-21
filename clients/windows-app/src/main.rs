@@ -355,18 +355,21 @@ fn start_brain_async(settings: Settings, proxy: EventLoopProxy<MainMsg>) {
 }
 
 fn icon_path() -> Option<PathBuf> {
+    // Aivela's A-mark icon. `freefall.ico` is kept as the internal packaged
+    // filename for older installers (its content is the Aivela icon too), so
+    // the installed bin folder still resolves after the rebrand.
     let mut candidates = Vec::new();
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
+        candidates.push(dir.join("aivela.ico"));
         candidates.push(dir.join("freefall.ico"));
+        candidates.push(dir.join("assets").join("aivela.ico"));
         candidates.push(dir.join("assets").join("freefall.ico"));
     }
-    candidates.push(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("assets")
-            .join("freefall.ico"),
-    );
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets");
+    candidates.push(assets.join("aivela.ico"));
+    candidates.push(assets.join("freefall.ico"));
     candidates.into_iter().find(|p| p.is_file())
 }
 

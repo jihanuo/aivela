@@ -119,17 +119,18 @@ svg { display: block; width: 16px; height: 16px; }
 .icon-btn:hover { filter: brightness(1.05); transform: translateY(-1px); }
 .icon-btn:active { transform: translateY(0) scale(.97); }
 
-/* The brand leaf: drawn, not an asset, so the window needs no files. */
+/* Aivela's A-mark with its dot: drawn as a mask, so the window needs no
+   files and stays white on the brand gradient in both themes. */
 .icon-mark {
   width: 20px;
   height: 20px;
   display: block;
   background: #ffffff;
-  -webkit-mask: var(--leaf) center / contain no-repeat;
-  mask: var(--leaf) center / contain no-repeat;
+  -webkit-mask: var(--brand-mark) center / contain no-repeat;
+  mask: var(--brand-mark) center / contain no-repeat;
 }
 :root, [data-theme="light"] {
-  --leaf: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z'/><path d='M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12'/></svg>");
+  --brand-mark: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M6 19 12 5l6 14'/><path d='M8.6 14h6.8'/><circle cx='18.4' cy='6.5' r='1.8' fill='black' stroke='none'/></svg>");
 }
 
 /* A status ring on the icon: mic listening or a task running. */
