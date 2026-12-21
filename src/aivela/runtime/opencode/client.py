@@ -54,6 +54,10 @@ class OpenCodeClient:
             auth=self._auth,
             timeout=timeout_s,
             transport=transport,
+            # The server is loopback: never route it through a system or
+            # environment HTTP proxy (Windows registry proxies otherwise
+            # answer 502 for 127.0.0.1).
+            trust_env=False,
             headers={"Accept": "application/json"},
         )
 
