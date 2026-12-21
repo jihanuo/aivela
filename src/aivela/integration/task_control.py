@@ -50,6 +50,20 @@ MAX_LINES = 64
 CONTROL_OPS = ("pause", "resume", "update", "cancel", "stop_speaking")
 FOLLOW_OPS = ("subscribe", "unsubscribe", "resolve")
 UI_OPS = CONTROL_OPS + ("capabilities", "status", "watch") + FOLLOW_OPS
+# V2 structured computer use (WP3): the model's structured desktop tools go
+# through this trusted entry; the task binding is taken from the authenticated
+# origin, never from the request.
+DESKTOP_OPS = (
+    "desktop_list",
+    "desktop_observe",
+    "desktop_read",
+    "desktop_find",
+    "desktop_act",
+    "desktop_verify",
+    "desktop_wait",
+    "desktop_subscribe",
+    "desktop_batch",
+)
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
 # Ops that change task state and therefore require the caller's revision.
@@ -94,6 +108,7 @@ class TaskControlServer:
         desktop_state=None,
         follow: EntityFollow | None = None,
         recovery: Recovery | None = None,
+        computer_use=None,
     ):
         self.runtime = runtime
         self.session = session
@@ -105,6 +120,8 @@ class TaskControlServer:
         self.controller = controller
         self.desktop_state = desktop_state
         self.recovery = recovery
+        # V2: the structured computer-use gateway (freefall.computer_use).
+        self.computer_use = computer_use
         # Follow is bound only when a desktop state was passed: without one
         # there is nothing to resolve.
         explicit_follow = follow is not None
@@ -161,7 +178,7 @@ class TaskControlServer:
             raise TaskControlError("the task-control entry is not started")
         return ControlInfo(self.port, self.token)
 
-    def attach(self, *, controller=None, desktop_state=None, recovery: Recovery | None = None) -> None:
+    def attach(self, *, controller=None, desktop_state=None, recovery: Recovery | None = None, computer_use=None) -> None:
         """Hand the entry the objects that exist later than its start.
 
         ``bootstrap`` starts this entry before the controller is assembled
@@ -173,6 +190,8 @@ class TaskControlServer:
             self.controller = controller
         if recovery is not None:
             self.recovery = recovery
+        if computer_use is not None:
+            self.computer_use = computer_use
         if desktop_state is not None:
             changed = self.desktop_state is not desktop_state
             self.desktop_state = desktop_state
@@ -220,6 +239,8 @@ class TaskControlServer:
                 value = self._watch_since(request)
             elif op in FOLLOW_OPS:
                 value = self._follow_op(op, request)
+            elif op in DESKTOP_OPS:
+                value = await self._desktop_op(origin, op, request)
             else:
                 raise PermissionDenied(f"unknown task-control op {op!r}")
             response = {"ok": True, "value": value}
@@ -354,6 +375,7 @@ class TaskControlServer:
             "stop_speaking": control,
             "target_tracking": self.desktop_state is not None,
             "follow": self.follow is not None,
+            "computer_use": self.computer_use is not None,
         }
 
     def _task_view(self, task_id: str, state) -> dict:
@@ -839,6 +861,85 @@ class TaskControlServer:
         return {"task_id": task_id.strip(), "entities": follow.resolve_task(task_id.strip(), force=True)}
 
 
+
+    # ------------------------------------------- V2 structured computer use
+    async def _desktop_op(self, origin: str, op: str, request: dict) -> Any:
+        """Forward one structured tool call to the trusted gateway.
+
+        The task binding (task id + revision) comes from the authenticated
+        origin's active write binding; nothing the model sent can name a task,
+        revision, scope or owner."""
+        gateway = self.computer_use
+        if gateway is None:
+            raise ActionRefused("computer use is not enabled in this runtime")
+        pair = self.bindings.active(origin) if self.bindings is not None else None
+        if pair is None:
+            raise NoActiveTask("no active task is bound to this session")
+        from freefall.computer_use.contracts import ComputerUseError
+        from freefall.computer_use.gateway import TaskContext
+
+        task_id, revision = pair
+        ctx = TaskContext(task_id=task_id, task_revision=int(revision), origin=origin)
+        try:
+            if op == "desktop_list":
+                return await gateway.list_windows(ctx)
+            if op == "desktop_observe":
+                return await gateway.observe(
+                    ctx,
+                    window_id=request.get("window_id"),
+                    query=request.get("query"),
+                    since_revision=request.get("since_revision"),
+                    cursor=request.get("cursor"),
+                    limit=request.get("limit"),
+                )
+            if op == "desktop_read":
+                return await gateway.read(ctx, entity_id=request.get("entity_id") or "", fields=request.get("fields"))
+            if op == "desktop_find":
+                return await gateway.find(
+                    ctx,
+                    window_id=request.get("window_id"),
+                    role=request.get("role"),
+                    name=request.get("name"),
+                    parent=request.get("parent"),
+                    limit=request.get("limit") or 20,
+                )
+            if op == "desktop_act":
+                return await gateway.act(
+                    ctx,
+                    action=request.get("action") or "",
+                    entity_id=request.get("entity_id"),
+                    window_id=request.get("window_id"),
+                    args=request.get("args") if isinstance(request.get("args"), dict) else {},
+                    expected_state_revision=request.get("expected_state_revision"),
+                    verify=request.get("verify"),
+                )
+            if op == "desktop_verify":
+                return await gateway.verify(ctx, window_id=request.get("window_id"), expect=request.get("expect"))
+            if op == "desktop_wait":
+                return await gateway.wait(
+                    ctx,
+                    window_id=request.get("window_id"),
+                    expect=request.get("expect"),
+                    timeout_ms=request.get("timeout_ms"),
+                )
+            if op == "desktop_subscribe":
+                return await gateway.subscribe(
+                    ctx,
+                    entity_id=request.get("entity_id") or "",
+                    fields=request.get("fields"),
+                    ttl_ms=request.get("ttl_ms"),
+                )
+            if op == "desktop_batch":
+                return await gateway.batch(
+                    ctx,
+                    actions=request.get("actions") if isinstance(request.get("actions"), list) else [],
+                    stop_on_failure=bool(request.get("stop_on_failure", True)),
+                )
+            raise PermissionDenied(f"unknown desktop op {op!r}")
+        except ComputerUseError as exc:
+            raise ActionRefused(str(exc)[:200]) from exc
+
+
 class TaskControlClient:
     """The MCP child's side of the entry: one short connection per call."""
 
@@ -864,6 +965,14 @@ class TaskControlClient:
 
     async def stop(self) -> Any:
         return await self._call("stop")
+
+    # -------------------------------------------------- V2 structured desktop
+    async def desktop_call(self, op: str, payload: dict | None = None) -> Any:
+        """One structured desktop tool call (desktop_*), same authenticated
+        connection as every other op."""
+        if not isinstance(op, str) or not op.startswith("desktop_"):
+            raise TaskControlError(f"not a structured desktop op: {op!r}")
+        return await self._call(op, **(payload if isinstance(payload, dict) else {}))
 
     # -------------------------------------------------- UI v1.2 (section 11-12)
     async def capabilities(self) -> Any:

@@ -39,6 +39,32 @@ from ..runtime.opencode.provider import (
 # The tools the task model may see. Anything else is refused by name.
 CORE_TOOLS = ("freefall_observe", "freefall_act")
 OPTIONAL_TOOLS = ("freefall_point", "freefall_decide")
+# V2 structured computer use (WP3): the default surface in structured mode.
+# The old observe/act line tools are kept only for the compatibility mode.
+STRUCTURED_TOOLS = (
+    "desktop_list",
+    "desktop_observe",
+    "desktop_read",
+    "desktop_find",
+    "desktop_act",
+    "desktop_verify",
+    "desktop_wait",
+    "desktop_subscribe",
+    "desktop_batch",
+)
+STRUCTURED_TOOL_KEYS = {
+    "desktop_list": frozenset(),
+    "desktop_observe": frozenset({"window_id", "query", "since_revision", "cursor", "limit"}),
+    "desktop_read": frozenset({"entity_id", "fields"}),
+    "desktop_find": frozenset({"window_id", "role", "name", "parent", "limit"}),
+    "desktop_act": frozenset(
+        {"entity_id", "window_id", "action", "args", "expected_state_revision", "verify"}
+    ),
+    "desktop_verify": frozenset({"window_id", "expect"}),
+    "desktop_wait": frozenset({"window_id", "expect", "timeout_ms"}),
+    "desktop_subscribe": frozenset({"entity_id", "fields", "ttl_ms"}),
+    "desktop_batch": frozenset({"actions", "stop_on_failure"}),
+}
 # Safety-only: it reduces what the task can do, never more.
 SAFETY_TOOLS = ("freefall_stop",)
 NEVER = ("freefall_run_task", "freefall_set_mode", "freefall_tasks", "freefall_task_status")
@@ -67,8 +93,13 @@ class ToolPolicy:
     allow_point: bool = False
     allow_decide: bool = False
     act_line_limit: int = ACT_LINE_LIMIT
+    # V2: structured mode exposes only the desktop_* tools (plus the safety
+    # stop); the legacy screenshot/line tools are not registered at all.
+    structured: bool = False
 
     def registered(self) -> tuple[str, ...]:
+        if self.structured:
+            return STRUCTURED_TOOLS + SAFETY_TOOLS
         extra = tuple(
             t
             for t, on in (("freefall_point", self.allow_point), ("freefall_decide", self.allow_decide))
@@ -84,6 +115,9 @@ class ToolPolicy:
             raise PermissionDenied(f"{name} is not a registered tool for this task")
         if not isinstance(args, dict):
             raise PermissionDenied("arguments must be an object")
+        if name in STRUCTURED_TOOLS:
+            self._validate_structured(name, args)
+            return
         if name == "freefall_observe":
             if args:
                 raise PermissionDenied("freefall_observe takes no arguments")
@@ -114,6 +148,101 @@ class ToolPolicy:
             if args:
                 raise PermissionDenied("freefall_stop takes no arguments")
 
+
+    def _validate_structured(self, name: str, args: dict) -> None:
+        """Fail-closed validation for the structured desktop tools.
+
+        Unknown keys, wrong types, out-of-range limits and verbs outside the
+        typed action enum are refused before anything reaches the gateway.
+        Trust fields (task id, revision, scope, owner) are never accepted."""
+        from freefall.computer_use.contracts import ACTIONS
+
+        allowed = STRUCTURED_TOOL_KEYS.get(name)
+        if allowed is None:
+            raise PermissionDenied(f"{name} is not a structured desktop tool")
+        extra = set(args) - allowed
+        if extra:
+            raise PermissionDenied(f"{name} does not accept: {', '.join(sorted(extra))}")
+
+        def short(value, field):
+            if value is None:
+                return None
+            if not isinstance(value, str) or not value.strip() or len(value) > 200:
+                raise PermissionDenied(f"{field} must be a short string")
+            return value
+
+        def integer(value, field, low=None, high=None):
+            if value is None:
+                return None
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise PermissionDenied(f"{field} must be an integer")
+            if (low is not None and value < low) or (high is not None and value > high):
+                raise PermissionDenied(f"{field} is out of range")
+            return value
+
+        if name == "desktop_observe":
+            short(args.get("window_id"), "window_id")
+            short(args.get("query"), "query")
+            integer(args.get("since_revision"), "since_revision", 0)
+            if args.get("cursor") is not None and not isinstance(args.get("cursor"), str):
+                raise PermissionDenied("cursor must be a string")
+            integer(args.get("limit"), "limit", 1, 200)
+        elif name == "desktop_read":
+            if not isinstance(args.get("entity_id"), str) or not args["entity_id"].strip():
+                raise PermissionDenied("desktop_read needs entity_id")
+            short(args.get("entity_id"), "entity_id")
+            fields = args.get("fields")
+            if fields is not None and (not isinstance(fields, list) or len(fields) > 16):
+                raise PermissionDenied("fields must be a short list of field names")
+        elif name == "desktop_find":
+            short(args.get("window_id"), "window_id")
+            short(args.get("role"), "role")
+            short(args.get("name"), "name")
+            short(args.get("parent"), "parent")
+            integer(args.get("limit"), "limit", 1, 50)
+        elif name == "desktop_act":
+            action = args.get("action")
+            if action not in ACTIONS:
+                raise PermissionDenied(f"action must be one of {', '.join(ACTIONS)}")
+            short(args.get("entity_id"), "entity_id")
+            short(args.get("window_id"), "window_id")
+            if args.get("entity_id") is None and args.get("window_id") is None and action != "launch":
+                raise PermissionDenied("desktop_act needs entity_id or window_id")
+            a = args.get("args")
+            if a is not None and not isinstance(a, dict):
+                raise PermissionDenied("args must be an object")
+            integer(args.get("expected_state_revision"), "expected_state_revision", 0)
+            v = args.get("verify")
+            if v is not None and not isinstance(v, dict | list):
+                raise PermissionDenied("verify must be an object or a list")
+        elif name == "desktop_verify" or name == "desktop_wait":
+            short(args.get("window_id"), "window_id")
+            expect = args.get("expect")
+            if not isinstance(expect, list) or not 1 <= len(expect) <= 8:
+                raise PermissionDenied("expect must be a list of 1 to 8 predicates")
+            if name == "desktop_wait":
+                integer(args.get("timeout_ms"), "timeout_ms", 0, 10000)
+        elif name == "desktop_subscribe":
+            if not isinstance(args.get("entity_id"), str) or not args["entity_id"].strip():
+                raise PermissionDenied("desktop_subscribe needs entity_id")
+            short(args.get("entity_id"), "entity_id")
+            fields = args.get("fields")
+            if fields is not None and (not isinstance(fields, list) or len(fields) > 8):
+                raise PermissionDenied("fields must be a short list of field names")
+            integer(args.get("ttl_ms"), "ttl_ms", 1000, 600000)
+        elif name == "desktop_batch":
+            actions = args.get("actions")
+            if not isinstance(actions, list) or not 1 <= len(actions) <= 8:
+                raise PermissionDenied("actions must be a list of 1 to 8 actions")
+            for item in actions:
+                if not isinstance(item, dict):
+                    raise PermissionDenied("every batch item must be an object")
+                if item.get("action") not in ACTIONS:
+                    raise PermissionDenied("every batch item needs a typed action")
+                if set(item) - {"id", "entity_id", "target", "window_id", "action", "args", "expect", "verify", "requires", "expected_state_revision"}:
+                    raise PermissionDenied("unknown key in a batch item")
+            if "stop_on_failure" in args and not isinstance(args["stop_on_failure"], bool):
+                raise PermissionDenied("stop_on_failure must be a boolean")
 
 class TaskDispatch:
     """Where a side-effecting op goes instead of the brain Bridge (R2).
@@ -150,6 +279,18 @@ class RestrictedBridge:
         allowed = {o for tool in self.policy.registered() for o in OP_ALLOWED.get(tool, ())}
         if op not in allowed:
             raise PermissionDenied(f"operation '{op}' is not available to a task")
+
+    async def desktop_call(self, tool: str, args: dict | None = None) -> Any:
+        """One structured desktop tool call, forwarded to the task-control
+        entry. Only registered structured tools of a structured policy pass."""
+        if not self.policy.structured or tool not in STRUCTURED_TOOLS:
+            raise PermissionDenied(f"{tool} is not a structured desktop tool for this task")
+        payload = dict(args) if isinstance(args, dict) else {}
+        self.policy.validate(tool, payload)
+        dispatch = self.dispatch
+        if dispatch is None or not hasattr(dispatch, "desktop_call"):
+            raise PermissionDenied("structured desktop tools need the task-control entry")
+        return await dispatch.desktop_call(tool, payload)
 
     async def call(self, op: str, **args) -> Any:
         self.check(op)
@@ -198,6 +339,118 @@ def _enforce_policy(m, pipeline: RestrictedBridge) -> None:
         tool.fn = guarded
 
 
+async def _structured_call(pipeline: RestrictedBridge, tool: str, args: dict) -> dict:
+    """Run one structured tool through the bridge; transport failures become
+    a bounded, model-readable status instead of an MCP exception."""
+    try:
+        result = await pipeline.desktop_call(tool, args)
+    except PermissionDenied:
+        raise
+    except Exception as exc:  # noqa: BLE001 - TaskControlError / ActionRefused etc.
+        return {"status": "refused", "reason": f"{type(exc).__name__}: {exc}"[:200]}
+    if isinstance(result, dict):
+        return result
+    return {"status": "ok", "value": result}
+
+
+def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
+    """Register the V2 structured desktop tools on the MCP server.
+
+    The functions carry explicit signatures/docs so the MCP schema the model
+    sees matches the tool the gateway actually validates."""
+
+    async def desktop_list() -> dict:
+        """List the authorized apps and windows with opaque window ids and their available operations. Read this first."""
+        return await _structured_call(pipeline, "desktop_list", {})
+
+    async def desktop_observe(
+        window_id: str | None = None,
+        query: str | None = None,
+        since_revision: int | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> dict:
+        """Read the structured state of one authorized window (JSON only: no screenshot). Returns controls with entity_id, role, name, enabled, value and available_actions, plus the state_revision to pass to desktop_act."""
+        args = {k: v for k, v in {
+            "window_id": window_id, "query": query, "since_revision": since_revision,
+            "cursor": cursor, "limit": limit,
+        }.items() if v is not None}
+        return await _structured_call(pipeline, "desktop_observe", args)
+
+    async def desktop_read(entity_id: str, fields: list[str] | None = None) -> dict:
+        """Read the authorized fields of one entity (for example its value) from the current structured state."""
+        args = {"entity_id": entity_id}
+        if fields is not None:
+            args["fields"] = fields
+        return await _structured_call(pipeline, "desktop_read", args)
+
+    async def desktop_find(
+        window_id: str,
+        role: str | None = None,
+        name: str | None = None,
+        parent: str | None = None,
+        limit: int | None = None,
+    ) -> dict:
+        """Find candidate entities in a window by role, name or parent path. More than one candidate means ambiguous: never guess, narrow the query."""
+        args = {k: v for k, v in {
+            "window_id": window_id, "role": role, "name": name, "parent": parent, "limit": limit,
+        }.items() if v is not None}
+        return await _structured_call(pipeline, "desktop_find", args)
+
+    async def desktop_act(
+        action: str,
+        entity_id: str | None = None,
+        window_id: str | None = None,
+        args: dict | None = None,
+        expected_state_revision: int | None = None,
+        verify: dict | None = None,
+    ) -> dict:
+        """Perform one typed action on an entity (invoke, set_value, type_text, select, toggle, expand) or window (press_key, hotkey, scroll, launch). Pass expected_state_revision from the observe it is based on and a verify spec (for example {"field":"value","equals":"..."}) to get a verified result; without verify the result is only executed_unverified."""
+        payload = {"action": action}
+        for key, value in (
+            ("entity_id", entity_id), ("window_id", window_id), ("args", args),
+            ("expected_state_revision", expected_state_revision), ("verify", verify),
+        ):
+            if value is not None:
+                payload[key] = value
+        return await _structured_call(pipeline, "desktop_act", payload)
+
+    async def desktop_verify(window_id: str, expect: list[dict]) -> dict:
+        """Verify predicates against a fresh read of one window (satisfied, unsatisfied or unknown)."""
+        return await _structured_call(pipeline, "desktop_verify", {"window_id": window_id, "expect": expect})
+
+    async def desktop_wait(window_id: str, expect: list[dict], timeout_ms: int | None = None) -> dict:
+        """Wait (bounded, non-blocking) until the predicates hold on a fresh read, then return satisfied or timeout."""
+        args = {"window_id": window_id, "expect": expect}
+        if timeout_ms is not None:
+            args["timeout_ms"] = timeout_ms
+        return await _structured_call(pipeline, "desktop_wait", args)
+
+    async def desktop_subscribe(
+        entity_id: str, fields: list[str] | None = None, ttl_ms: int | None = None
+    ) -> dict:
+        """Subscribe to one entity so its state is kept up to date for the task (bounded TTL)."""
+        args = {"entity_id": entity_id}
+        if fields is not None:
+            args["fields"] = fields
+        if ttl_ms is not None:
+            args["ttl_ms"] = ttl_ms
+        return await _structured_call(pipeline, "desktop_subscribe", args)
+
+    async def desktop_batch(actions: list[dict], stop_on_failure: bool | None = None) -> dict:
+        """Run up to 8 verified typed actions in order. Each item needs a typed action and expect; optional requires are checked before the step; stop_on_failure (default true) stops at the first failure or confirmation need."""
+        args = {"actions": actions}
+        if stop_on_failure is not None:
+            args["stop_on_failure"] = stop_on_failure
+        return await _structured_call(pipeline, "desktop_batch", args)
+
+    for fn in (
+        desktop_list, desktop_observe, desktop_read, desktop_find, desktop_act,
+        desktop_verify, desktop_wait, desktop_subscribe, desktop_batch,
+    ):
+        m.add_tool(fn)
+
+
 def build(pipeline: RestrictedBridge, *, host: str = "127.0.0.1", port: int = 8766):
     """The MCP server with exactly the policy's tools registered, every call
     checked in the restricted bridge before anything reaches the brain. Tools
@@ -208,6 +461,8 @@ def build(pipeline: RestrictedBridge, *, host: str = "127.0.0.1", port: int = 87
     # a tool and then calling the bridge underneath.
     m = build_mcp(pipeline, host, port)
     _enforce_policy(m, pipeline)
+    if pipeline.policy.structured:
+        _register_structured_tools(m, pipeline)
     return m
 
 
@@ -229,6 +484,7 @@ def opencode_mcp_config(
     expected_session: str | None = None,
     *,
     task_control: tuple[int, str] | None = None,
+    computer_use: str | None = None,
 ) -> dict:
     """The OpenCode MCP server entry that starts this restricted server.
 
@@ -244,6 +500,8 @@ def opencode_mcp_config(
         not isinstance(expected_session, str) or not expected_session.strip() or not expected_session.isascii()
     ):
         raise ValueError("expected_session must be a non-empty ASCII app session id")
+    if computer_use not in (None, "legacy", "structured"):
+        raise ValueError("computer_use must be 'structured' or 'legacy'")
     control_env: dict[str, str] = {}
     if task_control is not None:
         if (not isinstance(task_control, tuple | list) or len(task_control) != 2):
@@ -268,6 +526,7 @@ def opencode_mcp_config(
         **{name: "" for name in sorted(CREDENTIAL_ENVS)},
         "OPENCODE_SERVER_PASSWORD": "",
         **control_env,
+        **({"AIVELA_COMPUTER_USE": "structured"} if computer_use == "structured" else {}),
     }
     if expected_session:
         environment["FREEFALL_MCP_EXPECTED_SESSION"] = expected_session
@@ -499,6 +758,8 @@ def assert_restricted(cfg: dict) -> None:
                 raise PermissionDenied(f"the desktop MCP environment must not carry {credential_env}")
         if env.get("OPENCODE_SERVER_PASSWORD") not in (None, ""):
             raise PermissionDenied("the desktop MCP environment must not carry the OpenCode server password")
+        if "AIVELA_COMPUTER_USE" in env and env.get("AIVELA_COMPUTER_USE") not in ("structured", "legacy"):
+            raise PermissionDenied("AIVELA_COMPUTER_USE must be 'structured' or 'legacy'")
         session = env.get("FREEFALL_MCP_EXPECTED_SESSION")
         if session is not None and (not isinstance(session, str) or not session.strip() or not session.isascii()):
             raise PermissionDenied("FREEFALL_MCP_EXPECTED_SESSION must be a non-empty ASCII session id")

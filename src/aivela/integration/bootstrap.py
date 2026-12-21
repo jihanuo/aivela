@@ -62,6 +62,11 @@ class Settings:
     # itself is never a setting: it reaches only the child's environment.
     provider: str = "deepseek"
     model: str = "deepseek-flash"
+    # V2: "legacy" keeps the V1.2 observe/act line tools; "structured" turns
+    # on the structured computer-use gateway and its MCP tools (opt-in until
+    # the real-device gate passes).
+    computer_use: str = "legacy"
+    cua_driver_bin: str | None = None
 
     @classmethod
     def from_config(cls, cfg: dict) -> "Settings":
@@ -75,6 +80,8 @@ class Settings:
             "opencode_bin",
             "provider",
             "model",
+            "computer_use",
+            "cua_driver_bin",
         }
         if unknown:
             raise ValueError(f"unknown settings: {sorted(unknown)}")
@@ -84,6 +91,12 @@ class Settings:
             raise ValueError("provider must be a non-empty string")
         if not isinstance(model, str) or not model.strip():
             raise ValueError("model must be a non-empty string")
+        computer_use = cfg.get("computer_use", "legacy")
+        if computer_use not in ("legacy", "structured"):
+            raise ValueError("computer_use must be 'legacy' or 'structured'")
+        cua_driver_bin = cfg.get("cua_driver_bin")
+        if cua_driver_bin is not None and (not isinstance(cua_driver_bin, str) or not cua_driver_bin.strip()):
+            raise ValueError("cua_driver_bin must be a non-empty path or null")
         return cls(
             planner_backend=backend,
             desktop_state_enabled=bool(cfg.get("desktop_state_enabled", False)),
@@ -91,6 +104,8 @@ class Settings:
             opencode_bin=cfg.get("opencode_bin"),
             provider=provider.strip(),
             model=model.strip(),
+            computer_use=computer_use,
+            cua_driver_bin=cua_driver_bin.strip() if isinstance(cua_driver_bin, str) else None,
         )
 
 
@@ -118,6 +133,9 @@ class Runtime:
     active_bindings: ActiveWriteBindings | None = None
     interrupted_actions: list[str] = field(default_factory=list)
     recovery_options: list[dict] = field(default_factory=list)
+    # V2 structured computer use: the gateway and its driver, when enabled.
+    computer_use: object | None = None
+    cua_driver: object | None = None
 
     def note(self, text: str) -> None:
         self.notes.append(text)
@@ -164,6 +182,12 @@ class Runtime:
             if self.controller is not None
             else "off: it needs task_control_enabled, a journal, an act path and the OpenCode backend",
         }
+        computer_use: dict = {"enabled": self.computer_use is not None, "mode": self.settings.computer_use}
+        if self.computer_use is not None:
+            try:
+                computer_use.update(self.computer_use.capabilities)
+            except Exception:  # noqa: BLE001 - status must not fail on a capability read
+                pass
         return {
             "backend": self.settings.planner_backend,
             "opencode_bin": self.settings.opencode_bin,
@@ -171,6 +195,7 @@ class Runtime:
             "server_running": getattr(self.server, "proc", None) is not None,
             "desktop_state": desktop,
             "task_control": task_control,
+            "computer_use": computer_use,
             "current_task": current,
             "pausing": pausing,
             "paused": paused,
@@ -180,6 +205,7 @@ class Runtime:
                 "planner_backend": {"value": self.settings.planner_backend, "enabled": True},
                 "desktop_state": desktop,
                 "task_control": task_control,
+                "computer_use": computer_use,
                 "recovery": {"enabled": self.recovery is not None, "options": len(self.recovery_options)},
             },
             "notes": list(self.notes),
@@ -227,6 +253,14 @@ class Runtime:
                 await self.task_control.stop()
             except Exception as exc:  # noqa: BLE001
                 self.note(f"task control stop failed: {exc}"[:200])
+        # 2c. The V2 computer-use driver child: closing it stops the Cua Driver
+        # MCP session (stdin EOF ends its runtime). No action is replayed.
+        if self.computer_use is not None:
+            try:
+                await self.computer_use.close()
+            except Exception as exc:  # noqa: BLE001
+                self.note(f"computer use close failed: {exc}"[:200])
+            self.computer_use = None
         # 3. The record is committed before our own children disappear.
         if self.journal is not None:
             try:
@@ -305,6 +339,7 @@ async def _cleanup_partial(rt: Runtime) -> None:
         rt.event_bridge.stop if rt.event_bridge is not None else None,
         rt.controller.shutdown if rt.controller is not None else None,
         rt.task_control.stop if rt.task_control is not None else None,
+        rt.computer_use.close if rt.computer_use is not None else None,
     ):
         if step is not None:
             try:
@@ -313,6 +348,8 @@ async def _cleanup_partial(rt: Runtime) -> None:
                 pass
     if rt.task_control is not None:
         rt.task_control = None
+    if rt.computer_use is not None:
+        rt.computer_use = None
     if rt.journal is not None:
         try:
             rt.journal.flush()
@@ -344,6 +381,42 @@ async def _cleanup_partial(rt: Runtime) -> None:
         rt.mcp_config = None
 
 
+def _journal_action_sink(journal):
+    """Record one structured gateway action in the same TaskJournal the legacy
+    path uses. Only actions that were actually sent reach here; verification
+    counts come from the read-back the gateway performed."""
+
+    def sink(record: dict) -> None:
+        if journal is None or not isinstance(record, dict):
+            return
+        action_id = str(record.get("action_id") or "")[:64]
+        task_id = str(record.get("task_id") or "")[:64]
+        if not action_id or not task_id:
+            return
+        try:
+            revision = int(record.get("task_revision") or 0)
+            journal.record_prepared(
+                action_id,
+                task_id,
+                revision,
+                f"desktop:{record.get('action')}",
+                record.get("entity_id"),
+                {"count": 1},
+            )
+            journal.mark_executing(action_id)
+            status = record.get("status")
+            if status == "verified":
+                journal.mark_succeeded(action_id, {"result_count": 1})
+                journal.mark_verified(action_id, {"done": True, "source": "native_readback"})
+            elif status == "failed":
+                journal.mark_failed(action_id, {"error": str(record.get("reason") or "verification unsatisfied")[:200]})
+            else:
+                journal.mark_unknown(action_id, "sent, result unverified")
+        except Exception:  # noqa: BLE001 - an audit write must not break the action result
+            pass
+
+    return sink
+
 async def bootstrap(
     settings: Settings,
     *,
@@ -368,6 +441,8 @@ async def bootstrap(
     agent_kwargs: dict | None = None,
     pause_grace_s: float = 2.0,
     recovery_evidence: dict | None = None,
+    computer_use_driver=None,
+    computer_use_window_allowed=None,
 ) -> Runtime:
     """Wire the runtime. Every step is optional and independent; the native
     planner needs nothing but a Session and still works when all else fails.
@@ -456,6 +531,32 @@ async def bootstrap(
             )
             await rt.task_control.start()
             rt.note("task dispatch entry listening on 127.0.0.1")
+        # 2c. V2 structured computer use: one gateway over the Cua Driver when
+        # the feature flag asks for it. A missing or incompatible driver is a
+        # clear startup failure, never a silent switch back to the legacy path.
+        if settings.computer_use == "structured":
+            from freefall.computer_use import ComputerUseGateway, ScopePolicy
+            from freefall.computer_use.drivers import CuaDriver
+
+            policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
+            driver = computer_use_driver
+            if driver is None:
+                driver = CuaDriver(
+                    command=settings.cua_driver_bin or None,
+                    session_label=expected_session or "aivela",
+                )
+            gateway = ComputerUseGateway(
+                driver,
+                authorize=policy.authorize,
+                window_allowed=policy.window_allowed,
+                on_action=_journal_action_sink(rt.journal),
+                session_label=expected_session or "aivela",
+                allow_batch=True,
+            )
+            await gateway.start()
+            rt.computer_use = gateway
+            rt.cua_driver = driver
+            rt.note(f"computer use: structured driver {getattr(driver, 'generation', '')}")
         # 3. The backend: only an explicit executable starts an OpenCode child.
         if settings.planner_backend == "opencode":
             if not settings.opencode_bin:
@@ -489,6 +590,7 @@ async def bootstrap(
                 task_control=(control.port, control.token) if control is not None else None,
                 provider=settings.provider,
                 model=settings.model,
+                computer_use=settings.computer_use,
             )
             rt.mcp_config = prepared
             try:
@@ -539,7 +641,12 @@ async def bootstrap(
         # controller existed (the child may connect at once), so it is handed the
         # real objects here. Until then its capabilities report them as absent.
         if rt.task_control is not None:
-            rt.task_control.attach(controller=rt.controller, desktop_state=rt.desktop_state, recovery=rt.recovery)
+            rt.task_control.attach(
+                controller=rt.controller,
+                desktop_state=rt.desktop_state,
+                recovery=rt.recovery,
+                computer_use=rt.computer_use,
+            )
         # 4. The live agent, when the app gave us its backend. Delegation goes
         # through the same controller and task mapping.
         if session is not None and live_backend is not None:
@@ -582,6 +689,7 @@ def prepare_opencode_config(
     task_control: tuple[int, str] | None = None,
     provider: str = "deepseek",
     model: str = "deepseek-flash",
+    computer_use: str | None = None,
 ) -> Path | None:
     """Write this instance's restricted config before OpenCode starts.
 
@@ -604,6 +712,7 @@ def prepare_opencode_config(
         python=python,
         expected_session=expected_session,
         task_control=task_control,
+        computer_use=computer_use,
     )
     provider_mod = _opencode_provider()
     provider_cfg = None

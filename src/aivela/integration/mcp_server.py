@@ -19,6 +19,10 @@ The environment is the contract with ``opencode_mcp_config``:
   desktop-touching tool goes through it (TaskRuntime.run_action); the child
   holds no task table of its own. If the entry cannot be reached at startup
   the child exits instead of falling back to the brain's act endpoint.
+- ``AIVELA_COMPUTER_USE=structured``: expose only the V2 structured desktop
+  tools (desktop_list/observe/read/find/act/verify/wait/subscribe/batch) plus
+  the safety stop; requires the task-control entry. Absent or ``legacy``
+  keeps the V1.2 observe/act line tools.
 
 A missing, malformed or stale endpoint, a token that does not match, or an
 unknown port refuses startup: there is no local fallback session.
@@ -139,7 +143,18 @@ def bridge_from_env(environ: dict[str, str] | None = None):
         expected_session = raw_session.strip()
     _verify_endpoint(port, token)
     dispatch = dispatch_from_env(env)
-    return restricted_bridge(ToolPolicy(), expected_session=expected_session, dispatch=dispatch)
+    mode = env.get("AIVELA_COMPUTER_USE", "").strip().lower()
+    if mode in ("", "legacy", "off", "0", "false"):
+        structured = False
+    elif mode in ("structured", "1", "true", "on"):
+        structured = True
+    else:
+        raise ValueError("AIVELA_COMPUTER_USE must be 'structured' or 'legacy'")
+    if structured and dispatch is None:
+        raise ValueError("structured computer use requires the task-control entry (AIVELA_TASK_CONTROL_PORT/TOKEN)")
+    return restricted_bridge(
+        ToolPolicy(structured=structured), expected_session=expected_session, dispatch=dispatch
+    )
 
 
 def main() -> int:
