@@ -70,8 +70,8 @@ enum MainMsg {
     IpcConfirm(Value),
     IpcOverlay(Value),
     IpcFloating(Value),
-    /// The auto-hide timer the reducer scheduled for a result notice.
-    Tick,
+    /// A scheduler wake tagged with the generation it was armed for.
+    Tick(u64),
 }
 
 #[derive(Clone, Serialize)]
@@ -397,20 +397,34 @@ fn round_corners(title: &str) {
     }
 }
 
-fn exclude_from_capture(title: &str) {
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
+/// Move/resize the overlay to the monitor of the drawing's authorized target
+/// (or keep it on its current monitor when the target is not reported). The
+/// HTML overlay receives the matching origin so its CSS conversion stays in
+/// physical pixels on mixed-DPI and negative-coordinate displays.
+fn fit_overlay_to_target(
+    value: &Value,
+    main_window: &tao::window::Window,
+    overlay_window: &tao::window::Window,
+    overlay_webview: &WebView,
+    ov: &mut (i32, i32, i32, i32),
+) {
+    let Some(target) = overlay::target_rect(value) else {
+        return;
+    };
+    let mons = monitor_infos(main_window);
+    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+    let Some((_, b)) = placement::overlay_bounds(&mons, Some(target), None, primary) else {
+        return;
+    };
+    let next = (b.x, b.y, b.w, b.h);
+    if *ov == next {
+        return;
     }
-    let w = wide(title);
-    // SAFETY: find the unique overlay window and keep it out of captures.
-    unsafe {
-        if let Ok(hwnd) = FindWindowW(windows::core::PCWSTR::null(), windows::core::PCWSTR(w.as_ptr()))
-            && !hwnd.0.is_null()
-        {
-            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
-        }
-    }
+    *ov = next;
+    overlay_window.set_outer_position(PhysicalPosition::new(b.x, b.y));
+    overlay_window.set_inner_size(tao::dpi::PhysicalSize::new(b.w.max(1) as u32, b.h.max(1) as u32));
+    let _ = overlay_webview
+        .evaluate_script(&format!("window.__overlay && window.__overlay.setOrigin([{},{}]);", b.x, b.y));
 }
 
 /// Run the effects a reduction asks for. The windows are touched only here,
@@ -430,14 +444,18 @@ fn apply_effects(
         match effect {
             Effect::ShowCapsule | Effect::HideToIcon | Effect::HideAll => {
                 if let Some(f) = floating {
-                    let _ = f.set_surface(interaction.surface(), idle_icon);
+                    let surface = interaction.surface();
+                    let _ = f.set_surface(surface, idle_icon);
+                    position_floating_shell(f, main_window, surface, idle_icon);
                 }
             }
             Effect::ShowQuick => {
-                if let Some(f) = floating
-                    && let Err(e) = f.set_surface(Surface::QuickPanel, idle_icon)
-                {
-                    eprintln!("{e}");
+                if let Some(f) = floating {
+                    if let Err(e) = f.set_surface(Surface::QuickPanel, idle_icon) {
+                        eprintln!("{e}");
+                    } else {
+                        position_floating_shell(f, main_window, Surface::QuickPanel, idle_icon);
+                    }
                 }
             }
             Effect::ShowManager => {
@@ -507,27 +525,62 @@ fn apply_effects(
 static DESKTOP_SLICE: std::sync::OnceLock<std::sync::Mutex<Value>> = std::sync::OnceLock::new();
 
 /// Re-arm the single auto-hide timer when the reducer set one. The reducer
-/// owns the deadline (a local `Instant`), so the loop's `Tick` is only a wake
-/// signal: `apply_interaction` posts it, and a firing `Tick` after a new task
-/// started is a no-op in the reducer.
-fn schedule_tick(interaction: &interaction::Interaction) {
-    if let Some(left) = interaction.auto_hide_left(Instant::now()) {
-        // One dispatcher per process: the thread posts a weak-style event.
-        if let Some(tx) = TICK_SENDER.get() {
-            let tx = tx.clone();
-            std::thread::Builder::new()
-                .name("freefall-tick".into())
-                .spawn(move || {
-                    std::thread::sleep(left);
-                    let _ = tx.send(());
-                })
-                .ok();
+/// One cancellable auto-hide timer for the process (replaces a sleeper thread
+/// per refresh). `arm` bumps the generation, so a stale wake that was already
+/// in flight is ignored by the loop; `cancel` stops the one scheduler thread.
+struct TickState {
+    generation: u64,
+    deadline: Option<Instant>,
+    stop: bool,
+}
+
+struct TickScheduler {
+    state: std::sync::Mutex<TickState>,
+    cv: std::sync::Condvar,
+}
+
+impl TickScheduler {
+    fn new() -> std::sync::Arc<TickScheduler> {
+        std::sync::Arc::new(TickScheduler {
+            state: std::sync::Mutex::new(TickState {
+                generation: 0,
+                deadline: None,
+                stop: false,
+            }),
+            cv: std::sync::Condvar::new(),
+        })
+    }
+
+    fn arm(&self, left: Option<Duration>) {
+        if let Ok(mut st) = self.state.lock() {
+            st.generation = st.generation.wrapping_add(1);
+            st.deadline = left.map(|d| Instant::now() + d);
+            self.cv.notify_all();
         }
+    }
+
+    fn cancel(&self) {
+        if let Ok(mut st) = self.state.lock() {
+            st.generation = st.generation.wrapping_add(1);
+            st.deadline = None;
+            st.stop = true;
+            self.cv.notify_all();
+        }
+    }
+
+    fn current(&self) -> u64 {
+        self.state.lock().map(|s| s.generation).unwrap_or(0)
     }
 }
 
-/// The event loop's proxy, parked where `schedule_tick` can reach it.
-static TICK_SENDER: std::sync::OnceLock<Sender<()>> = std::sync::OnceLock::new();
+static TICK_SCHEDULER: std::sync::OnceLock<std::sync::Arc<TickScheduler>> = std::sync::OnceLock::new();
+
+/// Re-arm the single auto-hide timer when the reducer set one (or clear it).
+fn schedule_tick(interaction: &interaction::Interaction) {
+    if let Some(sched) = TICK_SCHEDULER.get() {
+        sched.arm(interaction.auto_hide_left(Instant::now()));
+    }
+}
 
 /// The physical rectangles of every monitor (`rcMonitor` and `rcWork`) plus
 /// the effective DPI, read once per placement. tao 0.38 exposes position and
@@ -618,31 +671,95 @@ fn save_floating_anchor(
     if mons.is_empty() {
         return;
     }
-    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
-    let placement = placement::place_floating(
-        &mons,
-        None,
-        Some((rect.x + rect.w / 2, rect.y + rect.h / 2)),
-        primary,
-        (rect.w as f64, rect.h as f64),
-        &settings.floating_anchor,
-        &[],
-    );
-    settings.floating_anchor = placement.to_anchor(&mons, (rect.w, rect.h));
-    let _ = settings.save();
+    // The drag's physical rect already includes DPI; convert it to the real
+    // monitor + normalized anchor instead of passing physical size as DIP.
+    if let Some(anchor) = placement::anchor_from_rect(&mons, rect) {
+        settings.floating_anchor = anchor.clone();
+        set_float_anchor(anchor);
+        let _ = settings.save();
+    }
 }
 
-/// Where the floating shell goes, in physical pixels: the contract's
-/// placement rules over the real monitor list, with the saved anchor.
-fn floating_geometry(window: &tao::window::Window, settings: &Settings) -> (i32, i32, u32, u32) {
+/// The latest floating anchor for the shell placed by `apply_effects`.
+static FLOAT_ANCHOR: std::sync::OnceLock<std::sync::Mutex<placement::Anchor>> = std::sync::OnceLock::new();
+
+fn set_float_anchor(anchor: placement::Anchor) {
+    if let Some(slot) = FLOAT_ANCHOR.get()
+        && let Ok(mut held) = slot.lock()
+    {
+        *held = anchor;
+    }
+}
+
+fn current_float_anchor() -> placement::Anchor {
+    FLOAT_ANCHOR
+        .get()
+        .and_then(|slot| slot.lock().ok().map(|a| a.clone()))
+        .unwrap_or_default()
+}
+
+/// Position the floating shell for the surface the reducer chose: icon or
+/// capsule sized in DIP at the current monitor scale, or the quick panel via
+/// `place_quick`. Uses the real monitor work areas and the saved anchor, and
+/// never places outside them.
+fn position_floating_shell(
+    f: &floating::Floating,
+    main_window: &tao::window::Window,
+    surface: interaction::Surface,
+    icon_allowed: bool,
+) {
+    let mons = monitor_infos(main_window);
+    if mons.is_empty() {
+        return;
+    }
+    let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+    let anchor = current_float_anchor();
+    match surface {
+        interaction::Surface::Icon if icon_allowed => {
+            let dip = (floating::ICON_DIP.0 as f64, floating::ICON_DIP.1 as f64);
+            let p = placement::place_floating(&mons, None, None, primary, dip, &anchor, &[]);
+            let scale = placement::scale_at(&mons, p.monitor_index);
+            f.position_primary(
+                p.origin.0,
+                p.origin.1,
+                (dip.0 * scale).round().max(1.0) as u32,
+                (dip.1 * scale).round().max(1.0) as u32,
+            );
+        }
+        interaction::Surface::Capsule => {
+            let dip = (floating::CAPSULE_DIP.0 as f64, floating::CAPSULE_DIP.1 as f64);
+            let p = placement::place_floating(&mons, None, None, primary, dip, &anchor, &[]);
+            let scale = placement::scale_at(&mons, p.monitor_index);
+            f.position_primary(
+                p.origin.0,
+                p.origin.1,
+                (dip.0 * scale).round().max(1.0) as u32,
+                (dip.1 * scale).round().max(1.0) as u32,
+            );
+        }
+        interaction::Surface::QuickPanel => {
+            let dip = (floating::QUICK_DIP.0 as f64, floating::QUICK_DIP.1 as f64);
+            let q = placement::place_quick(&mons, None, None, primary, dip, &anchor, &[]);
+            f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
+        }
+        _ => {}
+    }
+}
+
+/// Quick panel placement for the tray/IPC open path.
+fn place_quick_panel(window: &tao::window::Window) -> placement::QuickPlacement {
     let mons = monitor_infos(window);
     let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
-    let anchor = settings.floating_anchor.clone();
-    let placement = placement::place_floating(&mons, None, None, primary, (floating::CAPSULE_DIP.0 as f64, floating::CAPSULE_DIP.1 as f64), &anchor, &[]);
-    let scale = placement::scale_at(&mons, placement.monitor_index);
-    let w = (floating::CAPSULE_DIP.0 as f64 * scale).round() as u32;
-    let h = (floating::CAPSULE_DIP.1 as f64 * scale).round() as u32;
-    (placement.origin.0, placement.origin.1, w, h)
+    let anchor = current_float_anchor();
+    placement::place_quick(
+        &mons,
+        None,
+        None,
+        primary,
+        (floating::QUICK_DIP.0 as f64, floating::QUICK_DIP.1 as f64),
+        &anchor,
+        &[],
+    )
 }
 
 fn main() {
@@ -680,6 +797,59 @@ fn main() {
 
     let event_loop = EventLoopBuilder::<MainMsg>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+
+    // One cancellable scheduler thread owns the auto-hide deadline; each arm
+    // bumps a generation so a stale wake is ignored by the loop.
+    let scheduler = TickScheduler::new();
+    let _ = TICK_SCHEDULER.set(scheduler.clone());
+    {
+        let p = proxy.clone();
+        let sched = scheduler.clone();
+        std::thread::Builder::new()
+            .name("aivela-tick".into())
+            .spawn(move || {
+                let mut st = match sched.state.lock() {
+                    Ok(st) => st,
+                    Err(_) => return,
+                };
+                loop {
+                    if st.stop {
+                        return;
+                    }
+                    let gen_id = match st.deadline {
+                        None => {
+                            st = match sched.cv.wait(st) {
+                                Ok(g) => g,
+                                Err(_) => return,
+                            };
+                            continue;
+                        }
+                        Some(deadline) => {
+                            let now = Instant::now();
+                            if now < deadline {
+                                let wait = deadline.saturating_duration_since(now);
+                                st = match sched.cv.wait_timeout(st, wait) {
+                                    Ok((g, _)) => g,
+                                    Err(_) => return,
+                                };
+                                continue;
+                            }
+                            st.deadline = None;
+                            st.generation
+                        }
+                    };
+                    drop(st);
+                    if p.send_event(MainMsg::Tick(gen_id)).is_err() {
+                        return;
+                    }
+                    st = match sched.state.lock() {
+                        Ok(st) => st,
+                        Err(_) => return,
+                    };
+                }
+            })
+            .ok();
+    }
 
     // Tray icon and its menu.
     let mut tray_icon: Option<Tray> = tray::Tray::start(icon_path().as_deref(), {
@@ -825,24 +995,19 @@ fn main() {
         .build(&confirm_window)
         .expect("confirm webview");
 
-    // Transparent, click-through overlay covering the primary monitor: the
-    // companion pointer and the brain's drawings. Excluded from screen
-    // captures and never focusable.
-    let (ov_x, ov_y, ov_w, ov_h) = main_window
-        .primary_monitor()
-        .map(|m| {
-            (
-                m.position().x,
-                m.position().y,
-                m.size().width.max(1) as i32,
-                m.size().height.max(1) as i32,
-            )
-        })
+    // Transparent, click-through overlay covering the authorized target's
+    // monitor (or the primary display): the companion pointer and the brain's
+    // drawings. Excluded from screen captures and never focusable; when
+    // capture exclusion cannot be verified it stays hidden.
+    let mons_at_start = monitor_infos(&main_window);
+    let primary_at_start = mons_at_start.iter().position(|m| m.primary).unwrap_or(0);
+    let mut ov = placement::overlay_bounds(&mons_at_start, None, None, primary_at_start)
+        .map(|(_, b)| (b.x, b.y, b.w, b.h))
         .unwrap_or((0, 0, 1920, 1080));
     let overlay_window = WindowBuilder::new()
         .with_title("Aivela Overlay")
-        .with_inner_size(tao::dpi::PhysicalSize::new(ov_w as u32, ov_h as u32))
-        .with_position(PhysicalPosition::new(ov_x, ov_y))
+        .with_inner_size(tao::dpi::PhysicalSize::new(ov.2.max(1) as u32, ov.3.max(1) as u32))
+        .with_position(PhysicalPosition::new(ov.0, ov.1))
         .with_resizable(false)
         .with_decorations(false)
         .with_transparent(true)
@@ -853,8 +1018,13 @@ fn main() {
         .build(&event_loop)
         .expect("overlay window");
     let _ = overlay_window.set_ignore_cursor_events(true);
-    if std::env::var_os("FREEFALL_OVERLAY_CAPTURABLE").is_none() {
-        exclude_from_capture("Aivela Overlay");
+    let overlay_exclude = std::env::var_os("FREEFALL_OVERLAY_CAPTURABLE").is_none();
+    let mut overlay_safe = overlay::setup_overlay_window(&overlay_window, overlay_exclude)
+        .map_err(|e| eprintln!("overlay: {e}"))
+        .is_ok();
+    if overlay_safe && overlay_exclude && !overlay::window_is_capture_excluded(&overlay_window) {
+        overlay_safe = false;
+        eprintln!("overlay: capture exclusion is not active; the overlay stays hidden");
     }
     let overlay_webview = WebViewBuilder::new()
         .with_html(OVERLAY_HTML)
@@ -877,6 +1047,7 @@ fn main() {
     }
     let presentation = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&settings));
     let mut interaction = interaction::Interaction::with_settings(presentation.clone());
+    let _ = FLOAT_ANCHOR.set(std::sync::Mutex::new(settings.floating_anchor.clone()));
     let mut show_feedback = settings.show_screen_feedback;
     let mut last_anchor: Option<(i32, i32)> = None;
 
@@ -916,11 +1087,16 @@ fn main() {
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::WindowEvent { window_id, event, .. }
-                if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) =>
-            {
-                // Closing the window keeps Aivela in the tray.
-                main_window.set_visible(false);
+            Event::WindowEvent { window_id, event, .. } => {
+                if let Some(f) = &floating
+                    && f.handle_window_event(window_id, &event)
+                {
+                    return;
+                }
+                if window_id == main_window.id() && matches!(event, WindowEvent::CloseRequested) {
+                    // Closing the window keeps Aivela in the tray.
+                    main_window.set_visible(false);
+                }
             }
             Event::UserEvent(msg) => {
                 match msg {
@@ -945,12 +1121,15 @@ fn main() {
                         state.entry("error", format!("Brain did not start: {e}"));
                     }
                     MainMsg::Brain(None, None) => {}
-                    MainMsg::Tick => {
-                        let reduction =
-                            interaction.reduce_at(InteractionEvent::Tick(Instant::now()), Instant::now());
-                        apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                        schedule_tick(&interaction);
-                        push_main(&main_webview, &state, &mut last_json, ui_ready);
+                    MainMsg::Tick(gen_id) => {
+                        let current = TICK_SCHEDULER.get().map(|s| s.current()).unwrap_or(gen_id);
+                        if gen_id == current {
+                            let reduction =
+                                interaction.reduce_at(InteractionEvent::Tick(Instant::now()), Instant::now());
+                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            schedule_tick(&interaction);
+                            push_main(&main_webview, &state, &mut last_json, ui_ready);
+                        }
                     }
                     MainMsg::Watch => {
                         let mut stopped = None;
@@ -1083,14 +1262,10 @@ fn main() {
                                 summary,
                                 countdown_s,
                             });
-                            if let Some(mon) = main_window.primary_monitor() {
-                                let size = mon.size();
-                                let pos = mon.position();
-                                let w = 480;
-                                let x = pos.x + ((size.width as i32 - w) / 2).max(0);
-                                let y = pos.y + 72;
-                                confirm_window.set_outer_position(PhysicalPosition::new(x, y));
-                            }
+                            let mons = monitor_infos(&main_window);
+                            let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
+                            let (x, y) = placement::place_confirm(&mons, primary, (480.0, 176.0), 72.0);
+                            confirm_window.set_outer_position(PhysicalPosition::new(x, y));
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
                             push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready);
@@ -1170,10 +1345,13 @@ fn main() {
                         }
                         SessionEvent::Draw(mut value) => {
                             let clear = value.get("shape").and_then(Value::as_str) == Some("clear");
-                            if !clear && let Some(obj) = value.as_object_mut() {
-                                obj.insert("origin".into(), json!([ov_x, ov_y]));
+                            if !clear {
+                                fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
+                                if let Some(obj) = value.as_object_mut() {
+                                    obj.insert("origin".into(), json!([ov.0, ov.1]));
+                                }
                             }
-                            if overlay_ready {
+                            if overlay_ready && overlay_safe {
                                 if !clear && !overlay_visible {
                                     overlay_window.set_visible(true);
                                     overlay_visible = true;
@@ -1184,7 +1362,7 @@ fn main() {
                                     format!("window.__overlay && window.__overlay.add({value});")
                                 };
                                 let _ = overlay_webview.evaluate_script(&script);
-                            } else if !clear {
+                            } else if !clear && overlay_safe {
                                 overlay_queue.push(value);
                             }
                         }
@@ -1335,11 +1513,14 @@ fn main() {
                                 };
                                 if let Some(mut value) = value
                                     && overlay_ready
+                                    && overlay_safe
                                 {
+                                    fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
                                     if let Some(obj) = value.as_object_mut() {
-                                        obj.insert("origin".into(), json!([ov_x, ov_y]));
+                                        obj.insert("origin".into(), json!([ov.0, ov.1]));
                                     }
-                                    if let Some(script) = overlay::script_for(&value) {
+                                    let bounds = overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
+                                    if let Some(script) = overlay::script_for_in(&value, bounds) {
                                         overlay_window.set_visible(true);
                                         overlay_visible = true;
                                         let _ = overlay_webview.evaluate_script(&script);
@@ -1357,9 +1538,9 @@ fn main() {
                         TrayEvent::Quick => {
                             let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
                             apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            let rect = floating_geometry(&main_window, &state.settings);
+                            let q = place_quick_panel(&main_window);
                             if let Some(f) = &floating {
-                                f.position(rect.0, rect.1, rect.2, rect.3);
+                                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
                             }
                         }
                         TrayEvent::Stop => {
@@ -1439,9 +1620,9 @@ fn main() {
                                 apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                                 schedule_tick(&interaction);
                             }
-                            let rect = floating_geometry(&main_window, &state.settings);
+                            let q = place_quick_panel(&main_window);
                             if let Some(f) = &floating {
-                                f.position(rect.0, rect.1, rect.2, rect.3);
+                                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
                             }
                         }
                         "hide_quick" | "quick_closed" => {
@@ -1632,7 +1813,9 @@ fn main() {
                     MainMsg::IpcOverlay(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("ready") => {
                             overlay_ready = true;
-                            if !overlay_queue.is_empty() {
+                            let _ = overlay_webview
+                                .evaluate_script(&format!("window.__overlay && window.__overlay.setOrigin([{},{}]);", ov.0, ov.1));
+                            if overlay_safe && !overlay_queue.is_empty() {
                                 overlay_window.set_visible(true);
                                 overlay_visible = true;
                                 for item in overlay_queue.drain(..) {
@@ -1933,13 +2116,18 @@ fn quit_now(
     if let Some(b) = control {
         b.stop();
     }
+    if let Some(sched) = TICK_SCHEDULER.get() {
+        sched.cancel();
+    }
+    let _ = session_tx.send(UiCommand::StopSpeaking);
+    let _ = session_tx.send(UiCommand::Stop);
     let _ = session_tx.send(UiCommand::Shutdown);
     // Dropping these stops the brain child, removes the tray icon and unhooks
     // the shortcut; the session worker releases any held keys on shutdown.
     brain.take();
     tray_icon.take();
     hotkey_monitor.take();
-    std::thread::sleep(Duration::from_millis(120));
+    std::thread::sleep(Duration::from_millis(180));
     std::process::exit(0);
 }
 
