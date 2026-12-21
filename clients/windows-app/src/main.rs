@@ -514,6 +514,10 @@ fn apply_effects(
             "surface": snap.get("surface").cloned().unwrap_or(Value::Null),
             "mic": snap.get("mic").cloned().unwrap_or(Value::Null),
             "speech": snap.get("speech").cloned().unwrap_or(Value::Null),
+            // The Manager's desktop card enables Pause/Resume/Revise/Cancel
+            // from this task view (id + revision + phase); keep it next to
+            // task_phase so the task-control buttons are usable there too.
+            "task": snap.get("task").cloned().unwrap_or(Value::Null),
             "task_phase": snap.get("task").and_then(|t| t.get("phase")).cloned().unwrap_or(Value::Null),
             "capabilities": snap.get("capabilities").cloned().unwrap_or(Value::Null),
         });
@@ -1404,6 +1408,11 @@ fn main() {
                             }
                         }
                         SessionEvent::SpeechState { playing, interrupted } => {
+                            if !playing && let Some(sp) = &speaker {
+                                // A worker-side stop_speaking clears the voice too;
+                                // Speaker::stop is idempotent when already silent.
+                                sp.stop();
+                            }
                             let speech = if playing {
                                 interaction::Speech::Playing
                             } else if interrupted {
@@ -1893,6 +1902,48 @@ fn main() {
                                 ui_ready,
                             );
                         }
+                        // The Manager's desktop card uses the same validated
+                        // task-control path as the floating shell (T07): the
+                        // shell re-checks capability, task id, revision and phase.
+                        "pause" | "resume" | "cancel" | "revise" => {
+                            let verb = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                            let task_id = v.get("task_id").and_then(Value::as_str).unwrap_or("");
+                            let revision = v.get("revision").and_then(Value::as_u64).unwrap_or(0);
+                            let kind = match verb {
+                                "pause" => Some(ControlKind::Pause),
+                                "resume" => Some(ControlKind::Resume),
+                                "cancel" => Some(ControlKind::Cancel),
+                                "revise" => Some(ControlKind::Revise),
+                                _ => None,
+                            };
+                            if let Some(kind) = kind {
+                                let instruction =
+                                    v.get("instruction").and_then(Value::as_str).map(str::to_string);
+                                let verdict = if kind == ControlKind::Revise {
+                                    interaction::revise_allowed(
+                                        &interaction,
+                                        task_id,
+                                        revision,
+                                        instruction.as_deref().unwrap_or(""),
+                                    )
+                                } else {
+                                    interaction::control_allowed(&interaction, task_id, revision, kind)
+                                };
+                                match verdict {
+                                    Ok(effect) => apply_effects(
+                                        &mut interaction,
+                                        vec![effect],
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    ),
+                                    Err(why) => {
+                                        state.entry("error", why);
+                                    }
+                                }
+                            }
+                        }
                         "set_mode" => {
                             let mode = v.get("mode").and_then(Value::as_str).unwrap_or("dry-run");
                             if let Some(m) = Mode::parse(mode) {
@@ -1978,6 +2029,9 @@ fn main() {
                                     state.ptt = true;
                                     state.ptt_error = None;
                                     let _ = session_tx.send(UiCommand::PttStart);
+                                    let reduction = interaction.reduce_at(InteractionEvent::Ptt(true), Instant::now());
+                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                    schedule_tick(&interaction);
                                 } else {
                                     state.entry("error", "No microphone found: connect one and restart Aivela.");
                                 }
@@ -1991,6 +2045,9 @@ fn main() {
                                     m.stop();
                                 }
                                 let _ = session_tx.send(UiCommand::AudioEnd);
+                                let reduction = interaction.reduce_at(InteractionEvent::Ptt(false), Instant::now());
+                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                schedule_tick(&interaction);
                             }
                         }
                         "confirm_answer" => {

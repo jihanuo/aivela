@@ -322,7 +322,24 @@ class TaskControlServer:
             raise TaskControlError("no app session is attached to this entry")
         # Same call the strict Bridge forwards to the brain's app session; the
         # entry's token and origin check stand in for the endpoint handshake.
-        return await self.session.call(op)
+        result = await self.session.call(op)
+        if op == "observe" and isinstance(result, dict):
+            # Attach the model-visible structured desktop summary (authorized
+            # controls with their #n / entity_id and table-space rects) to the
+            # observation so the task model can act by element instead of
+            # guessing pixels. No pixels or secret values are added here.
+            result = dict(result)
+            desktop = self.desktop_state
+            if desktop is not None:
+                try:
+                    from ..desktop_state.context import summary_for_model
+
+                    result["desktop_state"] = summary_for_model(desktop)
+                except Exception:  # noqa: BLE001 - never break observe
+                    result["desktop_state"] = {"status": "unavailable"}
+            else:
+                result["desktop_state"] = {"status": "unavailable"}
+        return result
 
     # ------------------------------------------------------ UI v1.2 (section 11)
     def _capabilities(self) -> dict:

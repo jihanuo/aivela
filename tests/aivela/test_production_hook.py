@@ -747,3 +747,21 @@ def test_missing_provider_key_stops_runtime_without_bootstrap(monkeypatch, tmp_p
         assert hook.runtime is None
 
     asyncio.run(run())
+
+def test_progress_query_phrasing_is_recognised_as_read_only():
+    for text in (
+        "What is the progress?",
+        "how far is the task",
+        "where are we?",
+        "任务进度怎么样？",
+        "还在跑吗",
+        "any progress",
+    ):
+        assert production._looks_like_progress_query(text), text
+    for text in (
+        "Press the Press me button now",
+        "type hello into the field",
+        "open notepad",
+        "stop pressing the button",
+    ):
+        assert not production._looks_like_progress_query(text), text

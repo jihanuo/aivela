@@ -34,6 +34,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -53,10 +54,11 @@ _TRUE = frozenset({"1", "true"})
 # Desktop-control instructions for the model running inside OpenCode. The
 # model's only desktop doors are the restricted MCP tools; without this the
 # general coding-agent prompt has no idea what a Freefall command line is.
-DESKTOP_PROMPT = """You are Aivela, a desktop agent controlling this Windows PC through two tools:
-- aivela-desktop_freefall_observe: returns the latest screenshot and the current desktop state.
+DESKTOP_PROMPT = """You are Aivela, a desktop agent controlling this Windows PC through three tools:
+- aivela-desktop_freefall_observe: returns the latest screenshot and a JSON object with the current desktop state.
 - aivela-desktop_freefall_act: runs Freefall command lines on the real desktop. Pass `lines` as a list of strings, one command per string.
 - aivela-desktop_freefall_stop: stops the current task in an emergency.
+The observation JSON carries `desktop_state.controls`: each listed control has `n` (its element number in this observation), `entity_id`, `role`, `name` and `rect`. Prefer element lines whenever the control is listed: press #N, click #N, type #N "text", focus #N. Never guess pixels for a listed control.
 Freefall command lines (coordinates are pixels of the screenshot from freefall_observe, origin top-left):
 open "App Name"            open or bring an app to the front
 click X Y [left|right|middle]     double X Y     move X Y
@@ -66,7 +68,6 @@ scroll X Y DX DY           scroll at X,Y (DY > 0 scrolls down)
 wait MS                    pause (max 10000)
 drag X1 Y1 X2 Y2           drag with the mouse
 say "text"                 brief message for the user
-If the observation lists numbered elements (#1, #2 ...): press #N, click #N, type #N "text", focus #N.
 Rules: use only the tools above (no shell or file tools exist). Start by observing. After acting, observe again to verify the screen really changed before claiming success. Keep each act call to a few lines. Do not send, delete, buy or submit anything the user did not ask for. When the task is done, reply with a short summary and no further tool calls."""
 
 
@@ -75,6 +76,26 @@ def desktop_prompt(text: str, *, mode: str = "", target: str = "") -> str:
     if target:
         context += f" Target app: {target}."
     return f"{DESKTOP_PROMPT}\n{context}\n\nUser task: {text}"
+
+
+_PROGRESS_QUERY = re.compile(
+    r"(what.*(progress|status|happening|doing)|how\s+(far|is\s+it|is\s+the\s+task)|where\s+are\s+we|"
+    r"task\s+(status|progress)|any\s+progress|are\s+we\s+done|still\s+(running|working)|"
+    r"进度|进展|做到哪|怎么样了|还在跑吗|完成了吗|状态)",
+    re.IGNORECASE,
+)
+_ACTIVE_CONTROL = frozenset({"running", "pausing", "paused", "updating"})
+
+
+def _looks_like_progress_query(text: str) -> bool:
+    """Whether a typed message during an active task asks for progress.
+
+    Only a question/status phrasing is routed to a read-only progress answer;
+    anything else stays a second task request and is refused as busy."""
+    t = text.strip()
+    if not t:
+        return False
+    return "?" in t or "？" in t or bool(_PROGRESS_QUERY.search(t))
 
 
 @dataclass(frozen=True)
@@ -526,6 +547,44 @@ class RuntimeHook:
             settings = getattr(runtime, "settings", None) if runtime is not None else None
             if controller is None or settings is None or getattr(settings, "planner_backend", "native") != "opencode":
                 return await fail_task(sess, text, "OpenCode runtime is not ready")
+            # E05: a text question while a task is active is answered from the
+            # verified controller/journal facts, not started as a second task.
+            active = None
+            active_state = None
+            for task_id, state in getattr(controller, "states", {}).items():
+                if getattr(state, "status", "") in _ACTIVE_CONTROL:
+                    active, active_state = task_id, state
+                    break
+            if active is not None and active_state is not None and _looks_like_progress_query(text):
+                try:
+                    info = await controller.status(active)
+                    progress = info.get("progress") if isinstance(info, dict) else {}
+                    control = info.get("control") if isinstance(info, dict) else {}
+                    progress = progress if isinstance(progress, dict) else {}
+                    control = control if isinstance(control, dict) else {}
+                    verified = int(progress.get("verified") or 0)
+                    actions = int(progress.get("actions") or 0)
+                    pending = int(progress.get("succeeded_unverified") or 0)
+                    phase = str(control.get("status") or getattr(active_state, "status", "active"))
+                    message = (
+                        f"Task {active} is {phase} (revision {int(control.get('revision') or 0)}). "
+                        f"Verified actions: {verified} of {actions} recorded"
+                        + (f"; {pending} awaiting verification." if pending else ".")
+                    )
+                except Exception:  # noqa: BLE001 - progress is read-only, never start a task
+                    phase = str(getattr(active_state, "status", "active"))
+                    message = f"Task {active} is {phase}."
+                try:
+                    await sess.emit("say", text=message)
+                except Exception:  # noqa: BLE001 - the session may be closing
+                    pass
+                return {
+                    "task_id": active,
+                    "state": "active",
+                    "title": message[:120],
+                    "origin": "user" if user else "model",
+                    "progress": message,
+                }
             target = getattr(sess, "target_app", None) or ""
             prompt = desktop_prompt(
                 text,

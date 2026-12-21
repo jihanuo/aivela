@@ -748,4 +748,40 @@ def test_subscribe_rejects_an_unknown_task_and_resolve_returns_entries(tmp_path)
 
     asyncio.run(go())
 
+def test_observe_carries_the_authorized_desktop_controls(tmp_path):
+    async def go():
+        server, *_ = _stack(tmp_path)
 
+        class Session:
+            async def call(self, op, **args):
+                return {"jpeg": "abc", "seq": 1}
+
+        server.session = Session()
+        out = await server._session_call("observe")
+        assert out["jpeg"] == "abc"
+        assert out["desktop_state"] == {"status": "unavailable"}
+
+        from aivela.desktop_state import AppIdentity, Scope, WindowIdentity
+
+        state = DesktopState()
+        server.desktop_state = state
+        scope = Scope(AppIdentity(10, 20), WindowIdentity("inst", 1, 0), "t1")
+        subscriber = DesktopStateSubscriber(state, scope=scope)
+        subscriber.on_table(
+            ElementTable(
+                table="tb1",
+                frame_seq=1,
+                width=440,
+                height=200,
+                elements={1: {"n": 1, "role": "button", "title": "Save", "x": 100, "y": 80, "w": 80, "h": 30, "enabled": True}},
+            )
+        )
+        out = await server._session_call("observe")
+        controls = out["desktop_state"]["controls"]
+        assert len(controls) == 1
+        assert controls[0]["n"] == 1
+        assert controls[0]["role"] == "button" and controls[0]["name"] == "Save"
+        assert controls[0]["entity_id"].startswith("|button#") or controls[0]["entity_id"].startswith("|button:")
+        assert controls[0]["rect"] == [100, 80, 80, 30]
+
+    asyncio.run(go())

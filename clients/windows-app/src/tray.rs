@@ -30,7 +30,7 @@ const CMD_OPEN: usize = 1;
 const CMD_QUICK: usize = 2;
 const CMD_STOP: usize = 3;
 const CMD_QUIT: usize = 4;
-const MUTEX_NAME: &str = "Local\\FreefallAppWindows";
+const MUTEX_NAME: &str = "Local\\AivelaAppWindows";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
@@ -302,6 +302,13 @@ pub fn message_box(title: &str, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_instance_mutex_is_aivela_owned() {
+        assert!(MUTEX_NAME.ends_with("AivelaAppWindows"));
+        assert!(!MUTEX_NAME.contains("Freefall"));
+        assert_eq!(TRAY_CLASS, "AivelaTrayClass");
+    }
 
     #[test]
     fn menu_items_map_to_events() {
