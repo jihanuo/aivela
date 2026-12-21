@@ -433,6 +433,48 @@ fn fit_overlay_to_target(
 /// Run the effects a reduction asks for. The windows are touched only here,
 /// never from the reducer: a render failure cannot change task or capture
 /// state.
+/// Shared quick-panel commands for the Manager and floating webviews.
+/// Both `MainMsg::Ipc` and `MainMsg::IpcFloating` call this before their own
+/// command match so the Manager's "Open quick panel" button and the floating
+/// icon use exactly the same state transition and window lifecycle.
+fn handle_quick_ipc(
+    v: &Value,
+    interaction: &mut interaction::Interaction,
+    floating: &Option<floating::Floating>,
+    main_window: &tao::window::Window,
+    session_tx: &Sender<UiCommand>,
+    speaker: &Option<tts::Speaker>,
+) -> bool {
+    match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
+        "open_quick" => {
+            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            schedule_tick(interaction);
+            let q = place_quick_panel(main_window);
+            if let Some(f) = floating {
+                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
+            }
+            true
+        }
+        "hide_quick" | "quick_closed" => {
+            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
+            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            schedule_tick(interaction);
+            true
+        }
+        "open_manager" => {
+            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
+            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            schedule_tick(interaction);
+            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
+            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            schedule_tick(interaction);
+            true
+        }
+        _ => false,
+    }
+}
+
 fn apply_effects(
     interaction: &mut interaction::Interaction,
     effects: Vec<interaction::Effect>,
@@ -1075,9 +1117,9 @@ fn main() {
     {
         let backend = state.settings.backend_id();
         let detail = if state.settings.is_opencode() {
-            format!("Planner backend: {backend} ({})", state.settings.opencode_bin.trim())
+            format!("Agent engine: {backend} ({})", state.settings.opencode_bin.trim())
         } else {
-            format!("Planner backend: {backend}")
+            format!("Agent engine: {backend}")
         };
         state.entry("system", detail);
     }
@@ -1642,43 +1684,15 @@ fn main() {
                         }
                         _ => {}
                     },
-                    MainMsg::IpcFloating(v) => match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
+                    MainMsg::IpcFloating(v) => {
+                        if !handle_quick_ipc(&v, &mut interaction, &floating, &main_window, &session_tx, &speaker) {
+                            match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
                         // The contract's command table (section 10): JS sends an
                         // intent, Rust re-checks it against the current state.
                         "floating_ready" => {
                             if let Some(f) = &floating {
                                 let snap = interaction::snapshot_stored(&interaction, &interaction.settings());
                                 f.push(&snap);
-                            }
-                        }
-                        "open_quick" => {
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            let q = place_quick_panel(&main_window);
-                            if let Some(f) = &floating {
-                                f.position_quick(q.origin.0, q.origin.1, q.size.0.max(1) as u32, q.size.1.max(1) as u32);
-                            }
-                        }
-                        "hide_quick" | "quick_closed" => {
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                        }
-                        "open_manager" => {
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
                             }
                         }
                         "submit" => {
@@ -1846,6 +1860,8 @@ fn main() {
                             }
                         }
                         _ => {}
+                            }
+                        }
                     },
                     MainMsg::IpcOverlay(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("ready") => {
@@ -1867,7 +1883,9 @@ fn main() {
                         }
                         _ => {}
                     },
-                    MainMsg::Ipc(v) => match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
+                    MainMsg::Ipc(v) => {
+                        if !handle_quick_ipc(&v, &mut interaction, &floating, &main_window, &session_tx, &speaker) {
+                            match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
                         "ready" => {
                             ui_ready = true;
                         }
@@ -2135,6 +2153,8 @@ fn main() {
                             quit_now(&session_tx, &mic, &mut brain, &mut control, &mut tray_icon, &mut hotkey_monitor);
                         }
                         _ => {}
+                            }
+                        }
                     },
                 }
                 push_main(&main_webview, &state, &mut last_json, ui_ready);
@@ -2312,6 +2332,14 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         Hotkey::parse(&spec)?;
         settings.hotkey = spec;
     }
+    if let Some(theme) = v.get("theme").and_then(Value::as_str) {
+        let value = theme.trim().to_ascii_lowercase();
+        if !matches!(value.as_str(), "system" | "light" | "dark") {
+            return Err(format!("unknown theme {theme:?}: expected system, light or dark"));
+        }
+        // Theme is a UI preference only: it must not restart the brain.
+        settings.theme = value;
+    }
     // R1 planner and feature switches: stored here, validated before they can
     // reach the brain (an OpenCode path that does not exist is an error).
     if let Some(backend) = v.get("backend").and_then(Value::as_str) {
@@ -2380,5 +2408,20 @@ mod tests {
         assert!(!s.task_control);
         assert!(apply_settings(&mut s, &json!({"task_control": true})).unwrap());
         assert!(s.task_control);
+    }
+
+    #[test]
+    fn apply_settings_persists_theme_without_brain_restart() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert!(s.theme == "system");
+        assert!(!apply_settings(&mut s, &json!({"theme": "dark"})).unwrap());
+        assert_eq!(s.theme, "dark");
+        assert!(!apply_settings(&mut s, &json!({"theme": "light"})).unwrap());
+        assert_eq!(s.theme, "light");
+        assert!(!apply_settings(&mut s, &json!({"theme": "system"})).unwrap());
+        let err = apply_settings(&mut s, &json!({"theme": "neon"})).unwrap_err();
+        assert!(err.contains("unknown theme"), "{err}");
+        assert_eq!(s.theme, "system");
     }
 }

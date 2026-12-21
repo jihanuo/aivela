@@ -417,13 +417,37 @@ class TaskControlServer:
         # a revoked window has no label and no rect, never a stale one.
         rect = None
         valid = False
+        entry = None
         if self.follow is not None and task is not None:
-            for entry in self.follow.resolve_task(task["id"], force=True):
-                if entry.get("status") == "upsert":
-                    rect = entry.get("rect")
+            for candidate in self.follow.resolve_task(task["id"], force=True):
+                if candidate.get("status") == "upsert":
+                    entry = candidate
+                    rect = candidate.get("rect")
                     valid = True
                     break
-        value["target"] = {"label": window, "rect": rect, "valid": valid, "space": "table", "window": window}
+        annotation_id = entry.get("annotation_id") if isinstance(entry, dict) else None
+        label = None
+        if isinstance(entry, dict):
+            raw = entry.get("label")
+            if isinstance(raw, str) and raw.strip() and not raw.strip().startswith("target_app:"):
+                label = raw.strip()
+        if not label:
+            app = getattr(self.session, "target_app", None) if self.session is not None else None
+            label = app.strip() if isinstance(app, str) and app.strip() else "Target window"
+        entity_id = None
+        if isinstance(annotation_id, str) and self.follow is not None:
+            sub = self.follow.subscriptions.get(annotation_id)
+            if isinstance(sub, dict) and isinstance(sub.get("entity_id"), str):
+                entity_id = sub["entity_id"]
+        value["target"] = {
+            "label": label,
+            "rect": rect,
+            "valid": valid,
+            "space": "table",
+            "window": window,
+            "annotation_id": annotation_id if isinstance(annotation_id, str) else None,
+            "entity_id": entity_id,
+        }
         return value
 
     async def _control(self, op: str, request: dict, request_id: str | None) -> dict:

@@ -47,6 +47,7 @@
     cursor: pointer; transition: filter .12s, background .12s;
   }
   button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid #2f8bfd; outline-offset: 2px; }
   #cancel { background: #eef3f8; color: #405a74; }
   #cancel:hover:not(:disabled) { background: #e2ebf4; }
   #approve { background: linear-gradient(135deg, #2dd4bf 0%, #38bdf8 52%, #4f8dfd 100%); color: #fff; box-shadow: 0 5px 14px rgba(47, 139, 253, .28); }

@@ -20,3 +20,4 @@ clients/windows-app/packaging/out/
 # Aivela runtime tests
 *.py[cod]
 .coverage
+out/

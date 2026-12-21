@@ -197,11 +197,25 @@ fn target_annotation(status: &Value) -> Option<Value> {
     let task = status.get("task")?.as_object()?;
     let task_id = task.get("id")?.as_str()?;
     let window = target.get("window").and_then(Value::as_str).unwrap_or("");
+    // Reuse the follow subscription's own annotation id when the backend
+    // supplies one, so the status target and the watch follow event update
+    // the same overlay entry instead of drawing two overlapping outlines.
+    let annotation_id = target
+        .get("annotation_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("target-{task_id}"));
+    let label = target
+        .get("label")
+        .and_then(Value::as_str)
+        .filter(|label| !label.is_empty() && !label.starts_with("target_app:"))
+        .unwrap_or("");
     Some(json!({
-        "annotation_id": format!("target-{task_id}"),
+        "annotation_id": annotation_id,
         "task_id": task_id,
         "rect": rect,
-        "label": target.get("label").and_then(Value::as_str).unwrap_or(""),
+        "label": label,
         "window": window,
         "desktop_revision": status.get("desktop").and_then(|d| d.get("revision")).and_then(Value::as_u64).unwrap_or(0),
     }))
@@ -634,6 +648,13 @@ mod tests {
         let ann = target_annotation(&status).unwrap();
         assert_eq!(ann["annotation_id"], "target-t1");
         assert_eq!(ann["label"], "Save");
+        // With a follow annotation id the status target updates that same entry.
+        let with_id = json!({
+            "task": {"id": "t1", "revision": 1, "phase": "running"},
+            "target": {"valid": true, "rect": [10, 20, 30, 40], "label": "Save", "annotation_id": "a-1", "window": "w1"}
+        });
+        let ann = target_annotation(&with_id).unwrap();
+        assert_eq!(ann["annotation_id"], "a-1");
         assert!(!terminal("running") && terminal("done") && terminal("cancelled"));
     }
 

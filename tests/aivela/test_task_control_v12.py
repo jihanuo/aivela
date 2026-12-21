@@ -622,6 +622,12 @@ def test_watch_delivers_incremental_follow_and_desktop_events(tmp_path):
             assert subscribed["status"] == "upsert"
             assert subscribed["rect"] == [10, 20, 30, 12]
             assert subscribed["space"] == "table" and subscribed["window"] == WINDOW
+            status = await client.status(task_id="t1")
+            target = status["target"]
+            assert target["valid"] is True
+            assert target["annotation_id"] == subscribed["annotation_id"]
+            assert target["label"].lower() == "save"
+            assert target["label"] != target["window"]
             first = await client.watch(since=0)
             base = first["seq"]
             follow = [event for event in first["events"] if event.get("kind") == "follow"]
