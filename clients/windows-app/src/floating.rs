@@ -250,6 +250,52 @@ fn exclude_from_capture(_window: &Window) -> Result<(), String> {
     Err("floating: capture exclusion is Windows-only".into())
 }
 
+/// Strip the caption/thick-frame styles tao keeps on top-level windows even
+/// when `with_decorations(false)` is set. On Windows 11 the remaining frame
+/// makes DWM paint a 1px rounded border around the whole transparent window
+/// (visible as a faint outline around the floating pill). A WS_POPUP window
+/// with no frame has no border to paint; the shell draws its own rounded cards.
+#[cfg(windows)]
+fn make_frameless_popup(window: &Window) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SetWindowLongPtrW, SetWindowPos, WS_CAPTION, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+        WS_SYSMENU, WS_THICKFRAME,
+    };
+    let raw = window.hwnd();
+    if raw == 0 {
+        return;
+    }
+    let hwnd = HWND(raw as *mut core::ffi::c_void);
+    // SAFETY: `hwnd` is the live window created by tao on this UI thread.
+    unsafe {
+        let style = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let strip = (WS_CAPTION.0
+            | WS_THICKFRAME.0
+            | WS_MINIMIZEBOX.0
+            | WS_MAXIMIZEBOX.0
+            | WS_SYSMENU.0) as isize;
+        let wanted = (style & !strip) | WS_POPUP.0 as isize;
+        if wanted != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn make_frameless_popup(_window: &Window) {}
+
 fn capture_escape_hatch() -> bool {
     std::env::var_os("FREEFALL_FLOATING_CAPTURABLE").is_some()
 }
@@ -378,6 +424,14 @@ impl Floating {
             .with_resizable(false)
             .with_decorations(false)
             .with_transparent(true)
+            // Give the window no redirection surface: WebView2 renders through
+            // DirectComposition, and on current WebView2 runtimes (145+) a
+            // transparent DefaultBackgroundColor is otherwise ignored, leaving
+            // an opaque theme-colored (white) rectangle around the pill.
+            .with_no_redirection_bitmap(true)
+            // No OS drop-shadow inset: the shell draws its own padding/shadow
+            // inside the window, so the HWND must match the CSS viewport.
+            .with_undecorated_shadow(false)
             .with_visible(false)
             .with_always_on_top(true)
             .with_skip_taskbar(true)
@@ -389,6 +443,7 @@ impl Floating {
             .with_window_icon(icon.clone())
             .build(&target)
             .map_err(|e| format!("floating: primary window: {e}"))?;
+        make_frameless_popup(&window);
 
         // Shared with the IPC handler, which runs on this (UI) thread: by the
         // time the lead's event loop sees `IpcFloating(floating_ready)`,
@@ -803,6 +858,9 @@ impl Floating {
         self.active_quick.store(false, Ordering::SeqCst);
         *lock(&self.current_view) = view.to_string();
         self.window.set_visible(true);
+        // tao re-applies its caption style on every visibility change; strip it
+        // again after showing so no DWM frame border is painted around the pill.
+        make_frameless_popup(&self.window);
         // `mode` only switches the view; the next snapshot may switch it again
         // from its computed `surface`.
         self.evaluate_primary(&format!(
@@ -855,6 +913,7 @@ impl Floating {
                 }
             }
             quick.window.set_visible(true);
+            make_frameless_popup(&quick.window);
             if !was_visible {
                 quick.window.set_focus();
             }
@@ -891,6 +950,12 @@ impl Floating {
             .with_resizable(false)
             .with_decorations(false)
             .with_transparent(true)
+            // WebView2 runtimes 145+ ignore a transparent default background
+            // unless the host window has no redirection surface; without this
+            // the WebView paints an opaque theme-colored backdrop around the
+            // rounded pill. See the primary window builder for the full note.
+            .with_no_redirection_bitmap(true)
+            .with_undecorated_shadow(false)
             .with_visible(false)
             .with_always_on_top(true)
             .with_skip_taskbar(true)
@@ -902,6 +967,7 @@ impl Floating {
             .with_window_icon(self.icon.clone())
             .build(&self.target)
             .map_err(|e| format!("floating: quick window: {e}"))?;
+        make_frameless_popup(&window);
 
         // A sane first position (centred on the primary monitor); UI-C
         // overrides it with `position_quick`.
