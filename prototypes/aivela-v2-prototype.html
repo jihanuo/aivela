@@ -21,6 +21,7 @@
     --accent-soft: rgba(71, 123, 146, .11);
     --accent-soft-2: rgba(61, 130, 115, .12);
     --grad: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%);
+    --brand-grad: linear-gradient(155deg, #42D6B4 0%, #22AEB4 50%, #3E82D4 100%);
     --grad-soft: linear-gradient(135deg, #e3f0ed 0%, #e5eef3 55%, #eaeaf5 100%);
     --overlay: rgba(30, 46, 43, .28);
     --shadow: 0 18px 48px rgba(32, 58, 52, .16), 0 2px 8px rgba(32, 58, 52, .06);
@@ -48,6 +49,7 @@
     --accent-soft: rgba(140, 185, 200, .14);
     --accent-soft-2: rgba(143, 201, 187, .14);
     --grad: linear-gradient(135deg, #3f7e7b 0%, #467a98 52%, #5875a4 100%);
+    --brand-grad: linear-gradient(155deg, #42D6B4 0%, #22AEB4 50%, #3E82D4 100%);
     --grad-soft: linear-gradient(135deg, #1d2f2c 0%, #1d2c34 55%, #252a39 100%);
     --overlay: rgba(3, 8, 8, .5);
     --shadow: 0 20px 54px rgba(0, 0, 0, .48), 0 2px 10px rgba(0, 0, 0, .25);
@@ -130,7 +132,7 @@
     display: flex; flex-direction: column; align-items: center; gap: 10px; }
   .floating-dock.hidden { display: none; }
   .sail { width: 100%; height: 100%; }
-  .brand-tile { background: var(--grad); display: grid; place-items: center; color: #fff;
+  .brand-tile { background: var(--brand-grad); display: grid; place-items: center; color: #fff;
     box-shadow: 0 8px 18px rgba(48, 104, 100, .28), inset 0 0 0 1px rgba(255, 255, 255, .18); }
   .brand-tile svg { width: 58%; height: 58%; }
 
@@ -409,8 +411,7 @@
 <!-- brand symbol -->
 <svg width="0" height="0" style="position:absolute">
   <symbol id="sail" viewBox="0 0 64 64">
-    <path d="M35.5 8.5 C46 18.5 53.5 33.5 51.5 47.5 C43 48 34.5 45.5 28.5 41 C30.5 29.5 32.5 18.5 35.5 8.5 Z" fill="currentColor"/>
-    <path d="M10.5 54 C22 47 42 47 53.5 54" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    <path d="M32.71 10.39 L33.50 10.42 L34.27 10.56 L35.01 10.79 L35.71 11.12 L36.40 11.52 L37.05 12.00 L37.67 12.54 L38.25 13.13 L38.81 13.77 L39.33 14.44 L39.82 15.13 L40.28 15.84 L40.70 16.56 L41.10 17.30 L41.47 18.04 L41.82 18.78 L42.16 19.54 L42.49 20.29 L42.81 21.05 L43.13 21.81 L43.46 22.56 L43.78 23.31 L44.12 24.05 L44.47 24.79 L44.83 25.52 L45.20 26.25 L45.57 26.97 L45.95 27.69 L46.34 28.41 L46.74 29.12 L47.14 29.83 L47.55 30.54 L47.96 31.25 L48.37 31.96 L48.78 32.67 L49.20 33.38 L49.62 34.09 L50.03 34.81 L50.45 35.53 L50.86 36.25 L51.28 36.97 L51.69 37.70 L52.09 38.44 L52.49 39.18 L52.89 39.93 L53.27 40.69 L53.63 41.45 L53.96 42.21 L54.26 42.98 L54.51 43.75 L54.70 44.53 L54.83 45.30 L54.89 46.08 L54.86 46.85 L54.75 47.63 L54.54 48.40 L54.22 49.17 L53.79 49.90 L53.22 50.54 L52.53 51.04 L51.75 51.38 L50.95 51.54 L50.16 51.53 L49.39 51.36 L48.65 51.06 L47.94 50.65 L47.27 50.15 L46.64 49.60 L46.05 49.01 L45.49 48.39 L44.95 47.75 L44.42 47.10 L43.90 46.44 L43.38 45.80 L42.85 45.17 L42.30 44.57 L41.73 44.01 L41.12 43.49 L40.47 43.02 L39.77 42.61 L39.04 42.25 L38.28 41.94 L37.49 41.67 L36.68 41.46 L35.85 41.28 L35.01 41.15 L34.16 41.05 L33.30 40.99 L32.45 40.97 L31.61 40.97 L30.77 41.01 L29.95 41.08 L29.14 41.19 L28.35 41.33 L27.56 41.52 L26.79 41.76 L26.03 42.06 L25.28 42.41 L24.58 42.84 L23.95 43.34 L23.39 43.92 L22.87 44.56 L22.38 45.21 L21.88 45.87 L21.39 46.53 L20.88 47.18 L20.36 47.81 L19.81 48.42 L19.24 49.00 L18.63 49.53 L17.98 50.03 L17.29 50.46 L16.54 50.84 L15.73 51.14 L14.90 51.37 L14.04 51.49 L13.20 51.51 L12.37 51.42 L11.59 51.18 L10.88 50.81 L10.25 50.31 L9.71 49.70 L9.28 49.01 L8.98 48.27 L8.82 47.49 L8.81 46.70 L8.94 45.91 L9.17 45.12 L9.49 44.34 L9.88 43.58 L10.30 42.84 L10.75 42.13 L11.21 41.43 L11.68 40.76 L12.15 40.09 L12.62 39.42 L13.08 38.75 L13.54 38.07 L13.99 37.39 L14.44 36.70 L14.88 36.01 L15.31 35.31 L15.74 34.61 L16.17 33.91 L16.58 33.20 L17.00 32.49 L17.40 31.77 L17.81 31.05 L18.21 30.33 L18.60 29.60 L18.99 28.88 L19.38 28.15 L19.76 27.42 L20.15 26.68 L20.52 25.95 L20.90 25.22 L21.27 24.48 L21.64 23.75 L22.01 23.01 L22.37 22.28 L22.74 21.54 L23.11 20.81 L23.47 20.07 L23.84 19.34 L24.22 18.61 L24.59 17.88 L24.98 17.15 L25.36 16.42 L25.76 15.70 L26.17 14.98 L26.59 14.27 L27.05 13.59 L27.56 12.95 L28.13 12.35 L28.78 11.81 L29.50 11.35 L30.27 10.97 L31.08 10.67 L31.90 10.48Z M36.41 16.00 L36.08 16.07 L35.71 16.36 L35.33 16.79 L34.97 17.26 L34.66 17.72 L34.39 18.19 L34.13 18.65 L33.89 19.12 L33.64 19.59 L33.41 20.06 L33.17 20.53 L32.94 21.00 L32.72 21.48 L32.49 21.96 L32.27 22.45 L32.05 22.94 L31.84 23.43 L31.62 23.92 L31.41 24.42 L31.20 24.91 L30.99 25.41 L30.79 25.91 L30.58 26.41 L30.38 26.91 L30.19 27.41 L29.99 27.91 L29.80 28.40 L29.62 28.90 L29.43 29.39 L29.25 29.88 L29.07 30.37 L28.89 30.86 L28.71 31.35 L28.53 31.84 L28.34 32.34 L28.16 32.83 L27.96 33.33 L27.77 33.84 L27.57 34.35 L27.36 34.86 L27.15 35.38 L26.93 35.91 L26.70 36.45 L26.49 36.97 L26.33 37.45 L26.27 37.85 L26.35 38.14 L26.60 38.25 L27.01 38.18 L27.50 38.01 L28.01 37.84 L28.53 37.68 L29.05 37.52 L29.58 37.36 L30.11 37.22 L30.64 37.09 L31.18 36.97 L31.71 36.87 L32.24 36.78 L32.77 36.71 L33.30 36.65 L33.83 36.61 L34.36 36.58 L34.89 36.57 L35.43 36.56 L35.96 36.57 L36.49 36.59 L37.03 36.62 L37.57 36.67 L38.11 36.72 L38.65 36.78 L39.20 36.85 L39.74 36.93 L40.30 37.02 L40.85 37.11 L41.38 37.18 L41.82 37.18 L42.11 37.06 L42.20 36.76 L42.11 36.32 L41.91 35.79 L41.68 35.24 L41.46 34.71 L41.25 34.19 L41.05 33.69 L40.85 33.19 L40.66 32.70 L40.47 32.22 L40.29 31.73 L40.10 31.24 L39.92 30.74 L39.74 30.25 L39.56 29.75 L39.39 29.24 L39.22 28.74 L39.05 28.23 L38.88 27.72 L38.72 27.21 L38.57 26.70 L38.42 26.18 L38.27 25.67 L38.13 25.15 L38.00 24.63 L37.88 24.11 L37.76 23.58 L37.65 23.06 L37.55 22.54 L37.46 22.02 L37.38 21.49 L37.32 20.97 L37.26 20.45 L37.22 19.93 L37.19 19.41 L37.17 18.89 L37.13 18.34 L37.08 17.78 L36.99 17.19 L36.86 16.63 L36.67 16.21Z" fill="currentColor" fill-rule="evenodd"/>
   </symbol>
 </svg>
 
@@ -547,7 +548,7 @@
 
     <!-- mini icon -->
     <div class="fab-wrap hidden" id="fabWrap">
-      <button class="fab" id="fab" aria-label="打开 Aivela 输入条">
+      <button class="fab" id="fab" aria-label="打开 Aivie 输入条">
         <span class="brand-tile"><svg><use href="#sail"/></svg></span>
         <span class="ring"></span>
         <span class="dot"></span>
@@ -557,14 +558,14 @@
     <!-- IME-style bar -->
     <button class="pill pill--bar hidden" id="pillBar" aria-label="打开输入">
       <span class="brand-tile"><svg><use href="#sail"/></svg></span>
-      <span class="pill-copy"><span class="ph">让 Aivela 做点什么…</span></span>
+      <span class="pill-copy"><span class="ph">问问 Aivie…</span></span>
       <span class="icon-btn" title="按住说话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
     </button>
 
     <!-- focused input pill -->
     <form class="pill pill--input hidden" id="pillInput">
       <span class="brand-tile"><svg><use href="#sail"/></svg></span>
-      <input id="taskInput" type="text" placeholder="让 Aivela 做点什么…" autocomplete="off" spellcheck="false" value="在记事本中输入 hello">
+      <input id="taskInput" type="text" placeholder="问问 Aivie…" autocomplete="off" spellcheck="false" value="在记事本中输入 hello">
       <button type="button" class="scope-chip" title="选择应用与权限"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 20h8M12 18v2"/></svg>Notepad<span class="caret">▾</span></button>
       <button type="button" class="icon-btn" id="micBtn" title="按住说话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="submit" class="send" title="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg></button>
@@ -820,7 +821,7 @@
       const input = $('#taskInput');
       input.disabled = false;
       if (!input.value) input.value = '在记事本中输入 hello';
-      input.placeholder = '让 Aivela 做点什么…';
+      input.placeholder = '问问 Aivie…';
     }
     const runningMode = ['running', 'panel', 'confirm'].includes(name);
     $('#pillRunning').classList.toggle('hidden', !runningMode);

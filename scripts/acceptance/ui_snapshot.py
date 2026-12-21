@@ -237,13 +237,13 @@ async def main_checks(tmp: pathlib.Path):
           mask: getComputedStyle(document.querySelector('#sail path')).strokeWidth,
           sail: document.querySelector('#sail path').getAttribute('d')
         })""", 110))
-        assert bar["text"] == "Ask Aivela…", bar
+        assert bar["text"] == "Ask Aivie…", bar
         assert 220 <= bar["w"] <= 250, bar
         assert bar["rootW"] <= 300 and bar["rootH"] <= 90, bar
-        assert "M35.5 8.5" in (bar["sail"] or ""), bar
+        assert "M32.71 10.39" in (bar["sail"] or ""), bar
         # Brand mark on the manager window (used by setup/settings).
         m = json.loads(await eval_js(mgr, "JSON.stringify({mask:getComputedStyle(document.querySelector('.tb-brand .brand-mark'),'::after').webkitMaskImage})", 111))
-        assert "M35.5 8.5" in m["mask"], m
+        assert "M32.71 10.39" in m["mask"], m
         await shot(prim, "v2-bar.png", 112)
 
         # 2. Synthetic Task Run states (synthetic UI state; the backend contract
@@ -305,7 +305,7 @@ async def main_checks(tmp: pathlib.Path):
           disabled: document.getElementById('q-send').disabled,
           w: innerWidth, h: innerHeight
         })""", 141))
-        assert q["ph"] == "Ask Aivela…" and q["disabled"] is True, q
+        assert q["ph"] == "Ask Aivie…" and q["disabled"] is True, q
         assert q["w"] <= 580 and q["h"] <= 100, q
         await shot(quick, "v2-input.png", 142)
         await eval_js(quick, "document.getElementById('q-input').value='open Notepad'; document.getElementById('q-input').dispatchEvent(new Event('input')); true", 143)

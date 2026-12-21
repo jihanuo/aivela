@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Aivela v2 floating shell: IME-style input bar, task pill and compact cards.
+ * Aivie by Aivela v2 floating shell: IME-style input bar, task pill and compact cards.
  *
  * The host (src/floating.rs) drives this file with:
  *   window.__floating.state(snapshot)   contract snapshot + rich UI fields
@@ -24,7 +24,7 @@
   };
   var FL_TEXT = {
     en: {
-      ask: 'Ask Aivela…',
+      ask: 'Ask Aivie…',
       listening: 'Listening… release to speak',
       live: 'Live',
       liveListening: 'Live · listening',
@@ -68,7 +68,7 @@
       liveNotConfigured: 'Live voice is not configured — enable it in Settings'
     },
     'zh-CN': {
-      ask: '让 Aivela 做点什么…',
+      ask: '问问 Aivie…',
       listening: '正在聆听… 松开快捷键结束',
       live: '实时语音',
       liveListening: '实时语音 · 聆听中',

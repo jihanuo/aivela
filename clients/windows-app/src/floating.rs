@@ -1068,7 +1068,7 @@ mod tests {
         // assets must not both survive.
         assert_eq!(html.matches("<style>").count(), 1, "one style block");
         assert_eq!(html.matches("<script>").count(), 1, "one script block");
-        assert!(html.contains("--accent: #477b92"), "css is embedded");
+        assert!(html.contains("--accent: #276D72"), "css is embedded");
         assert!(
             html.contains("window.__floating = {"),
             "js is embedded"
