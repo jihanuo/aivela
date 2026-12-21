@@ -210,6 +210,9 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
     cmd.env("FREEFALL_TASK_CONTROL", if settings.task_control { "1" } else { "0" });
     // Keep the brain's SQLite store and notes inside Aivela's own folder.
     cmd.env("FREEFALL_DATA_DIR", brain_data_dir());
+    // R1: load the Aivela production runtime hook. The public brain only
+    // imports the factory the launching app names; this is the Aivela app.
+    cmd.env("FREEFALL_RUNTIME_HOOK", "aivela.integration.production:hook");
     cmd.env("FREEFALL_EXIT_WITH_APP", "1");
     cmd.env("PYTHONUNBUFFERED", "1");
     cmd.env(owner::TOKEN_ENV, token);
@@ -278,6 +281,11 @@ mod tests {
         assert!(
             envs.iter()
                 .any(|(k, v)| k == "FREEFALL_DATA_DIR" && v.as_deref().is_some_and(|p| p.ends_with("Aivela\\data")))
+        );
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "FREEFALL_RUNTIME_HOOK"
+                    && v.as_deref() == Some("aivela.integration.production:hook"))
         );
     }
 
