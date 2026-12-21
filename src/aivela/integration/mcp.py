@@ -283,29 +283,40 @@ def opencode_mcp_config(
     }
 
 
+# Builtin tools the task model may never use: it reaches the desktop only
+# through the restricted MCP tools. Both the tools map and the permission
+# rules are closed because OpenCode 1.19.6 v2 still offers builtin tool ids
+# when only "tools" is set; the permission deny is what stops execution
+# (verified live: bash and read are refused when denied here).
+_FORBIDDEN_TOOLS = (
+    "shell",
+    "bash",
+    "write",
+    "edit",
+    "multiedit",
+    "apply_patch",
+    "read",
+    "glob",
+    "grep",
+    "list",
+    "webfetch",
+    "websearch",
+    "todowrite",
+    "todoread",
+    "task",
+    "skill",
+    "question",
+)
+
+
 def opencode_restriction_config() -> dict:
     """OpenCode's own tools and permissions, closed down: no shell, no file
-    writing, no external directories, no other MCP server."""
+    reading or writing, no external directories, no other MCP server."""
     return {
-        "tools": {
-            "shell": False,
-            "write": False,
-            "edit": False,
-            "bash": False,
-            "multiedit": False,
-            "webfetch": False,
-            "todowrite": False,
-            "todoread": False,
-            "task": False,
-        },
-        "permission": {
-            "edit": "deny",
-            "bash": "deny",
-            "webfetch": "deny",
-            # No "task": false here: OpenCode 1.19.6 rejects a bare false where
-            # it expects a PermissionRuleConfig, and the task tool is already
-            # disabled under "tools" above.
-        },
+        "tools": {name: False for name in _FORBIDDEN_TOOLS},
+        # PermissionRuleConfig wants a string rule; OpenCode 1.19.6 rejects
+        # a bare false here. "deny" is also what blocks execution in v2.
+        "permission": {name: "deny" for name in _FORBIDDEN_TOOLS},
     }
 
 
@@ -455,7 +466,7 @@ def assert_restricted(cfg: dict) -> None:
     tools = cfg.get("tools", {})
     if not isinstance(tools, dict):
         raise PermissionDenied("tools must be an object")
-    for name in ("shell", "bash", "write", "edit", "multiedit", "task"):
+    for name in _FORBIDDEN_TOOLS:
         if tools.get(name) not in (False, None):
             raise PermissionDenied(f"tool '{name}' must stay disabled")
     servers = cfg.get("mcp", {})
@@ -505,9 +516,12 @@ def assert_restricted(cfg: dict) -> None:
     permission = cfg.get("permission", {})
     if not isinstance(permission, dict):
         raise PermissionDenied("permission must be an object")
-    for key in ("edit", "bash", "webfetch"):
+    for key in _FORBIDDEN_TOOLS:
         if permission.get(key) not in ("deny", False, None):
             raise PermissionDenied(f"permission '{key}' must stay denied")
+    for key, value in permission.items():
+        if value == "allow":
+            raise PermissionDenied(f"permission '{key}' may not allow a tool")
     if permission.get("*") == "allow" or tools.get("*"):
         raise PermissionDenied("no allow-all rule")
 

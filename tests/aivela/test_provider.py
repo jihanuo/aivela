@@ -205,3 +205,20 @@ def test_mcp_server_scrubs_model_credentials_and_the_server_password():
     assert "DEEPSEEK_API_KEY" not in env
     assert "OPENCODE_SERVER_PASSWORD" not in env
     assert env["FREEFALL_MCP_STRICT"] == "1" and env["PATH"] == "p"
+
+
+def test_the_restricted_config_denies_builtin_read_and_write_tools():
+    restriction = opencode_restriction_config()
+    for name in ("shell", "bash", "write", "edit", "read", "glob", "grep", "apply_patch", "webfetch", "todowrite", "task"):
+        assert restriction["tools"][name] is False
+        assert restriction["permission"][name] == "deny"
+    assert_restricted({**restriction, **opencode_mcp_config(8766, TOKEN), **opencode_provider_config()})
+    for cfg in (
+        {"permission": {"read": "allow"}},
+        {"permission": {"read": "ask"}},
+        {"permission": {"glob": True}},
+        {"tools": {"read": True}},
+        {"tools": {"apply_patch": True}},
+    ):
+        with pytest.raises(PermissionDenied):
+            assert_restricted(cfg)

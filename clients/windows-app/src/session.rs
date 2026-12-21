@@ -458,14 +458,24 @@ struct SpeechTap {
 }
 
 impl SpeechTap {
-    /// Build the `Player::set_listener` callback for this tap.
-    fn listener(self: &Arc<Self>) -> crate::audio::Listen {
+    /// Build the detailed `Player::set_speech_listener` callback for this
+    /// tap: natural queue drain is Completed, a cut `stop()` is Stopped.
+    fn listener(self: &Arc<Self>) -> crate::audio::UpdateListener {
         let tap = self.clone();
-        Box::new(move |playing: bool| {
-            tap.playing.store(playing, Ordering::Relaxed);
-            if !playing {
-                // `Player::stop` only reports `false` when speech was cut.
-                tap.interrupted.store(true, Ordering::Relaxed);
+        Box::new(move |update: crate::audio::SpeechUpdate| {
+            match update {
+                crate::audio::SpeechUpdate::Playing => {
+                    tap.playing.store(true, Ordering::Relaxed);
+                    tap.interrupted.store(false, Ordering::Relaxed);
+                }
+                crate::audio::SpeechUpdate::Completed => {
+                    tap.playing.store(false, Ordering::Relaxed);
+                    tap.interrupted.store(false, Ordering::Relaxed);
+                }
+                crate::audio::SpeechUpdate::Stopped => {
+                    tap.playing.store(false, Ordering::Relaxed);
+                    tap.interrupted.store(true, Ordering::Relaxed);
+                }
             }
             tap.dirty.store(true, Ordering::Relaxed);
         })
@@ -859,8 +869,26 @@ impl Worker {
             UiCommand::PublishTask(task) => {
                 match task {
                     Some(t) => {
+                        let terminal = matches!(
+                            t.phase.as_str(),
+                            "done" | "completed" | "failed" | "cancelled" | "canceled" | "stopped" | "aborted"
+                        );
+                        let was_active = self.active;
                         self.external_task = Some((t.id.clone(), t.revision));
                         self.task_phase = t.phase.clone();
+                        // An external task controls whether frames stream:
+                        // running tasks capture, terminal ones stop capture.
+                        self.active = !terminal;
+                        if terminal && was_active {
+                            let detail = match t.phase.as_str() {
+                                "done" | "completed" => "Done",
+                                "failed" => "Failed",
+                                _ => "Stopped",
+                            };
+                            self.status("waiting", detail);
+                        } else if !terminal && !was_active {
+                            self.status("busy", "Working…");
+                        }
                         self.emit(SessionEvent::TaskState {
                             id: t.id,
                             revision: t.revision,
@@ -1207,7 +1235,7 @@ impl Worker {
                 if self.player.is_none() {
                     match Player::new() {
                         Ok(p) => {
-                            p.set_listener(self.speech.listener());
+                            p.set_speech_listener(self.speech.listener());
                             self.player = Some(p);
                         }
                         Err(e) => {
@@ -2030,13 +2058,23 @@ mod tests {
             verified_count: Some(1),
             total: Some(3),
         })));
-        match rx.try_recv().unwrap() {
-            SessionEvent::TaskState { id, revision, phase, source, verified_count, total, .. } => {
-                assert_eq!((id.as_str(), revision, phase.as_str(), source.as_str()), ("t1", 4, "running", "aivela"));
-                assert_eq!((verified_count, total), (Some(1), Some(3)));
+        let mut saw_busy = false;
+        let mut state = None;
+        while let Ok(ev) = rx.try_recv() {
+            match ev {
+                SessionEvent::Status { phase, detail, .. } => {
+                    saw_busy = phase == "busy" && detail == "Working…";
+                }
+                SessionEvent::TaskState { id, revision, phase, source, verified_count, total, .. } => {
+                    state = Some((id, revision, phase, source, verified_count, total));
+                }
+                _ => {}
             }
-            other => panic!("unexpected {other:?}"),
         }
+        assert!(saw_busy, "a running external task marks capture/status busy");
+        let (id, revision, phase, source, verified_count, total) = state.expect("TaskState published");
+        assert_eq!((id.as_str(), revision, phase.as_str(), source.as_str()), ("t1", 4, "running", "aivela"));
+        assert_eq!((verified_count, total), (Some(1), Some(3)));
     }
 
     #[test]

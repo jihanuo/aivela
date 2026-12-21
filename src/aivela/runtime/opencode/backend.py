@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
@@ -101,6 +102,10 @@ class TaskState:
     # sequence numbers are unique per session.
     _seen_ids: deque = field(default_factory=lambda: deque(maxlen=2048), repr=False)
     _last_seq: int | None = field(default=None, repr=False)
+    # v1 tool-capable route (see OpenCodeClient.prompt_async_v1).
+    use_v1: bool = False
+    _v1_prompt_text: str = field(default="", repr=False)
+    _v1_seen: set = field(default_factory=set, repr=False)
 
     def snapshot(self) -> dict:
         last = self.events[-1].summary() if self.events else None
@@ -159,23 +164,44 @@ def _finish_from_events(events: list[NormalizedEvent], session_id: str) -> tuple
 
 
 class OpenCodeBackend:
-    def __init__(self, client: OpenCodeClient, *, max_events: int = DEFAULT_MAX_EVENTS):
+    def __init__(
+        self,
+        client: OpenCodeClient,
+        *,
+        max_events: int = DEFAULT_MAX_EVENTS,
+        provider: str | None = None,
+        model: str | None = None,
+        use_v1: bool | None = None,
+    ):
         self.client = client
         self.max_events = max_events
+        self.provider = provider
+        self.model = model
+        # OpenCode 1.19.6's v2 prompt route does not expose configured MCP
+        # tools to the model; production (provider+model configured, real
+        # OpenCodeClient) uses the v1 tool-capable route. Scripted test
+        # clients without the v1 methods keep the v2 event route unless a
+        # test opts in explicitly with use_v1=True.
+        if use_v1 is None:
+            self.use_v1 = bool(provider and model and hasattr(client, "prompt_async_v1"))
+        else:
+            self.use_v1 = bool(use_v1)
         self._tasks: dict[str, TaskState] = {}
         self._task_seq = 0
         self._background: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ submit
     async def submit(self, text: str, *, task_id: str | None = None, title: str | None = None) -> dict:
-        """Create the task's session, admit the prompt (resume=true) and
-        subscribe from sequence 0 so no durable event is lost. The reply is
-        followed by the background listener."""
+        """Create the task's session, admit the prompt and start following it
+        in the background. v1 route: prompt_async + message polling (exposes
+        MCP tools); v2 route: durable events (legacy/text-only)."""
         if not text.strip():
             raise ValueError("submit needs text")
         task_id = task_id or self._next_task_id()
         if task_id in self._tasks:
             raise ValueError(f"task {task_id} already has a session")
+        if self.use_v1:
+            return await self._submit_v1(text, task_id=task_id, title=title)
         session = await self.client.create_session(title=title or f"Aivela task {task_id}")
         session_id = session.get("id")
         if not isinstance(session_id, str) or not session_id.startswith("ses_"):
@@ -205,6 +231,201 @@ class OpenCodeBackend:
             "delivery": admitted.get("delivery"),
             "status": state.status,
         }
+
+    # ------------------------------------------------------------ v1 route
+    async def _v1_prompt(self, state: TaskState, text: str) -> None:
+        await self.client.prompt_async_v1(
+            state.session_id,
+            text,
+            provider=self.provider,
+            model=self.model,
+        )
+
+    async def _v1_append(self, state: TaskState, kind: str, data: dict, *, eid: str) -> None:
+        event = NormalizedEvent(
+            kind=kind,
+            session_id=state.session_id,
+            event_id=eid,
+            seq=None,
+            timestamp=time.time(),
+            data={"sessionID": state.session_id, "timestamp": int(time.time() * 1000), **data},
+        )
+        await self._append(state, event)
+
+    async def _submit_v1(self, text: str, *, task_id: str, title: str | None = None) -> dict:
+        session = await self.client.create_session(title=title or f"Aivela task {task_id}")
+        session_id = session.get("id")
+        if not isinstance(session_id, str) or not session_id.startswith("ses_"):
+            raise OpenCodeError(f"create_session: no session id in {str(session)[:200]}")
+        state = TaskState(task_id=task_id, session_id=session_id, use_v1=True)
+        state.events = deque(maxlen=self.max_events)
+        state._v1_prompt_text = text
+        self._tasks[task_id] = state
+        try:
+            await self._v1_prompt(state, text)
+        except BaseException:
+            self._tasks.pop(task_id, None)
+            raise
+        message_id = f"msg_v1_{task_id}"
+        admitted = {
+            "id": message_id,
+            "sessionID": session_id,
+            "delivery": "steer",
+            "admittedSeq": None,
+            "timeCreated": int(time.time() * 1000),
+        }
+        state.admitted.append(admitted)
+        state.status = "running"
+        await self._v1_append(
+            state,
+            ADMITTED,
+            {"messageID": message_id, "prompt": {"text": text}, "delivery": "steer"},
+            eid=f"v1:{session_id}:admitted:{len(state.admitted)}",
+        )
+        state.listener = asyncio.create_task(self._listen_v1(state), name=f"aivela-opencode-v1-{task_id}")
+        return {
+            "task_id": task_id,
+            "session_id": session_id,
+            "message_id": message_id,
+            "admitted_seq": None,
+            "delivery": "steer",
+            "status": state.status,
+        }
+
+    async def _listen_v1(self, state: TaskState) -> None:
+        """Follow a v1 session by reading its message list and busy status.
+
+        The v1 message route exposes MCP tools to the model; its events are
+        recorded in the message list rather than the v2 durable event stream.
+        Each new text/tool part becomes one normalized event (deduplicated by
+        message/part ids); a non-tool-call assistant finish with the session
+        not busy is completion. Poll errors fail closed as unknown."""
+        errors = 0
+        idle_reads = 0
+        try:
+            while not state.completion.is_set():
+                try:
+                    messages = await self.client.messages_v1(state.session_id)
+                    server_status = await self.client.status()
+                    errors = 0
+                except asyncio.CancelledError:
+                    raise
+                except OpenCodeError as exc:
+                    errors += 1
+                    state.errors.append(str(exc)[:200])
+                    if errors >= 5:
+                        await self._v1_append(
+                            state,
+                            ERROR,
+                            {"error": "the OpenCode server is unreachable"},
+                            eid=f"v1:{state.session_id}:unreachable",
+                        )
+                        await self._finish(state, "unknown", {"status": "unknown", "error": "server unreachable"})
+                        return
+                    await asyncio.sleep(0.25)
+                    continue
+                assistants = []
+                for message in messages:
+                    info = message.get("info") if isinstance(message.get("info"), dict) else {}
+                    if info.get("role") != "assistant":
+                        continue
+                    assistants.append(message)
+                    mid = str(info.get("id") or "")
+                    for part in message.get("parts") or []:
+                        if not isinstance(part, dict):
+                            continue
+                        ptype = part.get("type")
+                        pid = str(part.get("id") or "")
+                        if ptype == "text":
+                            txt = part.get("text")
+                            key = f"{mid}:text:{pid}"
+                            if isinstance(txt, str) and txt.strip() and key not in state._v1_seen:
+                                state._v1_seen.add(key)
+                                await self._v1_append(
+                                    state, TEXT_STARTED, {"messageID": mid, "textID": pid}, eid=f"v1:{key}:start"
+                                )
+                                await self._v1_append(
+                                    state,
+                                    TEXT_ENDED,
+                                    {"messageID": mid, "textID": pid, "text": txt},
+                                    eid=f"v1:{key}:end",
+                                )
+                        elif ptype == "tool":
+                            tool = str(part.get("tool") or "")
+                            call_id = str(part.get("callID") or pid)
+                            tstate = part.get("state") if isinstance(part.get("state"), dict) else {}
+                            tstatus = tstate.get("status")
+                            ckey = f"{mid}:tool:{call_id}"
+                            if ckey not in state._v1_seen:
+                                state._v1_seen.add(ckey)
+                                await self._v1_append(
+                                    state,
+                                    TOOL_CALLED,
+                                    {"tool": tool, "toolName": tool, "callID": call_id, "messageID": mid},
+                                    eid=f"v1:{ckey}:called",
+                                )
+                            if tstatus in ("completed", "error"):
+                                skey = f"{ckey}:{tstatus}"
+                                if skey not in state._v1_seen:
+                                    state._v1_seen.add(skey)
+                                    kind = TOOL_SUCCESS if tstatus == "completed" else TOOL_FAILED
+                                    await self._v1_append(
+                                        state,
+                                        kind,
+                                        {
+                                            "tool": tool,
+                                            "callID": call_id,
+                                            "messageID": mid,
+                                            "error": tstate.get("error") if tstatus == "error" else None,
+                                        },
+                                        eid=f"v1:{skey}",
+                                    )
+                busy = _session_busy(server_status, state.session_id)
+                last_info = (assistants[-1].get("info") or {}) if assistants else {}
+                last_finish = last_info.get("finish")
+                last_error = last_info.get("error")
+                if last_error and not busy:
+                    await self._v1_append(
+                        state,
+                        ERROR,
+                        {"error": str(last_error)[:200], "messageID": last_info.get("id")},
+                        eid=f"v1:{state.session_id}:error:{last_info.get('id')}",
+                    )
+                    await self._finish(state, "failed", _error_outcome(ERROR))
+                    return
+                if not busy and last_info:
+                    if last_finish and last_finish != "tool-calls":
+                        mid = str(last_info.get("id") or "")
+                        await self._v1_append(
+                            state,
+                            STEP_ENDED,
+                            {"assistantMessageID": mid, "finish": last_finish},
+                            eid=f"v1:{state.session_id}:step-ended:{mid}:{last_finish}",
+                        )
+                        await self._finish(state, "done", {"status": "done", "finish": last_finish})
+                        return
+                    if last_finish == "tool-calls":
+                        idle_reads += 1
+                        if idle_reads >= 8:
+                            mid = str(last_info.get("id") or "")
+                            await self._v1_append(
+                                state,
+                                STEP_ENDED,
+                                {"assistantMessageID": mid, "finish": last_finish},
+                                eid=f"v1:{state.session_id}:step-ended:{mid}:{last_finish}",
+                            )
+                            await self._finish(state, "done", {"status": "done", "finish": last_finish})
+                            return
+                    else:
+                        idle_reads = 0
+                else:
+                    idle_reads = 0
+                await asyncio.sleep(0.15)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the listener must never take the app down
+            state.errors.append(f"{type(exc).__name__}: {exc}"[:200])
+            await self._finish(state, "unknown", {"status": "unknown"})
 
     def task_ids(self) -> list[str]:
         """Every task this backend runs, in submission order."""
@@ -413,6 +634,25 @@ class OpenCodeBackend:
             raise ValueError("steer needs text")
         if state.completion.is_set():
             raise OpenCodeError(f"task {task_id} is not running")
+        if state.use_v1:
+            try:
+                await self._v1_prompt(state, text)
+            except OpenCodeError:
+                state.steer = {"applied": False, "status": "failed"}
+                raise
+            # The v1 prompt_async route admits a new user message into the
+            # running session's agent loop; it has no delivery field, so an
+            # accepted request is reported as applied. The controller's
+            # trusted plan check still gates the new revision.
+            state.steer = {
+                "message_id": None,
+                "admitted_seq": None,
+                "applied": True,
+                "status": "applied",
+                "delivery": "steer",
+            }
+            state.revision += 1
+            return dict(state.steer, task_id=task_id, revision=state.revision)
         try:
             result = await self.client.prompt(state.session_id, text, delivery="steer", resume=True)
         except OpenCodeError:
@@ -433,7 +673,15 @@ class OpenCodeBackend:
     async def interrupt(self, task_id: str) -> dict:
         """Stop the session's current turn. Completed work is not undone."""
         state = self._state(task_id)
-        await self.client.interrupt(state.session_id)
+        if state.use_v1:
+            try:
+                await self.client.abort_v1(state.session_id)
+            except OpenCodeError:
+                # Fall back to the v2 interrupt endpoint; one of them must
+                # reach the running session before we claim it interrupted.
+                await self.client.interrupt(state.session_id)
+        else:
+            await self.client.interrupt(state.session_id)
         if not state.completion.is_set():
             await self._finish(state, "interrupted", {"status": "interrupted"})
         return {"task_id": task_id, "status": state.status}
@@ -460,11 +708,84 @@ class OpenCodeBackend:
                     terminal = ("done", str(finish) if finish is not None else None)
         return terminal
 
+    async def _resume_v1(self, task_id: str, state: TaskState) -> dict:
+        """Resume a v1 session from its message list: if the last user prompt
+        has no finished assistant answer and the session is idle, send it
+        again as a new v1 prompt; if it already finished, settle as done."""
+        try:
+            server_status = await self.client.status()
+        except OpenCodeError as exc:
+            raise OpenCodeError(f"cannot resume while the server is unreachable: {exc}") from exc
+        if _session_busy(server_status, state.session_id):
+            state.status = "running"
+            return {"task_id": task_id, "status": "running", "resumed": False}
+        messages = await self.client.messages_v1(state.session_id)
+        last_user_text = None
+        last_assistant = None
+        for message in messages:
+            info = message.get("info") if isinstance(message.get("info"), dict) else {}
+            role = info.get("role")
+            if role == "user":
+                parts = message.get("parts") or []
+                texts = [p.get("text") for p in parts if isinstance(p, dict) and p.get("type") == "text"]
+                text = " ".join(t for t in texts if isinstance(t, str)).strip()
+                if text:
+                    last_user_text = text
+                    last_assistant = None
+            elif role == "assistant":
+                last_assistant = message
+        if last_assistant is not None:
+            info = last_assistant.get("info") if isinstance(last_assistant.get("info"), dict) else {}
+            finish = info.get("finish")
+            if info.get("error"):
+                await self._finish(state, "failed", _error_outcome(ERROR))
+                return {"task_id": task_id, "status": "failed", "resumed": False, "reason": "already failed"}
+            if finish and finish != "tool-calls":
+                await self._finish(state, "done", {"status": "done", "finish": finish})
+                return {"task_id": task_id, "status": "done", "resumed": False, "reason": "already finished"}
+        text = last_user_text or state._v1_prompt_text
+        if not isinstance(text, str) or not text.strip():
+            return {"task_id": task_id, "status": "unknown", "resumed": False, "reason": "no prompt to resume"}
+        old_listener = state.listener
+        if old_listener is not None and not old_listener.done():
+            old_listener.cancel()
+            try:
+                await old_listener
+            except BaseException:
+                pass
+        try:
+            await self._v1_prompt(state, text)
+        except BaseException:
+            raise
+        state.admitted.append(
+            {
+                "id": f"msg_v1_{task_id}_r{len(state.admitted) + 1}",
+                "sessionID": state.session_id,
+                "delivery": "steer",
+                "admittedSeq": None,
+            }
+        )
+        state.status = "running"
+        state.revision += 1
+        state.outcome = None
+        state.completion_notified = False
+        state.completion = asyncio.Event()
+        state.listener = asyncio.create_task(self._listen_v1(state), name=f"aivela-opencode-v1-{task_id}")
+        return {
+            "task_id": task_id,
+            "status": "running",
+            "resumed": True,
+            "message_id": state.admitted[-1]["id"],
+            "revision": state.revision,
+        }
+
     async def resume(self, task_id: str) -> dict:
         """Local resume: read the history, verify the session, and continue
         only when the last admitted prompt never finished. When the session
         is still working, or already finished/failed, nothing is sent."""
         state = self._state(task_id)
+        if state.use_v1:
+            return await self._resume_v1(task_id, state)
         history = await self.client.history(state.session_id)
         events = [e for e in history if isinstance(e, dict)]
         foreign = [

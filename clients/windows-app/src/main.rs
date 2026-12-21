@@ -1048,6 +1048,7 @@ fn main() {
     let presentation = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&settings));
     let mut interaction = interaction::Interaction::with_settings(presentation.clone());
     let _ = FLOAT_ANCHOR.set(std::sync::Mutex::new(settings.floating_anchor.clone()));
+    let _ = DESKTOP_SLICE.set(std::sync::Mutex::new(serde_json::Value::Null));
     let mut show_feedback = settings.show_screen_feedback;
     let mut last_anchor: Option<(i32, i32)> = None;
 
@@ -1240,7 +1241,31 @@ fn main() {
                             if state.settings.voice_replies && !state.live {
                                 if speaker.is_none() {
                                     match tts::Speaker::new() {
-                                        Ok(sp) => speaker = Some(sp),
+                                        Ok(sp) => {
+                                            let p_tts = proxy.clone();
+                                            sp.set_listener(Box::new(move |st| {
+                                                let ev = match st {
+                                                    tts::TtsState::Playing => SessionEvent::SpeechState {
+                                                        playing: true,
+                                                        interrupted: false,
+                                                    },
+                                                    tts::TtsState::Completed => SessionEvent::SpeechState {
+                                                        playing: false,
+                                                        interrupted: false,
+                                                    },
+                                                    tts::TtsState::Stopped => SessionEvent::SpeechState {
+                                                        playing: false,
+                                                        interrupted: true,
+                                                    },
+                                                    tts::TtsState::Unknown => SessionEvent::SpeechState {
+                                                        playing: false,
+                                                        interrupted: false,
+                                                    },
+                                                };
+                                                let _ = p_tts.send_event(MainMsg::Session(ev));
+                                            }));
+                                            speaker = Some(sp);
+                                        }
                                         Err(e) => state.entry("log", format!("voice replies: {e}")),
                                     }
                                 }
@@ -2168,6 +2193,7 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(stt) = v.get("stt").and_then(Value::as_str) {
         settings.stt = match stt.trim() {
             "" | "off" => "off".into(),
+            "deepseek" => "deepseek:asr".into(),
             "openai" => "openai:gpt-4o-mini-transcribe".into(),
             "deepgram" => "deepgram:nova-3".into(),
             "fake" => "fake:hello from the microphone".into(),

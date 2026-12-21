@@ -504,7 +504,14 @@ async def bootstrap(
                 raise
             rt.client = OpenCodeClient(rt.server.base_url, rt.server.password)
             rt.client.check_version(await rt.client.health())
-            rt.backend = OpenCodeBackend(rt.client)
+            # provider+model selects the v1 tool-capable route (OpenCode
+            # 1.19.6's v2 prompt omits MCP tools; the v1 message route
+            # exposes the restricted desktop MCP tools to the model).
+            rt.backend = OpenCodeBackend(
+                rt.client,
+                provider=settings.provider,
+                model=settings.model,
+            )
         elif settings.opencode_bin:
             rt.note("opencode_bin is set but planner_backend is native: nothing is started")
         # 3b. Controller: one backend, one runtime, one journal, one binding

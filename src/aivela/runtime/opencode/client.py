@@ -192,6 +192,51 @@ class OpenCodeClient:
         """``POST /api/session/{id}/interrupt``: 204 on success."""
         await self._request("POST", f"/session/{session_id}/interrupt")
 
+    # -------------------------------------------------- v1 tool-capable route
+    # The v2 ``/api/session/{id}/prompt`` route in OpenCode 1.19.6 builds the
+    # model tool list from the new ToolRegistry, which omits configured MCP
+    # tools (verified live: /mcp connected, tools/list works, yet the model
+    # never sees them). The v1 session routes use the classic SessionPrompt
+    # service and expose MCP tools to the model, so a desktop task that must
+    # call the restricted MCP server is sent through ``prompt_async`` here.
+    async def prompt_async_v1(
+        self,
+        session_id: str,
+        text: str,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+    ) -> None:
+        """``POST /session/{id}/prompt_async`` (v1, no /api prefix): starts or
+        steers the session's agent loop and returns 204 at once. It exposes
+        configured MCP tools to the model, unlike the v2 prompt route."""
+        if not text.strip():
+            raise ValueError("prompt needs text")
+        parts: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        body: dict[str, Any] = {"parts": parts}
+        if provider and model:
+            body["model"] = {"providerID": provider, "modelID": model}
+        await self._request("POST", f"/session/{session_id}/prompt_async", json_body=body, rooted=False)
+
+    async def messages_v1(self, session_id: str) -> list[dict]:
+        """``GET /session/{id}/message``: the full message list with parts
+        (user/assistant text, reasoning, tool calls and their state)."""
+        payload = await self._request("GET", f"/session/{session_id}/message", rooted=False)
+        if isinstance(payload, list):
+            return [m for m in payload if isinstance(m, dict)]
+        if isinstance(payload, dict) and isinstance(payload.get("data"), list):
+            return [m for m in payload["data"] if isinstance(m, dict)]
+        raise OpenCodeError("messages_v1: unexpected payload")
+
+    async def abort_v1(self, session_id: str) -> None:
+        """``POST /session/{id}/abort`` (v1): abort the running turn."""
+        await self._request("POST", f"/session/{session_id}/abort", rooted=False)
+
+    async def mcp_status(self) -> dict:
+        """``GET /mcp``: configured MCP servers and their connection status."""
+        payload = await self._request("GET", "/mcp", rooted=False)
+        return payload if isinstance(payload, dict) else {}
+
     async def history(self, session_id: str, *, limit: int | None = None) -> list[dict]:
         """``GET /api/session/{id}/history``: the session's durable events.
 

@@ -49,6 +49,32 @@ CAPABILITY_KEYS = ("pause", "resume", "revise", "cancel", "stop_speaking", "targ
 PLANNER_BACKENDS = ("native", "opencode")
 _TRUE = frozenset({"1", "true"})
 
+# Desktop-control instructions for the model running inside OpenCode. The
+# model's only desktop doors are the restricted MCP tools; without this the
+# general coding-agent prompt has no idea what a Freefall command line is.
+DESKTOP_PROMPT = """You are Aivela, a desktop agent controlling this Windows PC through two tools:
+- aivela-desktop_freefall_observe: returns the latest screenshot and the current desktop state.
+- aivela-desktop_freefall_act: runs Freefall command lines on the real desktop. Pass `lines` as a list of strings, one command per string.
+- aivela-desktop_freefall_stop: stops the current task in an emergency.
+Freefall command lines (coordinates are pixels of the screenshot from freefall_observe, origin top-left):
+open "App Name"            open or bring an app to the front
+click X Y [left|right|middle]     double X Y     move X Y
+type "text"                type into the focused field
+press KEY[+KEY]            e.g. press return, press ctrl+s
+scroll X Y DX DY           scroll at X,Y (DY > 0 scrolls down)
+wait MS                    pause (max 10000)
+drag X1 Y1 X2 Y2           drag with the mouse
+say "text"                 brief message for the user
+If the observation lists numbered elements (#1, #2 ...): press #N, click #N, type #N "text", focus #N.
+Rules: use only the tools above (no shell or file tools exist). Start by observing. After acting, observe again to verify the screen really changed before claiming success. Keep each act call to a few lines. Do not send, delete, buy or submit anything the user did not ask for. When the task is done, reply with a short summary and no further tool calls."""
+
+
+def desktop_prompt(text: str, *, mode: str = "", target: str = "") -> str:
+    context = f"Current mode: {mode or 'dry-run'}."
+    if target:
+        context += f" Target app: {target}."
+    return f"{DESKTOP_PROMPT}\n{context}\n\nUser task: {text}"
+
 
 @dataclass(frozen=True)
 class _RuntimeConfig:
@@ -72,6 +98,8 @@ class _RuntimeSlot:
     active: bool = True
     revocation_reason: str | None = None
     secrets: list[str] = field(default_factory=list)
+    ready: asyncio.Event = field(default_factory=asyncio.Event)
+    failed: str | None = None
 
 
 def _flag(name: str) -> bool:
@@ -341,7 +369,15 @@ class RuntimeHook:
                 if int(getattr(task, "revision", -1)) != revision:
                     return False
             settings = getattr(runtime, "settings", None)
-            if settings is not None and getattr(settings, "desktop_state_enabled", False):
+            if (
+                settings is not None
+                and getattr(settings, "desktop_state_enabled", False)
+                and getattr(session, "target_app", None)
+            ):
+                # A bound target app must still be the authorized one. A
+                # full-screen Drive session has no target app (and no element
+                # tables); its actions remain gated by the Session's own
+                # safety gate, mode and fresh-frame checks.
                 desktop = getattr(runtime, "desktop_state", None)
                 if desktop is None or not bool(getattr(desktop, "authorized", False)):
                     return False
@@ -367,10 +403,74 @@ class RuntimeHook:
 
         return local_stop
 
+    def _install_task_router(self, slot: _RuntimeSlot, session) -> None:
+        """Route user tasks through the OpenCode controller as soon as the
+        owner session exists. While the runtime is still starting the
+        submitter waits for it (no silent native-planner fallback); if startup
+        failed it reports the error and declines the task instead of letting
+        the native planner run in OpenCode mode."""
+
+        async def fail_task(sess, text, message: str) -> dict:
+            try:
+                await sess.emit("error", code="task_failed", message=message)
+                await sess.emit(
+                    "task.updated",
+                    task_id=0,
+                    state="stopped",
+                    title=text[:120],
+                    notes=[message],
+                    origin="user",
+                )
+            except Exception:  # noqa: BLE001 - the session may already be gone
+                pass
+            return {"task_id": None, "state": "failed", "error": message}
+
+        async def submitter(sess, text, *, mode=None, decider=None, user=False):
+            if not slot.ready.is_set():
+                try:
+                    await asyncio.wait_for(slot.ready.wait(), timeout=120.0)
+                except TimeoutError:
+                    slot.failed = slot.failed or "OpenCode runtime is still starting"
+                except asyncio.CancelledError:
+                    raise
+            if not slot.active or self._active is not slot or slot.revocation_reason is not None or slot.failed:
+                message = slot.failed or slot.revocation_reason or "OpenCode runtime is not available"
+                return await fail_task(sess, text, message)
+            runtime = slot.runtime
+            controller = getattr(runtime, "controller", None) if runtime is not None else None
+            settings = getattr(runtime, "settings", None) if runtime is not None else None
+            if controller is None or settings is None or getattr(settings, "planner_backend", "native") != "opencode":
+                return await fail_task(sess, text, "OpenCode runtime is not ready")
+            target = getattr(sess, "target_app", None) or ""
+            prompt = desktop_prompt(
+                text,
+                mode=mode or getattr(sess, "mode", ""),
+                target=target if isinstance(target, str) else "",
+            )
+            try:
+                started = await controller.start(prompt, title=text)
+            except Exception as exc:  # noqa: BLE001 - report through the session, never crash it
+                message = " ".join(str(exc).split())[:200] or type(exc).__name__
+                return await fail_task(sess, text, message)
+            return {
+                "task_id": started.get("task_id"),
+                "state": "active",
+                "title": text[:120],
+                "origin": "user" if user else "model",
+            }
+
+        try:
+            session.task_submitter = submitter
+        except Exception:  # noqa: BLE001 - native planner remains available
+            log.warning("could not install the OpenCode task router on this session")
+
     # ------------------------------------------------------------------ close
     async def _close_slot(self, slot: _RuntimeSlot, *, emit_stopped: bool, reason: str) -> None:
         # Revoke first: no authorization survives the moment a close starts.
         slot.active = False
+        if slot.failed is None:
+            slot.failed = reason[:200]
+        slot.ready.set()
         if slot.revocation_reason is None:
             slot.revocation_reason = reason[:200]
         runtime = slot.runtime
@@ -381,6 +481,12 @@ class RuntimeHook:
                     desktop.revoke()
                 except Exception:  # noqa: BLE001
                     pass
+        session = slot.session
+        if session is not None and getattr(session, "task_submitter", None) is not None:
+            try:
+                session.task_submitter = None
+            except Exception:  # noqa: BLE001 - best effort on a closing session
+                pass
         slot.holder["closing"] = True
         slot.holder.pop("runtime", None)
         slot.holder.pop("controller", None)
@@ -449,6 +555,13 @@ class RuntimeHook:
             slot = _RuntimeSlot(generation=generation, session=session, session_id=session_id)
             self._active = slot
             mcp_token = None
+            # OpenCode is the production default. Install the task router
+            # before any startup step so a task submitted while startup is
+            # running (or after it failed) never silently falls through to the
+            # native planner. An explicit native backend keeps the native path.
+            explicit_backend = os.environ.get("FREEFALL_PLANNER_BACKEND", "").strip().lower()
+            if explicit_backend != "native":
+                self._install_task_router(slot, session)
             try:
                 runtime_cfg = _parse_config(self.cfg)
                 mcp_token = _read_mcp_token(ws_port)
@@ -533,6 +646,7 @@ class RuntimeHook:
                     "token": task_control.token,
                     "origin": session_id,
                 }
+                slot.ready.set()
                 await session.emit(
                     "runtime.ready",
                     generation=generation,
@@ -542,6 +656,8 @@ class RuntimeHook:
                 )
                 return
             except asyncio.CancelledError:
+                slot.failed = "startup cancelled"
+                slot.ready.set()
                 if self._active is slot:
                     self._active = None
                 await self._close_slot(slot, emit_stopped=True, reason="startup cancelled")
@@ -551,6 +667,8 @@ class RuntimeHook:
                     self._active = None
                 secrets = _secrets_for(slot, [mcp_token] if mcp_token else None)
                 reason = _safe_reason(exc, secrets)
+                slot.failed = reason
+                slot.ready.set()
                 await self._close_slot(slot, emit_stopped=True, reason=reason)
                 log.warning("runtime hook generation %s failed: %s", generation, reason)
 

@@ -219,10 +219,14 @@ real DeepSeek tool call through the restricted MCP server + fake brain
 succeeded there. `GET /experimental/tool?provider=...&model=...` also omits
 MCP tools.
 
-With the restricted config, disabled builtin tools such as `bash` are still
-named in the v2 model tool list, but execution is denied (`session.next.tool.failed`:
-"Unable to execute command ...") by the `permission` deny rules; keep both
-`tools` and `permission` closed.
+With the restricted config, builtin tool ids are still named in the v2 model
+tool list even when `tools` sets them false, but the `permission` deny rules
+block execution (verified live: `bash` -> "Unable to execute command ...",
+`read` -> "Unable to read ..."). `opencode_restriction_config` therefore
+sets both the `tools` map and `permission: deny` for shell/bash, write/edit/
+apply_patch, read/glob/grep/list, webfetch/websearch, todo, task, skill and
+question, and `assert_restricted` refuses any of those reopened or any
+`allow` rule. Keep both closed on any newer OpenCode build too.
 
 This is an OpenCode 1.19.6 v2 limitation to decide on before production
 relies on MCP tools through `/api/session/{id}/prompt` (use a supported v2
