@@ -63,6 +63,7 @@ DESKTOP_OPS = (
     "desktop_wait",
     "desktop_subscribe",
     "desktop_batch",
+    "desktop_annotate",
 )
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
@@ -142,10 +143,16 @@ class TaskControlServer:
         self._seq = 0
         self._watch: deque = deque(maxlen=WATCH_MAX)
         self._pause_window: dict[str, str] = {}
+        # Structured (V2) pause state: the model window a pause was taken on.
+        self._pause_window_model: dict[str, str] = {}
         # Incremental watch state: the last follow resolution per annotation
         # and the last desktop fingerprint; changes become bounded events.
         self._follow_state: dict[str, dict] = {}
         self._desktop_last = self._desktop_fingerprint()
+        # V2 presentation/state cursors (events since last watch call).
+        self._cu_presentation_seq = 0
+        self._cu_desktop_rev = None
+        self._cu_scope_gen = None
 
     # ------------------------------------------------------------------- life
     async def start(self) -> "TaskControlServer":
@@ -191,7 +198,15 @@ class TaskControlServer:
         if recovery is not None:
             self.recovery = recovery
         if computer_use is not None:
+            changed_cu = self.computer_use is not computer_use
             self.computer_use = computer_use
+            if changed_cu:
+                try:
+                    self._cu_presentation_seq = self.computer_use.presentation.latest_seq()
+                    self._cu_desktop_rev = int(getattr(self.computer_use.env, "desktop_revision", 0) or 0)
+                    self._cu_scope_gen = int(getattr(self.computer_use.env, "scope_generation", 0) or 0)
+                except Exception:  # noqa: BLE001
+                    self._cu_presentation_seq = 0
         if desktop_state is not None:
             changed = self.desktop_state is not desktop_state
             self.desktop_state = desktop_state
@@ -477,6 +492,34 @@ class TaskControlServer:
             "steps": steps,
             "desktop": view,
         }
+        if self.computer_use is not None:
+            try:
+                value["computer_use"] = {
+                    "enabled": True,
+                    "desktop_revision": int(getattr(self.computer_use.env, "desktop_revision", 0) or 0),
+                    "scope_generation": int(getattr(self.computer_use.env, "scope_generation", 0) or 0),
+                    "windows": self.computer_use.env.window_index(),
+                }
+            except Exception:  # noqa: BLE001
+                value["computer_use"] = {"enabled": True}
+        if self.recovery is not None:
+            try:
+                unfinished = self.recovery.unfinished()
+                value["recovery"] = {
+                    "unfinished": [
+                        {
+                            "task_id": entry.get("task_id"),
+                            "actions": [
+                                {k: a.get(k) for k in ("action_id", "operation", "status")}
+                                for a in entry.get("actions", [])
+                            ],
+                        }
+                        for entry in unfinished
+                    ],
+                    "options": ["verify", "resume", "discard"],
+                }
+            except Exception:  # noqa: BLE001
+                pass
         if not authorized:
             return value
         # The target is only described while a target is actually authorized:
@@ -629,10 +672,43 @@ class TaskControlServer:
         except KeyError:
             raise ActionRefused("target or last action not verified") from None
         desktop = self.desktop_state
+        gateway = self.computer_use
         target_ok = False
         if desktop is not None and desktop.authorized and desktop.scope is not None:
             # The window the pause was taken on must still be the bound one.
             target_ok = self._pause_window.get(task_id) == desktop.scope.window.key()
+        if gateway is not None:
+            # V2 verify-then-resume: read the actual desktop again instead of
+            # replaying the old plan. The previous target window must still be
+            # observable and fresh; a changed state revision is reported but
+            # does not by itself block resume (the model re-plans from it).
+            from freefall.computer_use.gateway import TaskContext
+
+            remembered = self._pause_window_model.get(task_id)
+            binding = self.bindings.binding_for_task(task_id) if self.bindings is not None else None
+            ctx = TaskContext(
+                task_id=task_id,
+                task_revision=int(state.revision),
+                origin=binding.origin if binding is not None else self.origin,
+                attempt_id=binding.attempt_id if binding is not None else None,
+                scope_generation=binding.scope_generation if binding is not None else None,
+            )
+            structured_ok = False
+            try:
+                if remembered and remembered in gateway.env.windows:
+                    view = await gateway.observe(ctx, window_id=remembered, limit=5)
+                    tv = view.get("task_view") if isinstance(view, dict) else None
+                    structured_ok = isinstance(tv, dict) and tv.get("window_status") == "fresh"
+                else:
+                    listed = await gateway.list_windows(ctx)
+                    rows = listed.get("windows", []) if isinstance(listed, dict) else []
+                    structured_ok = any(r.get("status") in ("fresh", "unknown") for r in rows)
+            except Exception:  # noqa: BLE001 - an unreadable desktop verifies nothing
+                structured_ok = False
+            if desktop is None or not desktop.authorized or desktop.scope is None:
+                target_ok = structured_ok
+            else:
+                target_ok = target_ok and structured_ok
         last_action_ok = self._last_action_ok(task_id)
         if not (target_ok and last_action_ok):
             raise ActionRefused("target or last action not verified")
@@ -665,6 +741,18 @@ class TaskControlServer:
             self._pause_window[task_id] = desktop.scope.window.key()
         else:
             self._pause_window.pop(task_id, None)
+        gateway = self.computer_use
+        if gateway is not None:
+            try:
+                active = gateway.env.active_window or next(iter(gateway.env.windows), None)
+                if active:
+                    self._pause_window_model[task_id] = active
+                else:
+                    self._pause_window_model.pop(task_id, None)
+            except Exception:  # noqa: BLE001
+                self._pause_window_model.pop(task_id, None)
+        else:
+            self._pause_window_model.pop(task_id, None)
 
     def _record(self, kind: str, task_id: str, state, previous: str) -> None:
         """One counter step per control op; a watch event only when the phase
@@ -672,6 +760,16 @@ class TaskControlServer:
         self._seq += 1
         if state.status == previous:
             return
+        if self.computer_use is not None:
+            try:
+                self.computer_use.presentation.task_phase(
+                    task_id=task_id,
+                    task_revision=int(state.revision),
+                    phase=state.status,
+                    label=None,
+                )
+            except Exception:  # noqa: BLE001
+                pass
         view = self._task_view(task_id, state) if self.controller is not None else None
         self._watch.append(
             {
@@ -797,9 +895,45 @@ class TaskControlServer:
             )
             self._emit_follow(removal)
 
+    def _sync_computer_use_watch(self) -> None:
+        """Bounded watch events from the structured gateway: trusted
+        presentation events (action feedback, annotations, phases) and a
+        compact window index whenever the structured desktop state changed."""
+        gateway = self.computer_use
+        if gateway is None:
+            return
+        try:
+            hub = gateway.presentation
+            for event in hub.events_since(self._cu_presentation_seq):
+                seq = int(event.get("seq", 0) or 0)
+                if seq > self._cu_presentation_seq:
+                    self._cu_presentation_seq = seq
+                self._append_watch({"kind": str(event.get("kind") or "presentation"), "presentation": event})
+            for event in hub.expire():
+                seq = int(event.get("seq", 0) or 0)
+                if seq > self._cu_presentation_seq:
+                    self._cu_presentation_seq = seq
+                self._append_watch({"kind": str(event.get("kind") or "presentation"), "presentation": event})
+            rev = int(getattr(gateway.env, "desktop_revision", 0) or 0)
+            scope_gen = int(getattr(gateway.env, "scope_generation", 0) or 0)
+            if rev != self._cu_desktop_rev or scope_gen != self._cu_scope_gen:
+                self._cu_desktop_rev = rev
+                self._cu_scope_gen = scope_gen
+                self._append_watch(
+                    {
+                        "kind": "computer_use",
+                        "desktop_revision": rev,
+                        "scope_generation": scope_gen,
+                        "windows": gateway.env.window_index(),
+                    }
+                )
+        except Exception:  # noqa: BLE001 - a bad gateway must not break watch
+            return
+
     def _sync_watch(self) -> None:
         self._sync_desktop_watch()
         self._sync_follow_watch()
+        self._sync_computer_use_watch()
 
     def _watch_since(self, request: dict) -> dict:
         since = request.get("since", 0)
@@ -872,14 +1006,22 @@ class TaskControlServer:
         gateway = self.computer_use
         if gateway is None:
             raise ActionRefused("computer use is not enabled in this runtime")
-        pair = self.bindings.active(origin) if self.bindings is not None else None
-        if pair is None:
+        binding = self.bindings.binding(origin) if self.bindings is not None else None
+        if binding is None:
             raise NoActiveTask("no active task is bound to this session")
+        if op in ("desktop_act", "desktop_batch") and binding.frozen:
+            raise ActionRefused("this task attempt is frozen; writes are not permitted")
         from freefall.computer_use.contracts import ComputerUseError
         from freefall.computer_use.gateway import TaskContext
 
-        task_id, revision = pair
-        ctx = TaskContext(task_id=task_id, task_revision=int(revision), origin=origin)
+        task_id, revision = binding.task_id, binding.task_revision
+        ctx = TaskContext(
+            task_id=task_id,
+            task_revision=int(revision),
+            origin=origin,
+            attempt_id=binding.attempt_id,
+            scope_generation=binding.scope_generation,
+        )
         try:
             if op == "desktop_list":
                 return await gateway.list_windows(ctx)
@@ -934,6 +1076,18 @@ class TaskControlServer:
                     ctx,
                     actions=request.get("actions") if isinstance(request.get("actions"), list) else [],
                     stop_on_failure=bool(request.get("stop_on_failure", True)),
+                )
+            if op == "desktop_annotate":
+                return await gateway.annotate(
+                    ctx,
+                    op=request.get("op") or "upsert",
+                    annotation_id=request.get("annotation_id"),
+                    entity_id=request.get("entity_id"),
+                    kind=request.get("kind") or "outline",
+                    style=request.get("style") or "accent",
+                    label=request.get("label"),
+                    follow=bool(request.get("follow", False)),
+                    ttl_ms=request.get("ttl_ms"),
                 )
             raise PermissionDenied(f"unknown desktop op {op!r}")
         except ComputerUseError as exc:

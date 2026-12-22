@@ -51,6 +51,7 @@ STRUCTURED_TOOLS = (
     "desktop_wait",
     "desktop_subscribe",
     "desktop_batch",
+    "desktop_annotate",
 )
 STRUCTURED_TOOL_KEYS = {
     "desktop_list": frozenset(),
@@ -64,6 +65,9 @@ STRUCTURED_TOOL_KEYS = {
     "desktop_wait": frozenset({"window_id", "expect", "timeout_ms"}),
     "desktop_subscribe": frozenset({"entity_id", "fields", "ttl_ms"}),
     "desktop_batch": frozenset({"actions", "stop_on_failure"}),
+    "desktop_annotate": frozenset(
+        {"op", "annotation_id", "entity_id", "kind", "style", "label", "follow", "ttl_ms"}
+    ),
 }
 # Safety-only: it reduces what the task can do, never more.
 SAFETY_TOOLS = ("freefall_stop",)
@@ -230,6 +234,28 @@ class ToolPolicy:
             if fields is not None and (not isinstance(fields, list) or len(fields) > 8):
                 raise PermissionDenied("fields must be a short list of field names")
             integer(args.get("ttl_ms"), "ttl_ms", 1000, 600000)
+        elif name == "desktop_annotate":
+            op = args.get("op", "upsert")
+            if op not in ("upsert", "remove", "clear"):
+                raise PermissionDenied("annotate op must be upsert, remove or clear")
+            short(args.get("annotation_id"), "annotation_id")
+            short(args.get("entity_id"), "entity_id")
+            kind = args.get("kind", "outline")
+            if kind not in ("outline", "highlight", "pointer", "arrow", "text", "region"):
+                raise PermissionDenied("annotate kind must be outline, highlight, pointer, arrow, text or region")
+            style = args.get("style", "accent")
+            if style not in ("accent", "info", "success", "warning", "danger"):
+                raise PermissionDenied("annotate style must be accent, info, success, warning or danger")
+            label = args.get("label")
+            if label is not None and (not isinstance(label, str) or len(label) > 240):
+                raise PermissionDenied("label must be a string of at most 240 characters")
+            if "follow" in args and not isinstance(args["follow"], bool):
+                raise PermissionDenied("follow must be a boolean")
+            integer(args.get("ttl_ms"), "ttl_ms", 500, 8000)
+            if op == "upsert" and not args.get("entity_id"):
+                raise PermissionDenied("annotate upsert needs entity_id")
+            if op == "remove" and not args.get("annotation_id"):
+                raise PermissionDenied("annotate remove needs annotation_id")
         elif name == "desktop_batch":
             actions = args.get("actions")
             if not isinstance(actions, list) or not 1 <= len(actions) <= 8:
@@ -444,9 +470,26 @@ def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
             args["stop_on_failure"] = stop_on_failure
         return await _structured_call(pipeline, "desktop_batch", args)
 
+    async def desktop_annotate(
+        op: str = "upsert",
+        entity_id: str | None = None,
+        annotation_id: str | None = None,
+        kind: str = "outline",
+        style: str = "accent",
+        label: str | None = None,
+        follow: bool | None = None,
+        ttl_ms: int | None = None,
+    ) -> dict:
+        """Show a short plain-text annotation on an authorized real entity (outline, highlight, pointer, arrow, text or region) so the user can see where you mean. Pass the entity_id from observe; the system derives its position and follows it when follow=true. This is guidance only, never a confirmation and never an action."""
+        args = {k: v for k, v in {
+            "op": op, "entity_id": entity_id, "annotation_id": annotation_id, "kind": kind,
+            "style": style, "label": label, "follow": follow, "ttl_ms": ttl_ms,
+        }.items() if v is not None}
+        return await _structured_call(pipeline, "desktop_annotate", args)
+
     for fn in (
         desktop_list, desktop_observe, desktop_read, desktop_find, desktop_act,
-        desktop_verify, desktop_wait, desktop_subscribe, desktop_batch,
+        desktop_verify, desktop_wait, desktop_subscribe, desktop_batch, desktop_annotate,
     ):
         m.add_tool(fn)
 

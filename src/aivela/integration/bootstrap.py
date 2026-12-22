@@ -381,10 +381,43 @@ async def _cleanup_partial(rt: Runtime) -> None:
         rt.mcp_config = None
 
 
+def _journal_prepare(journal):
+    """Write-ahead journal boundary for structured actions (R1 P0).
+
+    Called inside the gateway's machine lease and target lock immediately
+    before ``driver.invoke``. The prepared and executing records must be
+    durably committed first; any journal error propagates to the gateway,
+    which refuses the action without dispatching it (journal failure = no
+    write)."""
+
+    def prepare(record: dict) -> None:
+        if journal is None or not isinstance(record, dict):
+            return
+        action_id = str(record.get("action_id") or "")[:64]
+        task_id = str(record.get("task_id") or "")[:64]
+        if not action_id or not task_id:
+            raise RuntimeError("an action needs an action_id and task_id for the journal")
+        journal.require_migrated()
+        revision = int(record.get("task_revision") or 0)
+        # Duplicate delivery of the same action id must not insert twice.
+        if journal.action(action_id) is None:
+            journal.record_prepared(
+                action_id,
+                task_id,
+                revision,
+                f"desktop:{record.get('action')}",
+                record.get("entity_id"),
+                {"count": 1},
+            )
+        journal.mark_executing(action_id)
+
+    return prepare
+
+
 def _journal_action_sink(journal):
-    """Record one structured gateway action in the same TaskJournal the legacy
-    path uses. Only actions that were actually sent reach here; verification
-    counts come from the read-back the gateway performed."""
+    """Terminal outcome of one structured gateway action in the same
+    TaskJournal the legacy path uses. Never raises: the durable pre-dispatch
+    boundary above is what protects the write."""
 
     def sink(record: dict) -> None:
         if journal is None or not isinstance(record, dict):
@@ -395,23 +428,25 @@ def _journal_action_sink(journal):
             return
         try:
             revision = int(record.get("task_revision") or 0)
-            journal.record_prepared(
-                action_id,
-                task_id,
-                revision,
-                f"desktop:{record.get('action')}",
-                record.get("entity_id"),
-                {"count": 1},
-            )
-            journal.mark_executing(action_id)
             status = record.get("status")
+            reason = str(record.get("reason") or "")[:200]
+            if journal.action(action_id) is None:
+                # Defensive: a terminal record without a prepared row (e.g.
+                # a call that was refused before dispatch) is still recorded
+                # honestly as failed, never as verified.
+                journal.record_prepared(
+                    action_id, task_id, revision, f"desktop:{record.get('action')}",
+                    record.get("entity_id"), {"count": 1},
+                )
             if status == "verified":
                 journal.mark_succeeded(action_id, {"result_count": 1})
                 journal.mark_verified(action_id, {"done": True, "source": "native_readback"})
             elif status == "failed":
-                journal.mark_failed(action_id, {"error": str(record.get("reason") or "verification unsatisfied")[:200]})
+                journal.mark_failed(action_id, {"error": reason or "verification unsatisfied"})
+            elif status in ("refused", "stale", "ambiguous", "needs_confirmation"):
+                journal.mark_failed(action_id, {"error": reason or status, "status": status})
             else:
-                journal.mark_unknown(action_id, "sent, result unverified")
+                journal.mark_unknown(action_id, reason or "sent, result unverified")
         except Exception:  # noqa: BLE001 - an audit write must not break the action result
             pass
 
@@ -443,6 +478,7 @@ async def bootstrap(
     recovery_evidence: dict | None = None,
     computer_use_driver=None,
     computer_use_window_allowed=None,
+    authorize_write=None,
 ) -> Runtime:
     """Wire the runtime. Every step is optional and independent; the native
     planner needs nothing but a Session and still works when all else fails.
@@ -548,12 +584,15 @@ async def bootstrap(
             gateway = ComputerUseGateway(
                 driver,
                 authorize=policy.authorize,
+                authorize_write=authorize_write,
                 window_allowed=policy.window_allowed,
+                on_prepare=_journal_prepare(rt.journal),
                 on_action=_journal_action_sink(rt.journal),
                 session_label=expected_session or "aivela",
                 allow_batch=True,
             )
             await gateway.start()
+            gateway.start_refresh()
             rt.computer_use = gateway
             rt.cua_driver = driver
             rt.note(f"computer use: structured driver {getattr(driver, 'generation', '')}")
@@ -631,6 +670,10 @@ async def bootstrap(
             )
         elif rt.tasks is not None:
             rt.note("task control is limited to direct writes: no OpenCode backend for delegated tasks")
+        if rt.controller is not None and rt.computer_use is not None:
+            # Task end/cancel/stop drops structured subscriptions and annotations
+            # and wakes the refresh coordinator; nothing keeps polling after it.
+            rt.controller.on_terminal = lambda task_id: rt.computer_use.clear_task(task_id)
         # 3c. Recovery: classify what the restart found. Options only; nothing is
         # re-run without the user confirming one.
         if rt.journal is not None:

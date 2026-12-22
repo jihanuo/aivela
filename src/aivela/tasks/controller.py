@@ -134,6 +134,10 @@ class TaskController:
         self.origin = origin
         self.states: dict[str, ControlState] = {}
         self._completion_waiters: dict[str, list[asyncio.Future]] = {}
+        # Optional trusted hook for resources owned outside the controller
+        # (structured gateway subscriptions, scope fences); called when a task
+        # enters a terminal state.
+        self.on_terminal = None
 
     # ------------------------------------------------------------------ start
     async def start(
@@ -195,10 +199,17 @@ class TaskController:
             }.get(status, state.result_summary)
         if state.errors:
             state.last_error = state.errors[-1]
-        if status in TERMINAL and previous not in TERMINAL and self.bindings is not None:
-            # The task ended: its MCP origin has no active write task any more,
-            # so late requests are refused instead of attaching to a new task.
-            self.bindings.release(state.task_id)
+        if status in TERMINAL and previous not in TERMINAL:
+            if self.bindings is not None:
+                # The task ended: its MCP origin has no active write task any
+                # more, so late requests are refused instead of attaching to a
+                # new task.
+                self.bindings.release(state.task_id)
+            if callable(self.on_terminal):
+                try:
+                    self.on_terminal(state.task_id)
+                except Exception as exc:  # noqa: BLE001 - cleanup must not break control
+                    state.errors.append(f"terminal cleanup: {exc}"[:200])
         try:
             self.runtime.update(state.task_id, state.revision, status="running" if status == RUNNING else status)
         except KeyError:
@@ -281,6 +292,10 @@ class TaskController:
         if state.status in TERMINAL:
             return state.snapshot()
         self._set(state, PAUSING)
+        if self.bindings is not None:
+            # Withdraw the current attempt at once: a desktop request waiting
+            # on the machine lease re-checks this binding before dispatch.
+            self.bindings.freeze(task_id)
         if not await self._wait_writer(task_id, self.pause_grace_s):
             # Still acting after the grace period: a controlled interrupt of
             # the backend turn, then wait for the action to let go.
@@ -310,10 +325,11 @@ class TaskController:
         if self.journal is not None:
             self.journal.add_revision(task_id, state.revision, state.constraints, reason)
         self.runtime.update(task_id, state.revision, status=UPDATING)
-        if self.bindings is not None and self.origin is not None:
-            # The revision the dispatch may use moves with the task; an old
-            # request keeps the old revision and is refused, never re-labelled.
-            self.bindings.bind(self.origin, task_id, state.revision)
+        if self.bindings is not None:
+            # Freeze the old attempt while the plan is revised. No new binding
+            # exists until the new plan is confirmed, so a request that was
+            # queued for the old revision cannot be re-labelled as the new one.
+            self.bindings.freeze(task_id)
         # The action in flight is checked; nothing new dispatches while frozen.
         await self._wait_writer(task_id, self.pause_grace_s)
         try:
@@ -335,6 +351,10 @@ class TaskController:
         state.plan_confirmed = bool(plan_ok)
         if plan_ok:
             self._set(state, RUNNING)
+            if self.bindings is not None and self.origin is not None:
+                # A confirmed new plan starts a fresh write attempt at the new
+                # revision; the frozen attempt stays invalid.
+                self.bindings.bind(self.origin, task_id, state.revision)
         else:
             # Not safe: stay frozen; the user is told and decides.
             if note:
@@ -359,8 +379,11 @@ class TaskController:
             return {**state.snapshot(), "resumed": False}
         self._set(state, RUNNING)
         if self.bindings is not None and self.origin is not None:
-            # resume may have started a fresh turn and bumped the revision.
-            self.bindings.bind(self.origin, task_id, self.runtime.get(task_id).revision)
+            # Resume starts a new attempt at the current revision; the paused
+            # attempt stays frozen so a delayed old request cannot write.
+            revision = self.runtime.get(task_id).revision
+            state.revision = max(state.revision, int(revision))
+            self.bindings.bind(self.origin, task_id, state.revision)
         return {**state.snapshot(), "resumed": True, "backend": result}
 
     # ----------------------------------------------------------------- cancel
