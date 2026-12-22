@@ -116,6 +116,24 @@ function generalPaneHtml(s, ds) {
         <option value="dark"${theme === 'dark' ? ' selected' : ''}>${esc(t('set.themeDark'))}</option>
       </select>
     </div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.material'))}</b><small>${esc(t('set.materialHint'))}</small></div>
+      <select id="stMaterial" style="max-width:160px">
+        <option value="auto"${(ds.material || 'auto') === 'auto' ? ' selected' : ''}>${esc(t('set.materialAuto'))}</option>
+        <option value="acrylic"${ds.material === 'acrylic' ? ' selected' : ''}>${esc(t('set.materialAcrylic'))}</option>
+        <option value="mica"${ds.material === 'mica' ? ' selected' : ''}>${esc(t('set.materialMica'))}</option>
+        <option value="tint"${ds.material === 'tint' ? ' selected' : ''}>${esc(t('set.materialTint'))}</option>
+        <option value="solid"${ds.material === 'solid' ? ' selected' : ''}>${esc(t('set.materialSolid'))}</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <div class="copy"><b>${esc(t('set.feedback'))}</b><small>${esc(t('set.feedbackHint'))}</small></div>
+      <select id="stFeedback" style="max-width:190px">
+        <option value="quiet"${(ds.feedback_mode || 'collaborative') === 'quiet' ? ' selected' : ''}>${esc(t('set.feedbackQuiet'))}</option>
+        <option value="collaborative"${(ds.feedback_mode || 'collaborative') === 'collaborative' ? ' selected' : ''}>${esc(t('set.feedbackCollaborative'))}</option>
+        <option value="guided"${ds.feedback_mode === 'guided' ? ' selected' : ''}>${esc(t('set.feedbackGuided'))}</option>
+      </select>
+    </div>
     ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
     <div class="hint-box">${esc(t('set.general.hintBox'))}</div>`;
 }
@@ -357,6 +375,8 @@ function collectSettings() {
     theme: val('stTheme', ds.theme),
     language: val('stLanguage', s.language || currentLanguageSetting()),
     reduced_motion: chk('stReduced', ds.reduced_motion),
+    material: val('stMaterial', ds.material || 'auto'),
+    feedback_mode: val('stFeedback', ds.feedback_mode || 'collaborative'),
     mode: modeChoice,
     private_app: privateChoice,
   };

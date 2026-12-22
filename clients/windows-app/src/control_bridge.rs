@@ -245,6 +245,106 @@ fn target_annotation(status: &Value) -> Option<Value> {
     }))
 }
 
+fn target_rect_of(pres: &Value) -> Option<Value> {
+    let target = pres.get("target")?;
+    if target.get("visible").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let rect = target.get("rect")?.as_object()?;
+    let x = rect.get("x")?.as_i64()?;
+    let y = rect.get("y")?.as_i64()?;
+    let w = rect.get("w")?.as_i64()?;
+    let h = rect.get("h")?.as_i64()?;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    Some(json!({"x": x, "y": y, "w": w, "h": h}))
+}
+
+/// Translate one trusted presentation event (from the structured runtime's
+/// `watch` stream) into the overlay command the UI understands. Action
+/// feedback is automatic: the model never draws these itself. Invisible
+/// targets produce no overlay geometry (the task pill still shows status).
+pub fn presentation_overlay_command(kind: &str, pres: &Value) -> Option<Value> {
+    let seq = pres.get("seq").and_then(Value::as_u64).unwrap_or(0);
+    let generation = pres.get("session_generation").and_then(Value::as_u64).unwrap_or(0);
+    let label = pres
+        .get("presentation")
+        .and_then(|p| p.get("label"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let ttl = pres
+        .get("presentation")
+        .and_then(|p| p.get("ttl_ms"))
+        .and_then(Value::as_u64)
+        .unwrap_or(900)
+        .clamp(100, 8000);
+    match kind {
+        "action.started" | "action.result" => {
+            let action_id = pres
+                .get("action_id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())?;
+            let id = format!("action-{action_id}");
+            if kind == "action.result" {
+                let outcome = pres.get("outcome").and_then(Value::as_str).unwrap_or("");
+                if outcome == "verified" {
+                    let rect = target_rect_of(pres)?;
+                    return Some(json!({
+                        "op": "upsert", "annotation_id": id, "rect": rect,
+                        "label": label, "style": "success", "kind": "outline",
+                        "ttl_ms": ttl.min(1200), "generation": generation, "seq": seq,
+                        "category": "action"
+                    }));
+                }
+                let style = if outcome == "failed" { "danger" } else { "warning" };
+                let Some(rect) = target_rect_of(pres) else {
+                    return Some(json!({"op": "remove", "annotation_id": id, "category": "action"}));
+                };
+                return Some(json!({
+                    "op": "upsert", "annotation_id": id, "rect": rect,
+                    "label": label, "style": style, "kind": "outline",
+                    "ttl_ms": ttl.max(1200), "generation": generation, "seq": seq,
+                    "category": "action"
+                }));
+            }
+            let rect = target_rect_of(pres)?;
+            Some(json!({
+                "op": "upsert", "annotation_id": id, "rect": rect,
+                "label": label, "style": "accent", "kind": "pointer",
+                "ttl_ms": ttl, "generation": generation, "seq": seq,
+                "category": "action"
+            }))
+        }
+        "annotation.upsert" => {
+            let ann = pres.get("annotation")?;
+            let id = ann.get("annotation_id").and_then(Value::as_str)?;
+            let rect = ann.get("rect")?.clone();
+            Some(json!({
+                "op": "upsert", "annotation_id": id, "rect": rect,
+                "label": ann.get("label").cloned().unwrap_or(Value::Null),
+                "style": ann.get("style").cloned().unwrap_or(json!("accent")),
+                "kind": ann.get("kind").cloned().unwrap_or(json!("outline")),
+                "ttl_ms": ann.get("ttl_ms").cloned().unwrap_or(json!(4000)),
+                "generation": ann.get("generation").cloned().unwrap_or(Value::from(generation)),
+                "seq": ann.get("seq").cloned().unwrap_or(Value::from(seq)),
+                "category": "annotation"
+            }))
+        }
+        "annotation.remove" => {
+            let id = pres.get("annotation_id").and_then(Value::as_str)?;
+            Some(json!({"op": "remove", "annotation_id": id, "category": "annotation"}))
+        }
+        "annotation.clear" | "scope.reset" => Some(json!({
+            "op": "clear",
+            "generation": pres.get("scope_generation").and_then(Value::as_u64).unwrap_or(generation),
+            "seq": seq,
+            "category": "system"
+        })),
+        _ => None,
+    }
+}
+
 impl Bridge {
     /// Start the bridge worker and poller. The worker owns the receiver of
     /// forwarded task controls; the poller waits for `runtime.ready` updates
@@ -381,11 +481,14 @@ impl Bridge {
                     let mut last_task_key: Option<ExternalTask> = None;
                     let mut last_watch_seq: u64 = 0;
                     let mut last_annotation: Option<String> = None;
+                    let mut last_pres_generation: u64 = 0;
                     let mut failed = false;
                     let mut active = false;
                     let mut next_poll = Instant::now();
 
-                    let publish_failure = |session_tx: &Sender<UiCommand>, last_annotation: &mut Option<String>| {
+                    let publish_failure = |session_tx: &Sender<UiCommand>,
+                                           last_annotation: &mut Option<String>,
+                                           pres_generation: u64| {
                         let _ = session_tx.send(UiCommand::PublishTask(None));
                         let _ = session_tx.send(UiCommand::PublishCapabilities(Capabilities::NONE));
                         if let Some(id) = last_annotation.take() {
@@ -394,6 +497,14 @@ impl Bridge {
                                 update: None,
                             });
                         }
+                        // Clear every overlay annotation of the lost runtime
+                        // generation (no stale feedback survives a disconnect).
+                        let _ = session_tx.send(UiCommand::PublishPresentation(json!({
+                            "op": "clear",
+                            "generation": pres_generation,
+                            "seq": u64::MAX,
+                            "category": "system"
+                        })));
                     };
 
                     while !stop.load(Ordering::Relaxed) {
@@ -420,6 +531,7 @@ impl Bridge {
                                     last_caps = None;
                                     last_task_key = None;
                                     last_watch_seq = 0;
+                                    last_pres_generation = 0;
                                     failed = false;
                                     active = false;
                                     next_poll = Instant::now();
@@ -448,7 +560,7 @@ impl Bridge {
                                     last_watch_seq = 0;
                                     active = false;
                                     failed = false;
-                                    publish_failure(&session_tx, &mut last_annotation);
+                                    publish_failure(&session_tx, &mut last_annotation, last_pres_generation);
                                     // Worker clears its own external_task on
                                     // runtime.stopped as well; a duplicate
                                     // PublishTask(None) is harmless.
@@ -584,7 +696,18 @@ impl Bridge {
                                                             });
                                                         }
                                                     }
-                                                    _ => {}
+                                                    maybe_kind => {
+                                                        if let Some(pres) = ev.get("presentation") {
+                                                            if let Some(pres_gen) = pres.get("session_generation").and_then(Value::as_u64) {
+                                                                last_pres_generation = last_pres_generation.max(pres_gen);
+                                                            }
+                                                            if let Some(kind) = maybe_kind
+                                                                && let Some(cmd) = presentation_overlay_command(kind, pres)
+                                                            {
+                                                                let _ = session_tx.send(UiCommand::PublishPresentation(cmd));
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -606,7 +729,7 @@ impl Bridge {
                                     last_caps = Some(Capabilities::NONE);
                                     last_task_key = None;
                                     active = false;
-                                    publish_failure(&session_tx, &mut last_annotation);
+                                    publish_failure(&session_tx, &mut last_annotation, last_pres_generation);
                                 }
                             }
                         }
@@ -694,5 +817,50 @@ mod tests {
             "target": {"valid": true, "rect": [10, 20, 0, 40]}
         });
         assert!(target_annotation(&misshapen).is_none());
+    }
+
+    #[test]
+    fn presentation_events_translate_to_bounded_overlay_commands() {
+        let started = json!({
+            "kind": "action.started", "seq": 7, "session_generation": 4,
+            "action_id": "act_1",
+            "target": {"entity_id": "el_1", "window_id": "win_1", "state_revision": 3,
+                       "rect": {"x": 10, "y": 20, "w": 80, "h": 30}, "coordinate_space": "global_physical_px", "visible": true},
+            "presentation": {"label": "正在填写", "ttl_ms": 900}
+        });
+        let cmd = presentation_overlay_command("action.started", &started).unwrap();
+        assert_eq!(cmd["op"], "upsert");
+        assert_eq!(cmd["annotation_id"], "action-act_1");
+        assert_eq!(cmd["kind"], "pointer");
+        assert_eq!(cmd["category"], "action");
+        assert_eq!(cmd["generation"], 4);
+        assert_eq!(cmd["seq"], 7);
+        assert_eq!(cmd["rect"]["w"], 80);
+        let mut hidden = started.clone();
+        hidden["target"]["visible"] = json!(false);
+        assert!(presentation_overlay_command("action.started", &hidden).is_none());
+        let mut verified = started.clone();
+        verified["kind"] = json!("action.result");
+        verified["outcome"] = json!("verified");
+        let cmd = presentation_overlay_command("action.result", &verified).unwrap();
+        assert_eq!(cmd["style"], "success");
+        assert_eq!(cmd["kind"], "outline");
+        let mut failed = verified.clone();
+        failed["outcome"] = json!("failed");
+        assert_eq!(presentation_overlay_command("action.result", &failed).unwrap()["style"], "danger");
+        let mut missing = failed.clone();
+        missing["target"]["rect"] = Value::Null;
+        assert_eq!(presentation_overlay_command("action.result", &missing).unwrap()["op"], "remove");
+        let ann = json!({
+            "kind": "annotation.upsert", "seq": 9, "session_generation": 4,
+            "annotation": {"annotation_id": "ann-el_1", "rect": {"x": 1, "y": 2, "w": 30, "h": 40},
+                           "label": "可能有问题", "style": "warning", "kind": "arrow", "ttl_ms": 4000,
+                           "generation": 4, "seq": 9}
+        });
+        let cmd = presentation_overlay_command("annotation.upsert", &ann).unwrap();
+        assert_eq!(cmd["kind"], "arrow");
+        assert_eq!(cmd["label"], "可能有问题");
+        assert_eq!(cmd["category"], "annotation");
+        assert_eq!(presentation_overlay_command("unknown.kind", &ann), None);
     }
 }

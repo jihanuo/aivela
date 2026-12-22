@@ -1,0 +1,1335 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aivela Floating</title>
+<!-- FF_STYLE_BEGIN --><style>
+/* Aivela v2 floating shell: IME-style input bar, task pill and compact cards.
+   One document serves the primary (non-focusable pill + cards) window and the
+   focusable input window. Windows are frameless, transparent and sized from
+   the rendered content. */
+:root, [data-theme="light"] {
+  --panel: #ffffff;
+  --panel-2: #F7F9F8;
+  --panel-glass: rgba(255, 255, 255, .94);
+  --border: #DDE8E6;
+  --border-strong: #C6D9D5;
+  --text: #16272A;
+  --text-2: #3C4F53;
+  --muted: #526468;
+  --dim: #617A7E;
+  --accent: #276D72;
+  --accent-2: #205B60;
+  --soft: rgba(39, 109, 114, .10);
+  --soft-2: rgba(39, 109, 114, .14);
+  --grad: linear-gradient(135deg, #2A7378 0%, #276D72 52%, #205B60 100%);
+  --brand-grad: linear-gradient(155deg, #42D6B4 0%, #22AEB4 50%, #3E82D4 100%);
+  --green: #2F7D6E;
+  --red: #b85c64;
+  --amber: #9f6d2a;
+  --ring: rgba(39, 109, 114, .20);
+  --shadow: 0 18px 48px rgba(16, 39, 45, .16), 0 2px 8px rgba(16, 39, 45, .06);
+  --shadow-pill: 0 10px 28px rgba(16, 39, 45, .15), 0 1px 3px rgba(16, 39, 45, .08);
+}
+[data-theme="dark"] {
+  --panel: #101D25;
+  --panel-2: #18363D;
+  --panel-glass: rgba(16, 29, 37, .94);
+  --border: #21414B;
+  --border-strong: #2E5864;
+  --text: #E7F1EF;
+  --text-2: #B8CCCE;
+  --muted: #93A9AC;
+  --dim: #748C91;
+  --accent: #7FC5C3;
+  --accent-2: #A5DCD7;
+  --soft: rgba(127, 197, 195, .14);
+  --soft-2: rgba(165, 220, 215, .16);
+  --grad: linear-gradient(135deg, #2E7A7F 0%, #25656A 100%);
+  --brand-grad: linear-gradient(155deg, #42D6B4 0%, #22AEB4 50%, #3E82D4 100%);
+  --green: #8fc9bb;
+  --red: #e39aa0;
+  --amber: #ddb680;
+  --ring: rgba(127, 197, 195, .24);
+  --shadow: 0 20px 54px rgba(0, 0, 0, .48), 0 2px 10px rgba(0, 0, 0, .25);
+  --shadow-pill: 0 12px 32px rgba(0, 0, 0, .46), 0 1px 4px rgba(0, 0, 0, .25);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body {
+  color: var(--text);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: none; background: transparent; padding: 0; }
+input { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { display: block; }
+.hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Root fills the window; JS sizes the window to this element. */
+.root {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  gap: 8px; padding: 8px; box-sizing: border-box; width: 100%;
+}
+.pop-stack { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+.pill-row { display: flex; align-items: center; justify-content: center; }
+
+.brand-tile {
+  display: grid; place-items: center; flex: none; color: #fff;
+  background: var(--brand-grad);
+  box-shadow: 0 5px 12px rgba(16, 39, 45, .24), inset 0 0 0 1px rgba(255, 255, 255, .16);
+}
+.brand-tile svg { width: 58%; height: 58%; }
+.brand-tile.sm { width: 34px; height: 34px; border-radius: 50%; }
+
+/* ---------------- icon / bar ---------------- */
+.icon-btn {
+  width: 44px; height: 44px; border-radius: 50%; position: relative; padding: 0;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.icon-btn .brand-tile { width: 44px; height: 44px; border-radius: 50%; }
+.icon-btn:hover { transform: translateY(-2px) scale(1.03); }
+.icon-dot {
+  position: absolute; right: 1px; top: 1px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--green); border: 2px solid var(--panel);
+}
+.icon-btn.busy .icon-dot { background: var(--accent); animation: pulse 1.1s infinite; }
+
+.pill {
+  display: flex; align-items: center; position: relative; height: 46px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 999px; box-shadow: var(--shadow-pill);
+}
+.pill-bar { width: 236px; padding: 4px 6px 4px 5px; gap: 4px; transition: border-color .16s ease; cursor: text; }
+.pill-bar:hover { border-color: var(--border-strong); }
+.pill-bar .bar-text {
+  flex: 1; min-width: 0; text-align: left; padding: 0 4px;
+  font-size: 12.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pill-bar.listening { border-color: var(--accent-2); box-shadow: var(--shadow-pill), 0 0 0 3px var(--soft-2); }
+.pill-bar.listening .bar-text { color: var(--accent-2); }
+.round-btn {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); flex: none; transition: background .14s, color .14s;
+}
+button.round-btn:hover { background: var(--panel-2); color: var(--text); }
+.round-btn svg { width: 15px; height: 15px; }
+.round-btn.stop:hover { color: var(--red); background: rgba(184, 92, 100, .1); }
+.capture-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border-radius: 999px; font-size: 10px; font-weight: 700; color: var(--red);
+  background: rgba(184, 92, 100, .12); border: 1px solid rgba(184, 92, 100, .35);
+}
+.capture-chip svg { width: 11px; height: 11px; }
+
+/* ---------------- task pill ---------------- */
+.pill-task { width: 380px; padding: 4px 6px 4px 8px; gap: 8px; }
+.orb {
+  width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: var(--soft); color: var(--accent);
+}
+.orb svg { width: 15px; height: 15px; }
+.orb.spin svg { animation: spin 2.4s linear infinite; }
+.pill-task.paused .orb { background: rgba(159, 109, 42, .14); color: var(--amber); }
+.pill-task.paused .orb svg { animation: none; }
+.task-copy {
+  flex: 1; min-width: 0; text-align: left; padding: 0 2px; display: flex; flex-direction: column; gap: 1px;
+}
+.task-title {
+  font-size: 12.5px; font-weight: 650; color: var(--text); line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+}
+.task-sub { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); line-height: 1.2; }
+.sub-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+.pill-task.paused .sub-dot { background: var(--amber); }
+.pill-task.waiting .sub-dot { background: var(--amber); }
+.pill-task.failed .sub-dot { background: var(--red); }
+.task-actions { display: flex; align-items: center; gap: 1px; flex: none; }
+
+/* ---------------- cards (task panel / result / error) ---------------- */
+.card {
+  width: 380px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 20px; box-shadow: var(--shadow); overflow: hidden; padding: 14px 16px;
+}
+.panel { padding-bottom: 10px; }
+.eyebrow { font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.card-title { font-size: 14px; font-weight: 750; color: var(--text); line-height: 1.35; margin-top: 3px; }
+.meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 650; background: var(--panel-2); border: 1px solid var(--border); color: var(--text-2);
+}
+.chip.mode { background: var(--soft); color: var(--accent); border-color: rgba(39, 109, 114, .22); }
+.chip strong { color: var(--text); }
+.phase {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; font-size: 10.5px; font-weight: 700;
+  padding: 3px 8px; border-radius: 999px; background: var(--soft); color: var(--accent);
+}
+.phase.running .dot, .phase.done .dot, .phase.err .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.phase.done { background: var(--soft-2); color: var(--accent-2); }
+.phase.err { background: rgba(184, 92, 100, .12); color: var(--red); }
+.phase.warn { background: rgba(159, 109, 42, .13); color: var(--amber); }
+.timeline { margin-top: 11px; padding-top: 10px; border-top: 1px dashed var(--border-strong); display: flex; flex-direction: column; gap: 7px; }
+.tstep { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; }
+.tstep .mark {
+  width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font-size: 10px; border: 1px solid var(--border-strong); color: var(--muted); background: var(--panel);
+}
+.tstep .mark svg { width: 10px; height: 10px; }
+.tstep.ok .mark { color: var(--accent-2); border-color: rgba(39, 109, 114, .35); background: var(--soft-2); }
+.tstep.run .mark { color: var(--accent); border-color: rgba(39, 109, 114, .35); background: var(--soft); animation: pulse 1.2s infinite; }
+.tstep.err .mark { color: var(--red); border-color: rgba(184, 92, 100, .35); background: rgba(184, 92, 100, .1); }
+.tstep .txt { color: var(--text-2); line-height: 1.45; padding-top: 1px; min-width: 0; word-break: break-word; }
+.tstep .txt b { color: var(--text); font-weight: 650; }
+.tstep .txt small { display: block; font-size: 10.5px; color: var(--dim); margin-top: 1px; }
+.evidence {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 11px; padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+}
+.evidence:empty { display: none; }
+.card-foot {
+  display: flex; align-items: center; gap: 7px; margin: 12px -16px -10px; padding: 10px 14px;
+  border-top: 1px solid var(--border); background: var(--panel-2);
+}
+.spacer { flex: 1; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 13px;
+  border-radius: 999px; font-size: 12px; font-weight: 650; border: 1px solid transparent; white-space: nowrap;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.btn.small { height: 28px; padding: 0 11px; font-size: 11.5px; }
+.btn.primary { background: var(--grad); color: #fff; box-shadow: 0 4px 12px rgba(16, 39, 45, .2); }
+.btn.ghost { background: var(--panel); border-color: var(--border); color: var(--text-2); }
+.btn.ghost:hover { border-color: var(--accent); color: var(--accent); }
+.btn.danger { background: rgba(184, 92, 100, .1); color: var(--red); border-color: rgba(184, 92, 100, .24); }
+.btn:disabled { opacity: .45; cursor: default; }
+.card.result { padding: 14px 16px; }
+.card.result.err { background: var(--panel); border-color: rgba(184, 92, 100, .3); }
+.card-head { display: flex; align-items: flex-start; gap: 10px; }
+.head-copy { flex: 1; min-width: 0; }
+.result-text { font-size: 12.5px; color: var(--text-2); line-height: 1.55; margin: 8px 0 0; word-break: break-word; }
+.card.result.err .result-text { color: var(--text-2); }
+.result-actions { display: flex; align-items: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---------------- focusable input window ---------------- */
+.input-wrap { position: relative; width: max-content; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pill-input { width: 520px; max-width: calc(100vw - 16px); height: 48px; padding: 5px 6px 5px 6px; gap: 4px; }
+.pill-input:focus-within { border-color: var(--accent); box-shadow: var(--shadow-pill), 0 0 0 3px var(--ring); }
+.pill-input .q-input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 13.5px; color: var(--text);
+  padding: 0 4px; margin-left: 7px; user-select: text; cursor: text;
+}
+.pill-input .q-input::placeholder { color: var(--dim); }
+.pill-input.listening { border-color: var(--accent-2); box-shadow: var(--shadow-pill), 0 0 0 4px var(--soft-2); }
+.pill-input.listening .q-input { color: var(--accent-2); }
+.scope-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; max-width: 150px;
+  padding: 0 9px; border-radius: 999px; background: var(--soft); color: var(--accent);
+  font-size: 11px; font-weight: 650; white-space: nowrap;
+}
+.scope-chip:hover { filter: brightness(.97); }
+.scope-chip .caret { opacity: .8; }
+.scope-chip span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.send-btn {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--grad); color: #fff; box-shadow: 0 4px 10px rgba(16, 39, 45, .24);
+}
+.send-btn svg { width: 15px; height: 15px; }
+.send-btn:disabled { opacity: .45; box-shadow: none; }
+.round-btn.live .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dim); }
+.round-btn.live[aria-pressed="true"] { background: var(--soft-2); color: var(--accent-2); }
+.round-btn.live[aria-pressed="true"] .live-dot { background: var(--green); animation: pulse 1s infinite; }
+.round-btn.live:disabled { opacity: .4; }
+
+.scope-pop {
+  width: 320px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+  box-shadow: var(--shadow); padding: 10px; margin-bottom: 2px; max-height: 380px; overflow-y: auto;
+}
+.scope-pop .sp-title { font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 4px 6px 5px; }
+.scope-pop .sp-item {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px;
+  text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2);
+}
+.scope-pop .sp-item:hover { background: var(--panel-2); color: var(--text); }
+.scope-pop .sp-item.on { background: var(--soft); color: var(--accent); }
+.scope-pop .sp-item small { display: block; font-weight: 500; font-size: 10.5px; color: var(--muted); margin-left: auto; }
+.scope-pop .sp-item:disabled { opacity: .45; cursor: default; }
+.scope-pop .sp-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+
+.offline {
+  position: fixed; left: 8px; bottom: 4px; font-size: 10px; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--border); padding: 2px 7px; border-radius: 8px;
+}
+.offline[hidden] { display: none; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+html[data-reduced-motion="1"] * { transition: none !important; animation: none !important; }
+
+/* Aivela V2-UI ambient glass material tokens.
+   Original token/selector layer inspired by the public material principles in
+   the V2-UI guide (no upstream code copied). The native DWM/acrylic blur is
+   applied by src/glass.rs; this sheet keeps readable fallbacks and edge
+   highlights for every material/theme/reduced-motion state. */
+
+:root,
+[data-theme="light"] {
+  --glass-radius-pill: 999px;
+  --glass-radius-card: 18px;
+  --glass-tint: rgba(246, 255, 252, .64);
+  --glass-tint-strong: rgba(246, 255, 252, .86);
+  --glass-border: rgba(255, 255, 255, .56);
+  --glass-border-strong: rgba(214, 232, 228, .9);
+  --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .58);
+  --glass-shadow: 0 4px 16px rgba(20, 46, 50, .12), 0 1px 2px rgba(20, 46, 50, .06);
+  --glass-ring: rgba(50, 127, 149, .35);
+  --glass-agent: #287f78;
+  --glass-agent-soft: rgba(40, 127, 120, .16);
+  --glass-success: #2f7d6e;
+  --glass-warning: #925a17;
+  --glass-danger: #a34047;
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+}
+
+[data-theme="dark"] {
+  --glass-tint: rgba(18, 32, 36, .72);
+  --glass-tint-strong: rgba(18, 32, 36, .9);
+  --glass-border: rgba(203, 238, 231, .22);
+  --glass-border-strong: rgba(203, 238, 231, .34);
+  --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .12);
+  --glass-shadow: 0 6px 22px rgba(0, 0, 0, .46), 0 1px 3px rgba(0, 0, 0, .3);
+  --glass-ring: rgba(125, 214, 198, .36);
+  --glass-agent: #7dd6c6;
+  --glass-agent-soft: rgba(125, 214, 198, .16);
+  --glass-success: #8fc9bb;
+  --glass-warning: #f1c685;
+  --glass-danger: #f1a6a7;
+}
+
+/* Native acrylic: the OS blurs the desktop behind the window, so the CSS
+   layer only carries a light tint + readable edges (no scene mirroring, no
+   fake refraction). */
+[data-material="acrylic"] {
+  --glass-tint: rgba(248, 255, 253, .32);
+  --glass-border: rgba(255, 255, 255, .5);
+}
+[data-theme="dark"][data-material="acrylic"] {
+  --glass-tint: rgba(16, 31, 35, .42);
+  --glass-border: rgba(203, 238, 231, .22);
+}
+
+/* Mica (settings/history) is mostly desktop-tinted; keep a light veil. */
+[data-material="mica"] {
+  --glass-tint: rgba(248, 252, 251, .7);
+}
+[data-theme="dark"][data-material="mica"] {
+  --glass-tint: rgba(18, 30, 34, .76);
+}
+
+/* No native blur: a softer translucent tint that still reads well. */
+[data-material="tint"] {
+  --glass-tint: rgba(246, 255, 252, .84);
+}
+[data-theme="dark"][data-material="tint"] {
+  --glass-tint: rgba(18, 32, 36, .86);
+}
+
+/* Opaque fallback (system transparency off / high contrast). */
+[data-material="solid"] {
+  --glass-tint: #f6faf9;
+  --glass-tint-strong: #f6faf9;
+  --glass-border: #c4d8d5;
+}
+[data-theme="dark"][data-material="solid"] {
+  --glass-tint: #14252b;
+  --glass-tint-strong: #14252b;
+  --glass-border: #375154;
+}
+
+.glass-surface,
+[data-material] .pill,
+[data-material] .card,
+[data-material] .scope-pop {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-inner-glint), var(--glass-shadow);
+  color: var(--text);
+}
+
+[data-material="acrylic"] .card.result,
+[data-material="tint"] .card.result {
+  background: var(--glass-tint-strong);
+}
+
+/* The icon keeps a 44 DIP hit target; the visible brand tile is about 36 DIP
+   with a subtle material ring, no permanent AI badge or glow animation. */
+.icon-btn .brand-tile {
+  width: 38px;
+  height: 38px;
+  box-shadow: 0 4px 10px rgba(16, 39, 45, .2), 0 0 0 1px var(--glass-border),
+    inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+
+[data-feedback-mode="quiet"] .pill-bar .bar-text {
+  opacity: .92;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .card,
+  .icon-btn,
+  .orb svg,
+  .icon-dot,
+  .glass-surface {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+[data-reduced-motion="1"] .pill,
+[data-reduced-motion="1"] .card,
+[data-reduced-motion="1"] .icon-btn,
+[data-reduced-motion="1"] .orb svg,
+[data-reduced-motion="1"] .icon-dot,
+[data-reduced-motion="1"] .glass-surface {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (forced-colors: active) {
+  [data-material] .pill,
+  [data-material] .card,
+  [data-material] .scope-pop {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
+
+</style>
+<!-- FF_STYLE_END -->
+<style>html{background:linear-gradient(135deg,#17242c 0%,#223a44 42%,#332a45 78%,#1b2b2f 100%);}body{background:transparent !important;}</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sail" viewBox="0 0 64 64">
+    <path d="M32.71 10.39 L33.50 10.42 L34.27 10.56 L35.01 10.79 L35.71 11.12 L36.40 11.52 L37.05 12.00 L37.67 12.54 L38.25 13.13 L38.81 13.77 L39.33 14.44 L39.82 15.13 L40.28 15.84 L40.70 16.56 L41.10 17.30 L41.47 18.04 L41.82 18.78 L42.16 19.54 L42.49 20.29 L42.81 21.05 L43.13 21.81 L43.46 22.56 L43.78 23.31 L44.12 24.05 L44.47 24.79 L44.83 25.52 L45.20 26.25 L45.57 26.97 L45.95 27.69 L46.34 28.41 L46.74 29.12 L47.14 29.83 L47.55 30.54 L47.96 31.25 L48.37 31.96 L48.78 32.67 L49.20 33.38 L49.62 34.09 L50.03 34.81 L50.45 35.53 L50.86 36.25 L51.28 36.97 L51.69 37.70 L52.09 38.44 L52.49 39.18 L52.89 39.93 L53.27 40.69 L53.63 41.45 L53.96 42.21 L54.26 42.98 L54.51 43.75 L54.70 44.53 L54.83 45.30 L54.89 46.08 L54.86 46.85 L54.75 47.63 L54.54 48.40 L54.22 49.17 L53.79 49.90 L53.22 50.54 L52.53 51.04 L51.75 51.38 L50.95 51.54 L50.16 51.53 L49.39 51.36 L48.65 51.06 L47.94 50.65 L47.27 50.15 L46.64 49.60 L46.05 49.01 L45.49 48.39 L44.95 47.75 L44.42 47.10 L43.90 46.44 L43.38 45.80 L42.85 45.17 L42.30 44.57 L41.73 44.01 L41.12 43.49 L40.47 43.02 L39.77 42.61 L39.04 42.25 L38.28 41.94 L37.49 41.67 L36.68 41.46 L35.85 41.28 L35.01 41.15 L34.16 41.05 L33.30 40.99 L32.45 40.97 L31.61 40.97 L30.77 41.01 L29.95 41.08 L29.14 41.19 L28.35 41.33 L27.56 41.52 L26.79 41.76 L26.03 42.06 L25.28 42.41 L24.58 42.84 L23.95 43.34 L23.39 43.92 L22.87 44.56 L22.38 45.21 L21.88 45.87 L21.39 46.53 L20.88 47.18 L20.36 47.81 L19.81 48.42 L19.24 49.00 L18.63 49.53 L17.98 50.03 L17.29 50.46 L16.54 50.84 L15.73 51.14 L14.90 51.37 L14.04 51.49 L13.20 51.51 L12.37 51.42 L11.59 51.18 L10.88 50.81 L10.25 50.31 L9.71 49.70 L9.28 49.01 L8.98 48.27 L8.82 47.49 L8.81 46.70 L8.94 45.91 L9.17 45.12 L9.49 44.34 L9.88 43.58 L10.30 42.84 L10.75 42.13 L11.21 41.43 L11.68 40.76 L12.15 40.09 L12.62 39.42 L13.08 38.75 L13.54 38.07 L13.99 37.39 L14.44 36.70 L14.88 36.01 L15.31 35.31 L15.74 34.61 L16.17 33.91 L16.58 33.20 L17.00 32.49 L17.40 31.77 L17.81 31.05 L18.21 30.33 L18.60 29.60 L18.99 28.88 L19.38 28.15 L19.76 27.42 L20.15 26.68 L20.52 25.95 L20.90 25.22 L21.27 24.48 L21.64 23.75 L22.01 23.01 L22.37 22.28 L22.74 21.54 L23.11 20.81 L23.47 20.07 L23.84 19.34 L24.22 18.61 L24.59 17.88 L24.98 17.15 L25.36 16.42 L25.76 15.70 L26.17 14.98 L26.59 14.27 L27.05 13.59 L27.56 12.95 L28.13 12.35 L28.78 11.81 L29.50 11.35 L30.27 10.97 L31.08 10.67 L31.90 10.48Z M36.41 16.00 L36.08 16.07 L35.71 16.36 L35.33 16.79 L34.97 17.26 L34.66 17.72 L34.39 18.19 L34.13 18.65 L33.89 19.12 L33.64 19.59 L33.41 20.06 L33.17 20.53 L32.94 21.00 L32.72 21.48 L32.49 21.96 L32.27 22.45 L32.05 22.94 L31.84 23.43 L31.62 23.92 L31.41 24.42 L31.20 24.91 L30.99 25.41 L30.79 25.91 L30.58 26.41 L30.38 26.91 L30.19 27.41 L29.99 27.91 L29.80 28.40 L29.62 28.90 L29.43 29.39 L29.25 29.88 L29.07 30.37 L28.89 30.86 L28.71 31.35 L28.53 31.84 L28.34 32.34 L28.16 32.83 L27.96 33.33 L27.77 33.84 L27.57 34.35 L27.36 34.86 L27.15 35.38 L26.93 35.91 L26.70 36.45 L26.49 36.97 L26.33 37.45 L26.27 37.85 L26.35 38.14 L26.60 38.25 L27.01 38.18 L27.50 38.01 L28.01 37.84 L28.53 37.68 L29.05 37.52 L29.58 37.36 L30.11 37.22 L30.64 37.09 L31.18 36.97 L31.71 36.87 L32.24 36.78 L32.77 36.71 L33.30 36.65 L33.83 36.61 L34.36 36.58 L34.89 36.57 L35.43 36.56 L35.96 36.57 L36.49 36.59 L37.03 36.62 L37.57 36.67 L38.11 36.72 L38.65 36.78 L39.20 36.85 L39.74 36.93 L40.30 37.02 L40.85 37.11 L41.38 37.18 L41.82 37.18 L42.11 37.06 L42.20 36.76 L42.11 36.32 L41.91 35.79 L41.68 35.24 L41.46 34.71 L41.25 34.19 L41.05 33.69 L40.85 33.19 L40.66 32.70 L40.47 32.22 L40.29 31.73 L40.10 31.24 L39.92 30.74 L39.74 30.25 L39.56 29.75 L39.39 29.24 L39.22 28.74 L39.05 28.23 L38.88 27.72 L38.72 27.21 L38.57 26.70 L38.42 26.18 L38.27 25.67 L38.13 25.15 L38.00 24.63 L37.88 24.11 L37.76 23.58 L37.65 23.06 L37.55 22.54 L37.46 22.02 L37.38 21.49 L37.32 20.97 L37.26 20.45 L37.22 19.93 L37.19 19.41 L37.17 18.89 L37.13 18.34 L37.08 17.78 L36.99 17.19 L36.86 16.63 L36.67 16.21Z" fill="currentColor" fill-rule="evenodd"/>
+  </symbol>
+</svg>
+
+<!-- Primary floating surface: icon / input bar / task pill + attached cards -->
+<div id="pillRoot" class="root primary hidden">
+  <div id="popStack" class="pop-stack">
+    <section id="taskPanel" class="card panel hidden" role="region" aria-label="Task details">
+      <div class="eyebrow" id="tpEyebrow"></div>
+      <div class="card-title" id="tpTitle"></div>
+      <div class="meta" id="tpMeta"></div>
+      <div class="timeline" id="tpTimeline"></div>
+      <div class="evidence" id="tpEvidence"></div>
+      <div class="card-foot">
+        <button id="tpPause" class="btn ghost small" type="button"></button>
+        <button id="tpStop" class="btn danger small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="tpClose" class="btn ghost small" type="button"></button>
+      </div>
+    </section>
+
+    <section id="resultCard" class="card result hidden" role="status" aria-live="polite">
+      <div class="card-head">
+        <div class="head-copy">
+          <div class="eyebrow" id="rcEyebrow"></div>
+          <div class="card-title" id="rcTitle"></div>
+        </div>
+        <span class="phase done" id="rcPhase"></span>
+      </div>
+      <div class="result-text" id="rcText"></div>
+      <div class="result-actions">
+        <button id="rcDetails" class="btn ghost small" type="button"></button>
+        <button id="rcAgain" class="btn ghost small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="rcClose" class="btn ghost small" type="button"></button>
+      </div>
+    </section>
+
+    <section id="errorCard" class="card result err hidden" role="alert">
+      <div class="card-head">
+        <div class="head-copy">
+          <div class="eyebrow" id="ecEyebrow"></div>
+          <div class="card-title" id="ecTitle"></div>
+        </div>
+        <span class="phase err" id="ecPhase"></span>
+      </div>
+      <div class="result-text" id="ecText"></div>
+      <div class="result-actions">
+        <button id="ecSettings" class="btn primary small" type="button"></button>
+        <button id="ecRetry" class="btn ghost small" type="button"></button>
+        <span class="spacer"></span>
+        <button id="ecClose" class="btn ghost small" type="button"></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="pill-row" id="pillRow">
+    <button id="iconBtn" class="icon-btn hidden" type="button" aria-label="Ask Aivie">
+      <span class="brand-tile"><svg><use href="#sail"/></svg></span>
+      <span class="icon-dot" id="iconDot" aria-hidden="true"></span>
+    </button>
+    <button id="barPill" class="pill pill-bar" type="button" aria-label="Ask Aivie">
+      <span class="brand-tile sm"><svg><use href="#sail"/></svg></span>
+      <span class="bar-text" id="barText"></span>
+      <span class="capture-chip hidden" id="cap-screen" aria-label="Screen capture active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </span>
+      <span class="round-btn bar-mic" id="barMic" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </span>
+    </button>
+    <div id="taskPill" class="pill pill-task hidden">
+      <span class="orb" id="taskOrb" aria-hidden="true">
+        <svg id="taskOrbIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+      </span>
+      <button class="task-copy" id="taskCopy" type="button" aria-label="Task details">
+        <span class="task-title" id="taskTitle"></span>
+        <span class="task-sub"><span class="sub-dot" id="taskDot"></span><span id="taskSubText"></span></span>
+      </button>
+      <div class="task-actions">
+        <button id="taskPause" class="round-btn" type="button" aria-label="Pause">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>
+        </button>
+        <button id="taskStop" class="round-btn stop" type="button" aria-label="Stop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Focusable input window (quick view id kept for composition tests) -->
+<div id="view-quick" class="root input hidden">
+  <div id="inputWrap" class="input-wrap">
+    <div id="scopePop" class="scope-pop hidden" role="dialog" aria-label="Scope"></div>
+    <form id="inputForm" class="pill pill-input" aria-label="Ask Aivie">
+      <span class="brand-tile sm"><svg><use href="#sail"/></svg></span>
+      <label class="sr-only" for="q-input">Ask Aivie</label>
+      <input id="q-input" class="q-input" type="text" autocomplete="off" spellcheck="false" maxlength="4000" enterkeyhint="send">
+      <button type="button" id="scopeChip" class="scope-chip" aria-haspopup="dialog"><span id="scopeChipLabel"></span><span class="caret" aria-hidden="true">▾</span></button>
+      <span class="capture-chip hidden" id="q-capture" aria-label="Screen capture active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </span>
+      <button type="button" id="q-live" class="round-btn live hidden" aria-label="Live" aria-pressed="false"><span class="live-dot" aria-hidden="true"></span></button>
+      <button type="button" id="q-mic" class="round-btn" aria-label="Hold to talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <button type="submit" id="q-send" class="send-btn" aria-label="Send">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="offline" class="offline" hidden>Host not connected</div>
+<!-- FF_SCRIPT_BEGIN --><script>window.ipc = { postMessage: function () {} };window.matchMedia = window.matchMedia || function(){ return { matches: false, addEventListener: function(){} }; };</script>
+<script>
+'use strict';
+/*
+ * Aivie by Aivela v2 floating shell: IME-style input bar, task pill and compact cards.
+ *
+ * The host (src/floating.rs) drives this file with:
+ *   window.__floating.state(snapshot)   contract snapshot + rich UI fields
+ *   window.__floating.mode("...")       view hint from the host
+ *   window.__floating.quick_closed()    the input pill lost focus / was closed
+ *   window.__floating.prefill(text)     pre-fill the input pill ("Use again")
+ *
+ * Two windows share this document: the primary window (`pillRoot`) renders
+ * the idle icon/bar, the running task pill and the cards above it; the
+ * focusable quick window (`view-quick`) renders the input pill. Every intent
+ * goes out as JSON through window.ipc.postMessage. Nothing here approves a
+ * confirmation: only the separate confirm card can.
+ */
+(function () {
+  var HOST = !!(window.ipc && typeof window.ipc.postMessage === 'function');
+  var INPUT_WINDOW = window.__floating_initial === 'quick';
+  if (INPUT_WINDOW) { try { document.title = 'Aivela Floating Quick'; } catch (e) {} }
+  var ACTIVE_PHASES = {
+    planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1,
+    pausing: 1, paused: 1, recovering: 1, cancelling: 1, updating: 1
+  };
+  var FL_TEXT = {
+    en: {
+      ask: 'Ask Aivie…',
+      listening: 'Listening… release to speak',
+      live: 'Live',
+      liveListening: 'Live · listening',
+      fullScreen: 'Full screen',
+      app: 'App',
+      task: 'Task',
+      working: 'Working',
+      waiting: 'Waiting for confirmation',
+      paused: 'Paused',
+      done: 'Done',
+      failed: 'Failed',
+      stopped: 'Stopped',
+      unknown: 'Result unknown',
+      currentRun: 'Current run',
+      lastRun: 'Last run',
+      steps: 'Steps',
+      noSteps: 'No steps recorded yet.',
+      evidence: 'Evidence',
+      verified: '{done} / {total} verified',
+      verifiedN: '{done} verified',
+      journal: '{n} in journal',
+      localChecks: 'Checks stay on this PC',
+      pause: 'Pause', resume: 'Resume', stop: 'Stop', close: 'Close', revise: 'Revise…',
+      completedEyebrow: 'Completed', errorEyebrow: 'Could not start', errorTask: 'Task failed',
+      result: 'Result', engineNotReady: 'The smart engine is not ready',
+      viewReceipt: 'View receipt', useAgain: 'Use again', openSettings: 'Open settings', retry: 'Retry',
+      dismiss: 'Dismiss', liveOff: 'Live voice is off',
+      scopeTitle: 'Target app', modeTitle: 'Mode',
+      modes: { 'dry-run': 'Preview only', 'background': 'In-app', 'drive': 'Control PC', 'guide': 'Show me' },
+      modeHints: { 'dry-run': 'Plan only', 'background': 'Inside one app', 'drive': 'Real input', 'guide': 'Show, not act' },
+      phases: {
+        idle: 'Idle', planning: 'Planning', running: 'Working', waiting: 'Waiting', needs_approval: 'Needs approval',
+        revising: 'Revising', pausing: 'Pausing', paused: 'Paused', recovering: 'Recovering', cancelling: 'Stopping',
+        completed: 'Completed', failed: 'Failed', unknown: 'Result unknown', updating: 'Updating', done: 'Completed',
+        cancelled: 'Cancelled', stopped: 'Stopped'
+      },
+      ops: { act: 'Act', observe: 'Observe', plan: 'Plan', verify: 'Verify', confirm: 'Confirm', recover: 'Recover' },
+      statuses: { succeeded: 'succeeded', failed: 'failed', running: 'running', pending: 'pending', awaiting_confirm: 'awaiting confirmation' },
+      selectApp: 'Choose app', driveLocked: 'Enable in Settings first',
+      sharing: 'Sharing', offline: 'Host not connected', micUnavailable: 'Microphone unavailable',
+      liveNotConfigured: 'Live voice is not configured — enable it in Settings'
+    },
+    'zh-CN': {
+      ask: '问问 Aivie…',
+      listening: '正在聆听… 松开快捷键结束',
+      live: '实时语音',
+      liveListening: '实时语音 · 聆听中',
+      fullScreen: '全屏',
+      app: '应用',
+      task: '任务',
+      working: '执行中',
+      waiting: '等待确认',
+      paused: '已暂停',
+      done: '已完成',
+      failed: '失败',
+      stopped: '已停止',
+      unknown: '结果未知',
+      currentRun: '正在执行',
+      lastRun: '最近任务',
+      steps: '执行步骤',
+      noSteps: '暂无步骤记录。',
+      evidence: '执行证据',
+      verified: '{done} / {total} 已验证',
+      verifiedN: '已验证 {done} 项',
+      journal: '日志 {n} 条',
+      localChecks: '校验在本机完成',
+      pause: '暂停', resume: '继续', stop: '停止', close: '关闭', revise: '修改…',
+      completedEyebrow: '已完成', errorEyebrow: '无法开始', errorTask: '任务失败',
+      result: '结果', engineNotReady: '智能引擎未就绪',
+      viewReceipt: '查看回执', useAgain: '再次使用', openSettings: '打开设置', retry: '重试',
+      dismiss: '关闭', liveOff: '实时语音已关闭',
+      scopeTitle: '目标应用', modeTitle: '模式',
+      modes: { 'dry-run': '仅预览', 'background': '应用内', 'drive': '控制电脑', 'guide': '演示给我看' },
+      modeHints: { 'dry-run': '只规划不操作', 'background': '只在一个应用内', 'drive': '真实鼠标键盘', 'guide': '只讲解不执行' },
+      phases: {
+        idle: '空闲', planning: '规划中', running: '执行中', waiting: '等待中', needs_approval: '等待确认',
+        revising: '调整计划', pausing: '暂停中', paused: '已暂停', recovering: '恢复中', cancelling: '停止中',
+        completed: '已完成', failed: '失败', unknown: '结果未知', updating: '更新中', done: '已完成',
+        cancelled: '已取消', stopped: '已停止'
+      },
+      ops: { act: '执行', observe: '观察', plan: '规划', verify: '验证', confirm: '确认', recover: '恢复' },
+      statuses: { succeeded: '成功', failed: '失败', running: '执行中', pending: '等待中', awaiting_confirm: '等待确认' },
+      selectApp: '选择应用', driveLocked: '请先在设置中启用',
+      sharing: '共享中', offline: '未连接到主程序', micUnavailable: '麦克风不可用',
+      liveNotConfigured: '实时语音尚未配置——请在设置中开启'
+    }
+  };
+  var snap = {};
+  var panelOpen = false;
+  var scopeOpen = false;
+  var lastSize = { primary: '', input: '' };
+  var liveOnLocal = false;
+
+  function send(cmd) {
+    if (!HOST) return;
+    try { window.ipc.postMessage(JSON.stringify(cmd)); } catch (e) {}
+  }
+  function str(v) { return typeof v === 'string' ? v : ''; }
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function tf(key, vars) {
+    var lang = flLang();
+    var table = FL_TEXT[lang] || FL_TEXT.en;
+    var root = table, fallback = FL_TEXT.en;
+    var parts = String(key).split('.');
+    for (var i = 0; i < parts.length; i++) {
+      root = root && typeof root === 'object' ? root[parts[i]] : undefined;
+      fallback = fallback && typeof fallback === 'object' ? fallback[parts[i]] : undefined;
+    }
+    var out = root != null ? root : (fallback != null ? fallback : key);
+    if (typeof out !== 'string') out = String(out);
+    if (vars) {
+      Object.keys(vars).forEach(function (k) { out = out.split('{' + k + '}').join(String(vars[k])); });
+    }
+    return out;
+  }
+  function flLang() {
+    var raw = str(snap.language).toLowerCase();
+    if (raw.indexOf('zh') === 0) return 'zh-CN';
+    if (raw.indexOf('en') === 0) return 'en';
+    try { return String(navigator.language || '').toLowerCase().indexOf('zh') === 0 ? 'zh-CN' : 'en'; } catch (e) { return 'en'; }
+  }
+  function $(id) { return document.getElementById(id); }
+  function phaseLabel(p) {
+    var v = tf('phases.' + p);
+    return v === 'phases.' + p ? str(p) : v;
+  }
+  function modeLabel(m) {
+    var v = tf('modes.' + m);
+    return v === 'modes.' + m ? str(m) : v;
+  }
+  function opLabel(op) {
+    var p = str(op).split(':')[0].split('/')[0].toLowerCase();
+    var v = tf('ops.' + p);
+    return v === 'ops.' + p ? 'Act' : v;
+  }
+  function applyTheme() {
+    var want = str(snap.theme).toLowerCase();
+    var dark;
+    try {
+      dark = want === 'dark' || (want !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (e) { dark = want === 'dark'; }
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var material = str(snap.material).toLowerCase();
+    if (!['acrylic', 'mica', 'tint', 'solid'].includes(material)) material = 'tint';
+    document.documentElement.setAttribute('data-material', material);
+    var feedback = str(snap.feedback_mode).toLowerCase();
+    if (!['quiet', 'collaborative', 'guided'].includes(feedback)) feedback = 'collaborative';
+    document.documentElement.setAttribute('data-feedback-mode', feedback);
+    if (snap.reduced_motion === true) document.documentElement.setAttribute('data-reduced-motion', '1');
+    else document.documentElement.removeAttribute('data-reduced-motion');
+  }
+
+  function currentTask() {
+    var task = snap.task;
+    if (!task || typeof task !== 'object') return null;
+    return task;
+  }
+  function taskActive(task) { return !!(task && ACTIVE_PHASES[str(task.phase).toLowerCase()]); }
+  function richRun(id) {
+    var run = snap.run;
+    if (!run || typeof run !== 'object') return null;
+    if (id != null && str(run.id) !== str(id)) return null;
+    return run;
+  }
+  function progressText(task) {
+    if (!task) return '';
+    var done = task.verified_count, total = task.total;
+    if (done == null && total == null) return '';
+    if (total == null) return tf('verifiedN', { done: done });
+    return tf('verified', { done: num(done), total: num(total) });
+  }
+  function translateChromeTexts() {
+    var tr = $('barText');
+    if (tr) tr.textContent = tf('ask');
+    var qi = $('q-input');
+    if (qi) {
+      qi.setAttribute('placeholder', listening ? tf('listening') : tf('ask'));
+      qi.setAttribute('aria-label', tf('ask'));
+    }
+    var form = $('inputForm');
+    if (form) form.setAttribute('aria-label', tf('ask'));
+    var sendBtn = $('q-send');
+    if (sendBtn) sendBtn.setAttribute('aria-label', tf('ask') ? 'Send' : 'Send');
+    ['tpClose', 'rcClose', 'ecClose'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.textContent = tf('close');
+    });
+    var live = $('q-live');
+    if (live) live.setAttribute('aria-label', tf('live'));
+  }
+
+  /* ---------------- input window ---------------- */
+  var listening = false;
+
+  function renderScopePop() {
+    var pop = $('scopePop');
+    if (!pop) return;
+    while (pop.firstChild) pop.removeChild(pop.firstChild);
+    if (!scopeOpen) { pop.classList.add('hidden'); return; }
+    pop.classList.remove('hidden');
+    var apps = Array.isArray(snap.apps) ? snap.apps : [];
+    var currentApp = str(snap.private_app);
+    var title = document.createElement('div');
+    title.className = 'sp-title';
+    title.textContent = tf('app');
+    pop.appendChild(title);
+    var full = document.createElement('button');
+    full.type = 'button';
+    full.className = 'sp-item' + (currentApp === '' ? ' on' : '');
+    full.textContent = tf('fullScreen');
+    full.addEventListener('click', function () {
+      send({ cmd: 'set_private', app: '' });
+      closeScope();
+    });
+    pop.appendChild(full);
+    apps.slice(0, 6).forEach(function (a) {
+      var exe = str(a.exe), ttl = str(a.title);
+      if (!exe) return;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sp-item' + (currentApp.toLowerCase() === exe.toLowerCase() ? ' on' : '');
+      b.textContent = exe;
+      if (ttl && ttl.toLowerCase() !== exe.toLowerCase()) {
+        var small = document.createElement('small');
+        small.textContent = ttl.slice(0, 22);
+        b.appendChild(small);
+      }
+      b.addEventListener('click', function () {
+        send({ cmd: 'set_private', app: exe });
+        closeScope();
+      });
+      pop.appendChild(b);
+    });
+    if (!apps.length) {
+      var none = document.createElement('div');
+      none.className = 'sp-title';
+      none.textContent = tf('selectApp');
+      pop.appendChild(none);
+    }
+    var sep = document.createElement('div');
+    sep.className = 'sp-sep';
+    pop.appendChild(sep);
+    var mt = document.createElement('div');
+    mt.className = 'sp-title';
+    mt.textContent = tf('modeTitle');
+    pop.appendChild(mt);
+    var currentMode = str(snap.mode) || 'dry-run';
+    ['dry-run', 'background', 'drive', 'guide'].forEach(function (m) {
+      var enabled = m !== 'drive' || snap.drive_consent === true;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sp-item' + (currentMode === m ? ' on' : '');
+      b.disabled = !enabled;
+      if (!enabled) b.title = tf('driveLocked');
+      b.textContent = modeLabel(m);
+      var small = document.createElement('small');
+      small.textContent = enabled ? tf('modeHints.' + m) : tf('driveLocked');
+      b.appendChild(small);
+      b.addEventListener('click', function () {
+        if (!enabled) return;
+        send({ cmd: 'set_mode', mode: m });
+        closeScope();
+      });
+      pop.appendChild(b);
+    });
+  }
+  function closeScope() {
+    if (!scopeOpen) return;
+    scopeOpen = false;
+    renderScopePop();
+    syncSize();
+  }
+  function openScope() {
+    scopeOpen = true;
+    renderScopePop();
+    requestAnimationFrame(syncSize);
+  }
+
+  function renderInput() {
+    var root = $('view-quick');
+    root.classList.remove('hidden');
+    var pill = $('inputForm');
+    var input = $('q-input');
+    var live = $('q-live');
+    if (listening) {
+      pill.classList.add('listening');
+      input.disabled = false;
+      input.placeholder = tf('listening');
+      input.value = input.value || '';
+    } else {
+      pill.classList.remove('listening');
+      input.placeholder = tf('ask');
+    }
+    var label = str(snap.private_app) || tf('fullScreen');
+    var chip = $('scopeChipLabel');
+    if (chip) chip.textContent = label;
+    var capture = snap.screen && snap.screen.state === 'streaming';
+    var qc = $('q-capture');
+    if (qc) qc.classList.toggle('hidden', !capture);
+    var canLive = snap.live_available === true || snap.live_enabled === true;
+    var liveNow = snap.live_enabled === true || liveOnLocal;
+    if (live) {
+      live.classList.toggle('hidden', !canLive);
+      live.setAttribute('aria-pressed', liveNow ? 'true' : 'false');
+      var mic = str(snap.mic).toLowerCase();
+      live.disabled = mic === 'unavailable' || mic === 'error' || (snap.live_available === false && !snap.live_enabled);
+      live.title = snap.live_available === false && !snap.live_enabled ? tf('liveNotConfigured') : tf('live');
+    }
+    var sendBtn = $('q-send');
+    if (sendBtn) sendBtn.disabled = input.value.trim().length === 0;
+    renderScopePop();
+    requestAnimationFrame(syncSize);
+  }
+
+  function prefill(text) {
+    var input = $('q-input');
+    if (!input) return;
+    input.value = str(text);
+    try { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    renderInput();
+  }
+
+  /* ---------------- primary window ---------------- */
+  function clearChildren(el) { while (el && el.firstChild) el.removeChild(el.firstChild); }
+  function chip(text, cls) {
+    var s = document.createElement('span');
+    s.className = 'chip' + (cls ? ' ' + cls : '');
+    s.textContent = text;
+    return s;
+  }
+  function checkSvg() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    var p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'm5 12 5 5L20 7');
+    svg.appendChild(p);
+    return svg;
+  }
+  function stepKind(status) {
+    var s = str(status).toLowerCase();
+    if (['succeeded', 'success', 'ok', 'done', 'completed', 'verified'].indexOf(s) >= 0) return 'ok';
+    if (['failed', 'error', 'denied', 'rejected', 'timeout'].indexOf(s) >= 0) return 'err';
+    if (['pending', 'running', 'in_progress', 'queued'].indexOf(s) >= 0) return 'run';
+    if (['awaiting_confirm', 'needs_approval', 'waiting'].indexOf(s) >= 0) return 'run';
+    return 'idle';
+  }
+  function evidenceText(ev) {
+    if (ev == null) return '';
+    if (typeof ev === 'string') return ev.slice(0, 80);
+    if (Array.isArray(ev)) return ev.length ? ev.length + ' items' : '';
+    if (typeof ev !== 'object') return String(ev);
+    var bits = [];
+    Object.keys(ev).slice(0, 3).forEach(function (k) {
+      var v = ev[k];
+      if (v == null) return;
+      bits.push(k + ': ' + (typeof v === 'object' ? (Array.isArray(v) ? v.length + ' items' : '{…}') : String(v).slice(0, 32)));
+    });
+    return bits.join(' · ');
+  }
+  function renderTaskPanel(task, run) {
+    var panel = $('taskPanel');
+    panel.classList.toggle('hidden', !panelOpen);
+    if (!panelOpen) return;
+    $('tpEyebrow').textContent = tf('currentRun');
+    $('tpTitle').textContent = str(task.title) || tf('task');
+    var meta = $('tpMeta');
+    clearChildren(meta);
+    meta.appendChild(chip(str((run && run.app) || snap.private_app) || tf('fullScreen')));
+    var mode = str((run && run.mode) || snap.mode);
+    if (mode) meta.appendChild(chip(modeLabel(mode), 'mode'));
+    var phase = str(task.phase) || 'running';
+    var ph = document.createElement('span');
+    ph.className = 'phase running';
+    var dot = document.createElement('span');
+    dot.className = 'dot';
+    ph.appendChild(dot);
+    ph.appendChild(document.createTextNode(phaseLabel(phase)));
+    meta.appendChild(ph);
+    if (run && run.started_at) {
+      var elapsed = Math.max(0, Math.floor(Date.now() / 1000 - num(run.started_at)));
+      meta.appendChild(chip(Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0')));
+    }
+    var tl = $('tpTimeline');
+    clearChildren(tl);
+    var steps = run && Array.isArray(run.steps) ? run.steps : [];
+    if (!steps.length) {
+      var ph2 = document.createElement('div');
+      ph2.className = 'tstep run';
+      var m0 = document.createElement('span'); m0.className = 'mark'; m0.appendChild(document.createTextNode('●'));
+      var tx0 = document.createElement('div'); tx0.className = 'txt'; tx0.textContent = tf('noSteps');
+      ph2.appendChild(m0); ph2.appendChild(tx0); tl.appendChild(ph2);
+    } else {
+      steps.slice(-20).forEach(function (s) {
+        var kind = stepKind(s.status);
+        var row = document.createElement('div');
+        row.className = 'tstep ' + kind;
+        var mark = document.createElement('span');
+        mark.className = 'mark';
+        if (kind === 'ok') mark.appendChild(checkSvg());
+        else mark.appendChild(document.createTextNode(kind === 'err' ? '✕' : '●'));
+        var txt = document.createElement('div');
+        txt.className = 'txt';
+        var b = document.createElement('b');
+        b.textContent = opLabel(s.operation);
+        txt.appendChild(b);
+        var detail = evidenceText(s.evidence);
+        if (detail) txt.appendChild(document.createTextNode(' · ' + detail));
+        var small = document.createElement('small');
+        var st = tf('statuses.' + str(s.status).toLowerCase());
+        small.textContent = st === 'statuses.' + str(s.status).toLowerCase() ? str(s.status) : st;
+        txt.appendChild(small);
+        row.appendChild(mark); row.appendChild(txt); tl.appendChild(row);
+      });
+    }
+    var ev = $('tpEvidence');
+    clearChildren(ev);
+    var verified = task.verified_count, total = task.total;
+    if (verified != null || total != null) {
+      var e1 = document.createElement('span'); e1.className = 'chip';
+      var strong = document.createElement('strong');
+      strong.textContent = (verified != null ? verified : 0) + (total != null ? ' / ' + total : '');
+      e1.appendChild(strong);
+      e1.appendChild(document.createTextNode(total != null ? ' ' + tf('verified').split('{done} / {total} ')[1] : ' ' + tf('verifiedN').replace('{done} verified', '').replace('已验证 {done} 项', '')));
+      if (total != null) e1.textContent = tf('verified', { done: verified != null ? verified : 0, total: total });
+      else e1.textContent = tf('verifiedN', { done: verified != null ? verified : 0 });
+      ev.appendChild(e1);
+    }
+    if (steps.length) {
+      var e2 = document.createElement('span'); e2.className = 'chip';
+      e2.textContent = tf('journal', { n: steps.length });
+      ev.appendChild(e2);
+    }
+    if (ev.children.length) {
+      var note = document.createElement('span'); note.className = 'chip'; note.textContent = tf('localChecks');
+      ev.appendChild(note);
+    }
+    var paused = phase === 'paused';
+    var tp = $('tpPause');
+    tp.textContent = paused ? tf('resume') : tf('pause');
+    tp.setAttribute('data-mode', paused ? 'resume' : 'pause');
+    $('tpStop').textContent = tf('stop');
+    $('tpClose').textContent = tf('close');
+  }
+
+  function renderResult(task, notice, run) {
+    var card = $('resultCard');
+    card.classList.remove('hidden');
+    $('rcEyebrow').textContent = tf('completedEyebrow');
+    var title = str((run && run.title) || (task && task.title)) || tf('task');
+    $('rcTitle').textContent = title;
+    $('rcPhase').textContent = tf('done');
+    var summary = str(run && run.result_summary) || str(notice && notice.text) || tf('done');
+    $('rcText').textContent = summary;
+    $('rcDetails').textContent = tf('viewReceipt');
+    $('rcAgain').textContent = tf('useAgain');
+    $('rcClose').textContent = tf('close');
+    card.dataset.title = title;
+  }
+  function renderError(notice, run) {
+    var card = $('errorCard');
+    card.classList.remove('hidden');
+    var brain = str(snap.brain_error);
+    var title = brain ? tf('engineNotReady') : tf('errorTask');
+    $('ecEyebrow').textContent = tf('errorEyebrow');
+    $('ecTitle').textContent = title;
+    $('ecPhase').textContent = tf('failed');
+    var detail = run && str(run.last_error);
+    var text = brain || detail || str(notice && notice.text) || tf('errorTask');
+    $('ecText').textContent = text;
+    $('ecSettings').textContent = tf('openSettings');
+    $('ecRetry').textContent = tf('retry');
+    $('ecClose').textContent = tf('close');
+  }
+
+  function renderPrimary() {
+    var root = $('pillRoot');
+    root.classList.remove('hidden');
+    $('iconBtn').classList.add('hidden');
+    $('barPill').classList.add('hidden');
+    $('taskPill').classList.add('hidden');
+    $('taskPanel').classList.add('hidden');
+    $('resultCard').classList.add('hidden');
+    $('errorCard').classList.add('hidden');
+
+    var task = currentTask();
+    var active = taskActive(task);
+    var notice = snap.notice && typeof snap.notice === 'object' ? snap.notice : null;
+    var run = richRun(task ? task.id : null) || (snap.run && typeof snap.run === 'object' ? snap.run : null);
+    var mic = str(snap.mic).toLowerCase();
+    var micListening = mic === 'listening' || mic === 'starting';
+    var liveNow = snap.live_enabled === true;
+    var capture = snap.screen && snap.screen.state === 'streaming';
+
+    if (!active) panelOpen = false;
+
+    if (active) {
+      $('taskPill').classList.remove('hidden');
+      var phase = str(task.phase) || 'running';
+      var paused = phase === 'paused';
+      var pill = $('taskPill');
+      pill.classList.toggle('paused', paused);
+      pill.classList.toggle('waiting', phase === 'needs_approval' || snap.confirmation_pending === true);
+      pill.classList.toggle('failed', phase === 'failed');
+      $('taskTitle').textContent = str(task.title) || tf('task');
+      var sub = phaseLabel(phase);
+      if (phase === 'needs_approval' || snap.confirmation_pending === true) sub = tf('waiting');
+      var prog = progressText(task);
+      if (prog) sub += ' · ' + prog;
+      $('taskSubText').textContent = sub;
+      var orb = $('taskOrb');
+      orb.classList.toggle('spin', !paused);
+      var orbPath = $('taskOrbIcon').querySelector('path');
+      if (orbPath) orbPath.setAttribute('d', paused ? 'M8 5v14M16 5v14' : 'M12 3a9 9 0 1 0 9 9');
+      var caps = snap.capabilities && typeof snap.capabilities === 'object' ? snap.capabilities : {};
+      var pauseBtn = $('taskPause');
+      var canPause = paused ? caps.resume === true : caps.pause === true;
+      pauseBtn.disabled = !canPause;
+      pauseBtn.setAttribute('aria-label', paused ? tf('resume') : tf('pause'));
+      pauseBtn.title = paused ? tf('resume') : tf('pause');
+      var stopBtn = $('taskStop');
+      stopBtn.disabled = caps.cancel !== true;
+      stopBtn.setAttribute('aria-label', tf('stop'));
+      stopBtn.title = tf('stop');
+      renderTaskPanel(task, run);
+    } else {
+      if (notice && notice.kind === 'error') {
+        $('barPill').classList.remove('hidden');
+        renderError(notice, run);
+      } else if (notice && notice.kind === 'result') {
+        $('barPill').classList.remove('hidden');
+        renderResult(task, notice, run);
+      } else if (micListening || liveNow) {
+        $('barPill').classList.remove('hidden');
+      } else {
+        var style = str(snap.entry_style) || 'bar';
+        if (style === 'icon') $('iconBtn').classList.remove('hidden');
+        else $('barPill').classList.remove('hidden');
+      }
+    }
+
+    var bar = $('barPill');
+    bar.classList.toggle('listening', !active && (micListening || liveNow));
+    $('barText').textContent = !active && micListening ? tf('listening')
+      : (!active && liveNow ? tf('liveListening') : tf('ask'));
+    var cap = $('cap-screen');
+    if (cap) cap.classList.toggle('hidden', !capture);
+    var icon = $('iconBtn');
+    icon.classList.toggle('busy', active || micListening);
+    icon.setAttribute('aria-label', tf('ask'));
+    bar.setAttribute('aria-label', tf('ask'));
+    var dot = $('iconDot');
+    if (dot) dot.style.background = liveNow ? 'var(--accent-2)' : '';
+
+    requestAnimationFrame(syncSize);
+  }
+
+  /* ---------------- window sizing ---------------- */
+  function contentWidth() {
+    if (INPUT_WINDOW) {
+      return Math.min(536, Math.max(340, $('inputWrap') ? Math.ceil($('inputWrap').getBoundingClientRect().width) + 16 : 536));
+    }
+    var taskVisible = !$('taskPill').classList.contains('hidden');
+    var cardVisible = !$('taskPanel').classList.contains('hidden') ||
+      !$('resultCard').classList.contains('hidden') || !$('errorCard').classList.contains('hidden');
+    var stack = $('popStack');
+    if (stack) stack.classList.toggle('hidden', !cardVisible);
+    if (cardVisible || taskVisible) return 396;
+    if (!$('iconBtn').classList.contains('hidden')) return 60;
+    return 252;
+  }
+  function syncSize() {
+    if (!HOST) return;
+    var root = INPUT_WINDOW ? $('view-quick') : $('pillRoot');
+    if (!root) return;
+    var w = contentWidth();
+    root.style.width = w + 'px';
+    var h = Math.ceil(root.offsetHeight || 0);
+    if (w < 40 || h < 40) return;
+    var scope = INPUT_WINDOW ? 'input' : 'primary';
+    var key = w + 'x' + h;
+    if (lastSize[scope] === key) return;
+    lastSize[scope] = key;
+    send({ cmd: 'resize_pill', scope: scope, w: w, h: h });
+  }
+
+  function taskControl(kind) {
+    var task = currentTask();
+    if (!task || task.revision == null) return;
+    var caps = snap.capabilities && typeof snap.capabilities === 'object' ? snap.capabilities : {};
+    if (kind !== 'cancel' && caps[kind] !== true) return;
+    if (kind === 'cancel' && caps.cancel !== true) return;
+    send({ cmd: kind, task_id: str(task.id), revision: num(task.revision) });
+  }
+
+  function render() {
+    applyTheme();
+    if (INPUT_WINDOW) renderInput();
+    else renderPrimary();
+  }
+
+  /* ---------------- wiring ---------------- */
+  function wirePrimary() {
+    if (INPUT_WINDOW) return;
+    $('iconBtn').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
+    $('barPill').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
+    var barMic = $('barMic');
+    if (barMic) {
+      barMic.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        send({ cmd: 'ptt_start' });
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+        barMic.addEventListener(name, function (ev) { ev.stopPropagation(); send({ cmd: 'ptt_stop' }); });
+      });
+    }
+    $('taskCopy').addEventListener('click', function () {
+      panelOpen = !panelOpen;
+      renderPrimary();
+    });
+    $('taskPause').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      var task = currentTask();
+      if (!task) return;
+      taskControl(str(task.phase).toLowerCase() === 'paused' ? 'resume' : 'pause');
+    });
+    $('taskStop').addEventListener('click', function (ev) { ev.stopPropagation(); taskControl('cancel'); });
+    $('tpPause').addEventListener('click', function () {
+      var task = currentTask();
+      if (!task) return;
+      taskControl(str(task.phase).toLowerCase() === 'paused' ? 'resume' : 'pause');
+    });
+    $('tpStop').addEventListener('click', function () { taskControl('cancel'); });
+    $('tpClose').addEventListener('click', function () { panelOpen = false; renderPrimary(); });
+    $('rcDetails').addEventListener('click', function () { send({ cmd: 'open_history' }); });
+    $('rcAgain').addEventListener('click', function () {
+      send({ cmd: 'prefill_input', text: str($('resultCard').dataset.title) });
+    });
+    $('rcClose').addEventListener('click', function () { send({ cmd: 'dismiss_notice' }); });
+    $('ecSettings').addEventListener('click', function () { send({ cmd: 'open_settings' }); });
+    $('ecRetry').addEventListener('click', function () {
+      var t = str((snap.run && snap.run.title) || '');
+      if (t) send({ cmd: 'prefill_input', text: t });
+      else send({ cmd: 'open_quick' });
+    });
+    $('ecClose').addEventListener('click', function () { send({ cmd: 'dismiss_notice' }); });
+  }
+
+  function wireInput() {
+    if (!INPUT_WINDOW) return;
+    var form = $('inputForm');
+    var input = $('q-input');
+    input.addEventListener('input', function () {
+      $('q-send').disabled = input.value.trim().length === 0;
+    });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      $('q-send').disabled = true;
+      send({ cmd: 'submit', text: text });
+    });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (scopeOpen) closeScope();
+        else send({ cmd: 'hide_quick' });
+      }
+    });
+    $('scopeChip').addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (scopeOpen) closeScope(); else openScope();
+    });
+    document.addEventListener('click', function (ev) {
+      if (!scopeOpen) return;
+      var pop = $('scopePop');
+      if (pop && pop.contains(ev.target)) return;
+      closeScope();
+    });
+    var mic = $('q-mic');
+    mic.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      listening = true;
+      renderInput();
+      send({ cmd: 'ptt_start' });
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+      mic.addEventListener(name, function () {
+        if (!listening) return;
+        listening = false;
+        send({ cmd: 'ptt_stop' });
+        renderInput();
+      });
+    });
+    var live = $('q-live');
+    live.addEventListener('click', function () {
+      var next = live.getAttribute('aria-pressed') !== 'true';
+      liveOnLocal = next;
+      send({ cmd: 'live', on: next });
+      renderInput();
+    });
+    $('q-send').disabled = true;
+  }
+
+  window.__floating = {
+    state: function (s) {
+      snap = s && typeof s === 'object' ? s : {};
+      if (snap.live_enabled === true) liveOnLocal = true;
+      if (snap.live_enabled === false && liveOnLocal && !HOST) liveOnLocal = false;
+      render();
+    },
+    mode: function () {
+      render();
+    },
+    quick_closed: function () {
+      listening = false;
+      scopeOpen = false;
+      var input = $('q-input');
+      if (input) {
+        input.value = '';
+        try { input.blur(); } catch (e) {}
+      }
+      var form = $('inputForm');
+      if (form) form.classList.remove('listening');
+    },
+    prefill: function (text) {
+      prefill(text);
+    }
+  };
+
+  wirePrimary();
+  wireInput();
+  translateChromeTexts();
+
+  if (!HOST) {
+    var off = $('offline');
+    if (off) { off.hidden = false; off.textContent = tf('offline'); }
+    snap = { language: 'en', entry_style: 'bar', theme: 'light', mic: 'off', screen: { state: 'off' }, capabilities: {} };
+    render();
+  } else {
+    if (INPUT_WINDOW) renderInput();
+    else renderPrimary();
+    send({ cmd: 'floating_ready' });
+  }
+})();
+
+</script>
+<!-- FF_SCRIPT_END -->
+<script type='application/json' id='fixture-snap'>{"theme": "dark", "language": "en", "entry_style": "bar", "material": "tint", "feedback_mode": "collaborative", "reduced_motion": false, "mic": "off", "screen": {"state": "off"}, "live_enabled": false, "capabilities": {"pause": true, "resume": true, "cancel": true}, "notice": {"kind": "result", "text": "Saved to r1_test.txt (verified)."}, "run": {"title": "Save the quarterly report", "result_summary": "Saved to r1_test.txt (verified)."}}</script>
+<script>
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    var snap = JSON.parse(document.getElementById('fixture-snap').textContent);
+    window.__floating.state(snap);
+  }, 80);
+});
+</script>
+</body>
+</html>

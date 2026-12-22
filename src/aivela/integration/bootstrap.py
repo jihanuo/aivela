@@ -24,6 +24,7 @@ through a test-only side door.
 
 from __future__ import annotations
 
+import time
 import inspect
 import logging
 import os
@@ -573,6 +574,13 @@ async def bootstrap(
         if settings.computer_use == "structured":
             from freefall.computer_use import ComputerUseGateway, ScopePolicy
             from freefall.computer_use.drivers import CuaDriver
+            from freefall.computer_use.presentation import PresentationHub
+
+            # A unique session generation per runtime start: the overlay clears
+            # and resets its sequence gate when a newer generation arrives, so a
+            # restarted runtime's feedback is never blocked by an old clear and
+            # old-generation upserts can never revive.
+            presentation_hub = PresentationHub(session_generation=int(time.time() * 1000))
 
             policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
             driver = computer_use_driver
@@ -588,6 +596,7 @@ async def bootstrap(
                 window_allowed=policy.window_allowed,
                 on_prepare=_journal_prepare(rt.journal),
                 on_action=_journal_action_sink(rt.journal),
+                presentation=presentation_hub,
                 session_label=expected_session or "aivela",
                 allow_batch=True,
             )

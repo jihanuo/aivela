@@ -219,6 +219,10 @@ pub enum UiCommand {
         annotation_id: String,
         update: Option<Value>,
     },
+    /// V2: one trusted presentation overlay command from the structured
+    /// runtime (already translated from a `watch` presentation event). Emitted
+    /// as SessionEvent::Overlay after bounded validation.
+    PublishPresentation(Value),
     Shutdown,
 }
 
@@ -961,6 +965,7 @@ impl Worker {
                 }
             }
             UiCommand::PublishAnnotation { annotation_id, update } => self.publish_annotation(annotation_id, update),
+            UiCommand::PublishPresentation(value) => self.publish_presentation(value),
             UiCommand::PublishCapabilities(c) => self.publish_capabilities(c),
             UiCommand::ControlResult {
                 task_id,
@@ -1587,6 +1592,94 @@ impl Worker {
 
     /// One drawing from the brain: emit the Manager's `Draw` (unchanged) and
     /// the overlay command UI-E consumes, from the same point (contract 9).
+    /// V2 trusted presentation overlay command: global physical pixels,
+    /// bounded id/label/ttl/kind/style; never HTML and never a confirmation.
+    fn publish_presentation(&mut self, value: Value) {
+        let op = value.get("op").and_then(Value::as_str).unwrap_or("upsert");
+        match op {
+            "clear" => {
+                let generation = value.get("generation").and_then(Value::as_u64).unwrap_or(0);
+                let seq = value.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                self.emit(SessionEvent::Overlay(OverlayCommand::Clear { generation, seq }));
+            }
+            "remove" => {
+                if let Some(id) = value
+                    .get("annotation_id")
+                    .or_else(|| value.get("id"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty() && s.len() <= 128)
+                {
+                    self.emit(SessionEvent::Overlay(OverlayCommand::Remove(id.to_string())));
+                }
+            }
+            _ => {
+                let Some(id) = value
+                    .get("annotation_id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty() && s.len() <= 128)
+                else {
+                    return;
+                };
+                let Some(rect) = value.get("rect").and_then(Value::as_object) else {
+                    return;
+                };
+                let num = |k: &str| rect.get(k).and_then(Value::as_i64);
+                let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("w"), num("h"))
+                else {
+                    return;
+                };
+                if w <= 0
+                    || h <= 0
+                    || w > 1_000_000
+                    || h > 1_000_000
+                    || x.abs() > 1_000_000_000
+                    || y.abs() > 1_000_000_000
+                {
+                    return;
+                }
+                let label: String = value
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(240)
+                    .collect();
+                let kind = value
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .filter(|k| matches!(*k, "outline" | "highlight" | "pointer" | "arrow" | "text" | "region"))
+                    .unwrap_or("outline");
+                let style = value
+                    .get("style")
+                    .and_then(Value::as_str)
+                    .filter(|s| matches!(*s, "accent" | "info" | "success" | "warning" | "danger"))
+                    .unwrap_or("accent");
+                let ttl_ms = value
+                    .get("ttl_ms")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(1200)
+                    .clamp(100, 8000);
+                let generation = value.get("generation").and_then(Value::as_u64).unwrap_or(0);
+                let seq = value.get("seq").and_then(Value::as_u64).unwrap_or(0);
+                let category = value.get("category").cloned().unwrap_or(Value::Null);
+                let command = serde_json::json!({
+                    "op": "upsert",
+                    "annotation_id": id,
+                    "rect": {"x": x, "y": y, "w": w, "h": h},
+                    "label": label,
+                    "style": style,
+                    "kind": kind,
+                    "ttl_ms": ttl_ms,
+                    "generation": generation,
+                    "seq": seq,
+                    "category": category,
+                });
+                self.emit(SessionEvent::Overlay(OverlayCommand::Upsert(command)));
+            }
+        }
+    }
+
     /// The v1 shapes carry no annotation id, so `Upsert` carries the shape
     /// itself; a `clear` line becomes `Clear` at the worker's own sequence.
     fn draw(&mut self, value: Value) {

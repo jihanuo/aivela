@@ -1,0 +1,139 @@
+/* Aivela V2-UI ambient glass material tokens.
+   Original token/selector layer inspired by the public material principles in
+   the V2-UI guide (no upstream code copied). The native DWM/acrylic blur is
+   applied by src/glass.rs; this sheet keeps readable fallbacks and edge
+   highlights for every material/theme/reduced-motion state. */
+
+:root,
+[data-theme="light"] {
+  --glass-radius-pill: 999px;
+  --glass-radius-card: 18px;
+  --glass-tint: rgba(246, 255, 252, .64);
+  --glass-tint-strong: rgba(246, 255, 252, .86);
+  --glass-border: rgba(255, 255, 255, .56);
+  --glass-border-strong: rgba(214, 232, 228, .9);
+  --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .58);
+  --glass-shadow: 0 4px 16px rgba(20, 46, 50, .12), 0 1px 2px rgba(20, 46, 50, .06);
+  --glass-ring: rgba(50, 127, 149, .35);
+  --glass-agent: #287f78;
+  --glass-agent-soft: rgba(40, 127, 120, .16);
+  --glass-success: #2f7d6e;
+  --glass-warning: #925a17;
+  --glass-danger: #a34047;
+  --motion-fast: 120ms;
+  --motion-normal: 180ms;
+}
+
+[data-theme="dark"] {
+  --glass-tint: rgba(18, 32, 36, .72);
+  --glass-tint-strong: rgba(18, 32, 36, .9);
+  --glass-border: rgba(203, 238, 231, .22);
+  --glass-border-strong: rgba(203, 238, 231, .34);
+  --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .12);
+  --glass-shadow: 0 6px 22px rgba(0, 0, 0, .46), 0 1px 3px rgba(0, 0, 0, .3);
+  --glass-ring: rgba(125, 214, 198, .36);
+  --glass-agent: #7dd6c6;
+  --glass-agent-soft: rgba(125, 214, 198, .16);
+  --glass-success: #8fc9bb;
+  --glass-warning: #f1c685;
+  --glass-danger: #f1a6a7;
+}
+
+/* Native acrylic: the OS blurs the desktop behind the window, so the CSS
+   layer only carries a light tint + readable edges (no scene mirroring, no
+   fake refraction). */
+[data-material="acrylic"] {
+  --glass-tint: rgba(248, 255, 253, .32);
+  --glass-border: rgba(255, 255, 255, .5);
+}
+[data-theme="dark"][data-material="acrylic"] {
+  --glass-tint: rgba(16, 31, 35, .42);
+  --glass-border: rgba(203, 238, 231, .22);
+}
+
+/* Mica (settings/history) is mostly desktop-tinted; keep a light veil. */
+[data-material="mica"] {
+  --glass-tint: rgba(248, 252, 251, .7);
+}
+[data-theme="dark"][data-material="mica"] {
+  --glass-tint: rgba(18, 30, 34, .76);
+}
+
+/* No native blur: a softer translucent tint that still reads well. */
+[data-material="tint"] {
+  --glass-tint: rgba(246, 255, 252, .84);
+}
+[data-theme="dark"][data-material="tint"] {
+  --glass-tint: rgba(18, 32, 36, .86);
+}
+
+/* Opaque fallback (system transparency off / high contrast). */
+[data-material="solid"] {
+  --glass-tint: #f6faf9;
+  --glass-tint-strong: #f6faf9;
+  --glass-border: #c4d8d5;
+}
+[data-theme="dark"][data-material="solid"] {
+  --glass-tint: #14252b;
+  --glass-tint-strong: #14252b;
+  --glass-border: #375154;
+}
+
+.glass-surface,
+[data-material] .pill,
+[data-material] .card,
+[data-material] .scope-pop {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-inner-glint), var(--glass-shadow);
+  color: var(--text);
+}
+
+[data-material="acrylic"] .card.result,
+[data-material="tint"] .card.result {
+  background: var(--glass-tint-strong);
+}
+
+/* The icon keeps a 44 DIP hit target; the visible brand tile is about 36 DIP
+   with a subtle material ring, no permanent AI badge or glow animation. */
+.icon-btn .brand-tile {
+  width: 38px;
+  height: 38px;
+  box-shadow: 0 4px 10px rgba(16, 39, 45, .2), 0 0 0 1px var(--glass-border),
+    inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+
+[data-feedback-mode="quiet"] .pill-bar .bar-text {
+  opacity: .92;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .card,
+  .icon-btn,
+  .orb svg,
+  .icon-dot,
+  .glass-surface {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+[data-reduced-motion="1"] .pill,
+[data-reduced-motion="1"] .card,
+[data-reduced-motion="1"] .icon-btn,
+[data-reduced-motion="1"] .orb svg,
+[data-reduced-motion="1"] .icon-dot,
+[data-reduced-motion="1"] .glass-surface {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (forced-colors: active) {
+  [data-material] .pill,
+  [data-material] .card,
+  [data-material] .scope-pop {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

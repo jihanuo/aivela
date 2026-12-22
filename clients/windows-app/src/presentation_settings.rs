@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::glass::{FeedbackMode, GlassMaterial};
 use crate::settings::normalize_language;
 
 /// The floating entry style at rest: "bar" (IME-style input bar), "icon"
@@ -130,6 +131,10 @@ pub struct PresentationSettings {
     pub live_available: bool,
     /// No pulses or fades.
     pub reduced_motion: bool,
+    /// Native glass material preference (auto/acrylic/mica/tint/solid).
+    pub material: GlassMaterial,
+    /// How much action feedback is shown (quiet/collaborative/guided).
+    pub feedback_mode: FeedbackMode,
 }
 
 impl Default for PresentationSettings {
@@ -144,6 +149,8 @@ impl Default for PresentationSettings {
             language: "system".into(),
             live_available: false,
             reduced_motion: false,
+            material: GlassMaterial::Auto,
+            feedback_mode: FeedbackMode::Collaborative,
         }
     }
 }
@@ -181,6 +188,16 @@ impl PresentationSettings {
             language,
             live_available: pick(v, "live_available", d.live_available),
             reduced_motion: pick(v, "reduced_motion", d.reduced_motion),
+            material: v
+                .get("material")
+                .and_then(|x| x.as_str())
+                .and_then(GlassMaterial::parse)
+                .unwrap_or(d.material),
+            feedback_mode: v
+                .get("feedback_mode")
+                .and_then(|x| x.as_str())
+                .and_then(FeedbackMode::parse)
+                .unwrap_or(d.feedback_mode),
         }
     }
 }
@@ -211,6 +228,18 @@ mod tests {
         assert!(s.auto_hide_result);
         assert_eq!(s.theme, Theme::System);
         assert!(!s.reduced_motion);
+        assert_eq!(s.material, GlassMaterial::Auto);
+        assert_eq!(s.feedback_mode, FeedbackMode::Collaborative);
+    }
+
+    #[test]
+    fn material_and_feedback_modes_load_and_fall_back() {
+        let s = PresentationSettings::from_json(&json!({"material": "acrylic", "feedback_mode": "quiet"}));
+        assert_eq!(s.material, GlassMaterial::Acrylic);
+        assert_eq!(s.feedback_mode, FeedbackMode::Quiet);
+        let bad = PresentationSettings::from_json(&json!({"material": "neon", "feedback_mode": "loud"}));
+        assert_eq!(bad.material, GlassMaterial::Auto);
+        assert_eq!(bad.feedback_mode, FeedbackMode::Collaborative);
     }
 
     /// T09: a settings file from an older build has none of these keys, and a

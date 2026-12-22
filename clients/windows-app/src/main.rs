@@ -14,6 +14,7 @@ mod audio;
 mod brain;
 mod control_bridge;
 mod floating;
+mod glass;
 mod hotkey;
 mod interaction;
 mod overlay;
@@ -348,6 +349,14 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
         obj.insert("live_available".into(), Value::Bool(prefs.live_available));
         obj.insert("entry_style".into(), Value::String(prefs.idle_visibility.as_str().into()));
         obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
+        obj.insert(
+            "material".into(),
+            Value::String(glass::css_material(prefs.material, glass::SurfaceKind::Input).to_string()),
+        );
+        obj.insert(
+            "feedback_mode".into(),
+            Value::String(prefs.feedback_mode.as_str().to_string()),
+        );
         if let Some(slot) = FLOAT_RICH.get()
             && let Ok(g) = slot.lock()
             && let Some(extra) = g.as_object()
@@ -1217,6 +1226,9 @@ fn main() {
         eprintln!("floating shell unavailable: the Manager and tray stay usable");
     }
     let presentation = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&settings));
+    if let Some(f) = &floating {
+        f.apply_material(&presentation);
+    }
     let mut interaction = interaction::Interaction::with_settings(presentation.clone());
     let _ = FLOAT_ANCHOR.set(std::sync::Mutex::new(settings.floating_anchor.clone()));
     let _ = DESKTOP_SLICE.set(std::sync::Mutex::new(serde_json::Value::Null));
@@ -1225,6 +1237,7 @@ fn main() {
     let mut last_anchor: Option<(i32, i32)> = None;
 
     let mut state = UiState::new(settings.clone(), mic_available, hotkey_label);
+    let mut feedback_mode = state.settings.feedback_mode.clone();
     if let Some(e) = hotkey_error {
         state.entry("error", e);
     }
@@ -1739,15 +1752,19 @@ fn main() {
                                     && overlay_ready
                                     && overlay_safe
                                 {
-                                    fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
-                                    if let Some(obj) = value.as_object_mut() {
-                                        obj.insert("origin".into(), json!([ov.0, ov.1]));
-                                    }
-                                    let bounds = overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
-                                    if let Some(script) = overlay::script_for_in(&value, bounds) {
-                                        overlay_window.set_visible(true);
-                                        overlay_visible = true;
-                                        let _ = overlay_webview.evaluate_script(&script);
+                                    let quiet_action = feedback_mode == "quiet"
+                                        && value.get("category").and_then(Value::as_str) == Some("action");
+                                    if !quiet_action {
+                                        fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
+                                        if let Some(obj) = value.as_object_mut() {
+                                            obj.insert("origin".into(), json!([ov.0, ov.1]));
+                                        }
+                                        let bounds = overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
+                                        if let Some(script) = overlay::script_for_in(&value, bounds) {
+                                            overlay_window.set_visible(true);
+                                            overlay_visible = true;
+                                            let _ = overlay_webview.evaluate_script(&script);
+                                        }
                                     }
                                 }
                             }
@@ -2313,7 +2330,11 @@ fn main() {
                         "settings" | "save_settings" => match apply_settings(&mut state.settings, &v) {
                             Ok(brain_changed) => {
                                 show_feedback = state.settings.show_screen_feedback;
+                                feedback_mode = state.settings.feedback_mode.clone();
                                 let prefs = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&state.settings));
+                                if let Some(f) = &floating {
+                                    f.apply_material(&prefs);
+                                }
                                 let reduction = interaction.set_settings(prefs);
                                 apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                                 if let Err(e) = set_launch_at_login(state.settings.launch_at_login) {
@@ -2643,6 +2664,22 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("reduced_motion").and_then(Value::as_bool) {
         settings.reduced_motion = b;
     }
+    if let Some(material) = v.get("material").and_then(Value::as_str) {
+        let Some(normalized) = glass::GlassMaterial::parse(material) else {
+            return Err(format!(
+                "unknown material {material:?}: expected auto, acrylic, mica, tint or solid"
+            ));
+        };
+        settings.material = normalized.as_str().into();
+    }
+    if let Some(mode) = v.get("feedback_mode").and_then(Value::as_str) {
+        let Some(normalized) = glass::FeedbackMode::parse(mode) else {
+            return Err(format!(
+                "unknown feedback_mode {mode:?}: expected quiet, collaborative or guided"
+            ));
+        };
+        settings.feedback_mode = normalized.as_str().into();
+    }
     if let Some(style) = v.get("idle_visibility").and_then(Value::as_str) {
         settings.idle_visibility = normalize_entry_style(style).to_string();
     }
@@ -2745,5 +2782,26 @@ mod tests {
         let err = apply_settings(&mut s, &json!({"live_provider": "evil:x"})).unwrap_err();
         assert!(err.contains("unknown live provider"), "{err}");
         assert_eq!(s.live_provider, "off");
+    }
+
+    #[test]
+    fn apply_settings_persists_material_and_feedback_mode() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert!(!apply_settings(&mut s, &json!({"material": "acrylic", "feedback_mode": "quiet"})).unwrap());
+        assert_eq!(s.material, "acrylic");
+        assert_eq!(s.feedback_mode, "quiet");
+        let ui = settings_for_ui(&s);
+        assert_eq!(ui["material"], "acrylic");
+        assert_eq!(ui["feedback_mode"], "quiet");
+        assert!(apply_settings(&mut s, &json!({"material": "neon"})).unwrap_err().contains("unknown material"));
+        assert!(apply_settings(&mut s, &json!({"feedback_mode": "loud"})).unwrap_err().contains("unknown feedback_mode"));
+        // Unknown stored values still render normalized in the UI snapshot.
+        let mut old = Settings::default();
+        old.material = "weird".into();
+        old.feedback_mode = "weird".into();
+        let ui = settings_for_ui(&old);
+        assert_eq!(ui["material"], "auto");
+        assert_eq!(ui["feedback_mode"], "collaborative");
     }
 }

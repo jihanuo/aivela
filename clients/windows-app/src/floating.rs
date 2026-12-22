@@ -57,11 +57,13 @@ use wry::{WebView, WebViewBuilder};
 use crate::MainMsg;
 // The pure rectangle geometry lives in placement.rs; the shell only reports
 // where it is.
+use crate::glass::{self, GlassMaterial};
 use crate::placement as placement_rect;
 use crate::interaction::Surface;
 
 const FLOATING_HTML: &str = include_str!("../ui/floating.html");
 const FLOATING_CSS: &str = include_str!("../ui/floating.css");
+const GLASS_CSS: &str = include_str!("../ui/glass.css");
 const FLOATING_JS: &str = include_str!("../ui/floating.js");
 
 /// Delimiters in `ui/floating.html`. Only the text between the matching pair
@@ -189,15 +191,15 @@ fn splice(html: &str, begin: &str, end: &str, open: &str, close: &str, body: &st
 /// An asset that contains its own closing tag would end the block early, so
 /// that is rejected instead of producing a corrupted document.
 pub fn composed_html() -> Result<String, String> {
-    let css = FLOATING_CSS;
+    let css = format!("{FLOATING_CSS}\n{GLASS_CSS}");
     let js = FLOATING_JS;
     if css.to_ascii_lowercase().contains("</style") {
-        return Err("floating.css contains a closing style tag".into());
+        return Err("floating/glass css contains a closing style tag".into());
     }
     if js.to_ascii_lowercase().contains("</script") {
         return Err("floating.js contains a closing script tag".into());
     }
-    let step = splice(FLOATING_HTML, STYLE_BEGIN, STYLE_END, "<style>", "</style>", css)?;
+    let step = splice(FLOATING_HTML, STYLE_BEGIN, STYLE_END, "<style>", "</style>", &css)?;
     splice(&step, SCRIPT_BEGIN, SCRIPT_END, "<script>", "</script>", js)
 }
 
@@ -393,6 +395,8 @@ pub struct Floating {
     /// ready. Used to keep capture/listening visible regardless of surface.
     latest: Mutex<String>,
     last_error: Mutex<Option<String>>,
+    /// Current material preference (applied to the primary + quick window).
+    glass_material: Mutex<GlassMaterial>,
     proxy: EventLoopProxy<MainMsg>,
     /// Target used to create the quick window later, inside the event loop.
     /// Cloning the target is cheap (it is an `Arc` inside tao).
@@ -444,6 +448,7 @@ impl Floating {
             .build(&target)
             .map_err(|e| format!("floating: primary window: {e}"))?;
         make_frameless_popup(&window);
+        let _ = glass::configure_material(&window, glass::SurfaceKind::Icon, GlassMaterial::Auto);
 
         // Shared with the IPC handler, which runs on this (UI) thread: by the
         // time the lead's event loop sees `IpcFloating(floating_ready)`,
@@ -497,11 +502,32 @@ impl Floating {
             current_view: Mutex::new(VIEW_ICON.to_string()),
             latest: Mutex::new(String::new()),
             last_error: Mutex::new(None),
+            glass_material: Mutex::new(GlassMaterial::Auto),
             proxy,
             target,
             icon,
             html,
         })
+    }
+
+    /// Apply the user's material preference to the native windows (called at
+    /// startup and whenever settings change, never per frame). The overlay is
+    /// never given a material; a failed native call leaves the CSS fallback.
+    pub fn apply_material(&self, prefs: &crate::presentation_settings::PresentationSettings) {
+        let pref = prefs.material;
+        *lock(&self.glass_material) = pref;
+        let view = lock(&self.current_view).clone();
+        let surface = if view == VIEW_ICON {
+            glass::SurfaceKind::Icon
+        } else {
+            glass::SurfaceKind::Input
+        };
+        let _ = glass::configure_material(&self.window, surface, pref);
+        if let Ok(guard) = self.quick.lock()
+            && let Some(q) = guard.as_ref()
+        {
+            let _ = glass::configure_material(&q.window, glass::SurfaceKind::Input, pref);
+        }
     }
 
     /// Show the surface the interaction state chose. `icon_allowed` is the
@@ -968,6 +994,8 @@ impl Floating {
             .build(&self.target)
             .map_err(|e| format!("floating: quick window: {e}"))?;
         make_frameless_popup(&window);
+        let pref = *lock(&self.glass_material);
+        let _ = glass::configure_material(&window, glass::SurfaceKind::Input, pref);
 
         // A sane first position (centred on the primary monitor); UI-C
         // overrides it with `position_quick`.
@@ -1107,6 +1135,7 @@ mod tests {
         // These are the same checks `composed_html` makes; if an asset ever
         // grows a literal closing tag, the window would be corrupted.
         assert!(!FLOATING_CSS.to_ascii_lowercase().contains("</style"));
+        assert!(!GLASS_CSS.to_ascii_lowercase().contains("</style"));
         assert!(!FLOATING_JS.to_ascii_lowercase().contains("</script"));
     }
 

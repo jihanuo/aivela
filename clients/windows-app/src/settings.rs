@@ -207,6 +207,10 @@ pub struct Settings {
     pub language: String,
     /// Skip the non-essential pulses and fades.
     pub reduced_motion: bool,
+    /// V2-UI: native glass material preference ("auto", "acrylic", "mica", "tint", "solid").
+    pub material: String,
+    /// V2-UI: action feedback density ("quiet", "collaborative", "guided").
+    pub feedback_mode: String,
 }
 
 impl Default for Settings {
@@ -239,6 +243,8 @@ impl Default for Settings {
             theme: "system".into(),
             language: "system".into(),
             reduced_motion: false,
+            material: "auto".into(),
+            feedback_mode: "collaborative".into(),
         }
     }
 }
@@ -406,6 +412,14 @@ impl Settings {
         // stored "hidden" for the idle default; migrate it to "bar" while the
         // explicit tray-only choice uses "tray".
         settings.idle_visibility = normalize_entry_style(&settings.idle_visibility).to_string();
+        settings.material = match settings.material.trim().to_ascii_lowercase().as_str() {
+            "acrylic" | "mica" | "tint" | "solid" => settings.material.trim().to_ascii_lowercase(),
+            _ => "auto".to_string(),
+        };
+        settings.feedback_mode = match settings.feedback_mode.trim().to_ascii_lowercase().as_str() {
+            "quiet" | "guided" => settings.feedback_mode.trim().to_ascii_lowercase(),
+            _ => "collaborative".to_string(),
+        };
         settings.fill_discovered_opencode();
         settings
     }
@@ -751,6 +765,20 @@ pub fn set_launch_at_login(_enabled: bool) -> Result<(), String> {
 /// Normalize the floating entry style. v2 values: "bar", "icon", "tray".
 /// Legacy "hidden" (the old idle default) migrates to "bar"; unknown values
 /// fall back to "bar" so an old or hand-edited file always shows an entry.
+pub fn normalize_material(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "acrylic" | "mica" | "tint" | "solid" => value.trim().to_ascii_lowercase(),
+        _ => "auto".to_string(),
+    }
+}
+
+pub fn normalize_feedback_mode(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "quiet" | "guided" => value.trim().to_ascii_lowercase(),
+        _ => "collaborative".to_string(),
+    }
+}
+
 pub fn normalize_entry_style(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
         "icon" => "icon",
@@ -803,6 +831,8 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "theme": s.theme,
         "language": s.language,
         "reduced_motion": s.reduced_motion,
+        "material": normalize_material(&s.material),
+        "feedback_mode": normalize_feedback_mode(&s.feedback_mode),
         "provider_name": p.name,
         "provider_key_env": p.key_env,
         "key_saved": p.key_env.map(|e| load_key(e).is_some()).unwrap_or(false),

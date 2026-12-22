@@ -299,7 +299,7 @@ class PresentationHub:
             self._annotations = {k: v for k, v in self._annotations.items() if v.get("task_id") != task_id}
         event = self._emit(
             "annotation.clear",
-            {"task_id": task_id, "reason": reason[:64], "generation": self.session_generation, "seq": 0},
+            {"task_id": task_id, "reason": reason[:64], "generation": self.session_generation},
         )
         event["seq_cleared"] = event["seq"]
         return event

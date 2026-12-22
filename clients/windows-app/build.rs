@@ -92,6 +92,7 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/js/onboarding.js");
     println!("cargo:rerun-if-changed=ui/js/modals.js");
     println!("cargo:rerun-if-changed=ui/js/events.js");
+    println!("cargo:rerun-if-changed=ui/glass.css");
     println!("cargo:rerun-if-changed=ui/confirm.html");
     println!("cargo:rerun-if-changed=ui/overlay.html");
     println!("cargo:rerun-if-changed=assets/icon-48.rgba");

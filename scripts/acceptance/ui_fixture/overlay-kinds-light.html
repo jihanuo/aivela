@@ -1,0 +1,512 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+</style>
+<style>html{background:linear-gradient(135deg,#e7efe9 0%,#cddde3 38%,#d8cfe2 72%,#e9dcc9 100%);}.demo{position:fixed;left:60px;top:70px;width:760px;height:430px;border-radius:16px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.8);box-shadow:0 18px 50px rgba(20,40,50,.18);padding:22px;font-family:'Segoe UI',sans-serif;color:#183735;}.demo h3{margin:0 0 14px;font-size:17px;}.demo .row{height:42px;margin:10px 0;border-radius:10px;background:rgba(40,127,120,.08);border:1px solid rgba(40,127,120,.2);}</style></head>
+<body><script>window.ipc = { postMessage: function () {} };</script><div class='demo'><h3>Quarterly report — fixture</h3><div class='row'></div><div class='row'></div><div class='row'></div><div class='row'></div></div><script>window.addEventListener('load', function(){ setTimeout(function(){window.__overlay.upsert({"op": "upsert", "annotation_id": "action-act_1", "rect": {"x": 420, "y": 322, "w": 260, "h": 44}, "label": "正在填写", "style": "success", "kind": "pointer", "ttl_ms": 8000, "generation": 3, "seq": 1});window.__overlay.upsert({"op": "upsert", "annotation_id": "ann-el_3", "rect": {"x": 190, "y": 170, "w": 300, "h": 42}, "label": "这里的合计似乎有误，请核对公式。", "style": "warning", "kind": "arrow", "ttl_ms": 8000, "generation": 3, "seq": 2});window.__overlay.upsert({"op": "upsert", "annotation_id": "ann-el_4", "rect": {"x": 520, "y": 244, "w": 260, "h": 42}, "label": "建议从这里打开设置", "style": "info", "kind": "highlight", "ttl_ms": 8000, "generation": 3, "seq": 3});window.__overlay.upsert({"op": "upsert", "annotation_id": "ann-el_5", "rect": {"x": 240, "y": 396, "w": 280, "h": 42}, "label": "已核验", "style": "success", "kind": "outline", "ttl_ms": 8000, "generation": 3, "seq": 4});}, 60); });</script>
+<canvas id="c"></canvas>
+<script>
+'use strict';
+// The transparent, click-through overlay: companion pointer, circles,
+// arrows, highlights, labels and ink from the brain (path 1, frame pixels +
+// capture mapping), plus path 2 absolute-pixel annotations and V2 action
+// feedback (outline, highlight, virtual AI pointer, arrow, text, region).
+// Nothing here reads the desktop, moves the system cursor or accepts clicks:
+// it only draws the trusted commands the host evaluates.
+let items = [];
+// Path 2: absolute-pixel annotations keyed by id. A Map replace touches one
+// entry; the loop draws the rest untouched, so an update never flickers.
+let annotations = new Map();
+const MAX_ANNOTATIONS = 16;
+let overlayOrigin = [0, 0];
+let currentGen = 0;
+let lastSeq = -1;
+let clearedSeq = -1;
+let lastNomapAt = 0;
+let reportedEmpty = true;
+let raf = 0;
+let dpr = 1;
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const ACCENT = '#477b92';
+const POINT = '#3d8273';
+const STYLE_COLORS = {
+  accent: '#287f78',
+  info: '#327f95',
+  success: '#2f7d6e',
+  warning: '#925a17',
+  danger: '#a34047',
+};
+const AGENT_SAIL = '#3e82d4';
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  c.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  c.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+}
+window.addEventListener('resize', resize);
+resize();
+
+// `add` only admits items with a valid mapping (see validMapping), so there
+// is deliberately no guessed 1920x1080 fallback here.
+function toCss(cmd, x, y) {
+  const m = cmd.mapping;
+  const r = m.region, f = m.frame;
+  const gx = r[0] + x * r[2] / (f[0] || 1);
+  const gy = r[1] + y * r[3] / (f[1] || 1);
+  const o = cmd.origin || [0, 0];
+  return [(gx - o[0]) / dpr, (gy - o[1]) / dpr];
+}
+function pxScale(cmd) {
+  const m = cmd.mapping;
+  return (m.region[2] / (m.frame[0] || 1)) / dpr;
+}
+function finiteNum(v) { return typeof v === 'number' && isFinite(v); }
+// A frame item is positioned only from a real capture mapping. A missing or
+// malformed mapping drops the item instead of guessing the screen size.
+function validMapping(m) {
+  if (!m || typeof m !== 'object') return false;
+  const r = m.region, f = m.frame;
+  if (!Array.isArray(r) || r.length !== 4 || !Array.isArray(f) || f.length !== 2) return false;
+  return finiteNum(r[0]) && finiteNum(r[1]) && finiteNum(r[2]) && finiteNum(r[3]) &&
+    r[2] > 0 && r[3] > 0 && finiteNum(f[0]) && finiteNum(f[1]) && f[0] > 0 && f[1] > 0;
+}
+function alphaFor(it, t) {
+  const left = it.born + it.ttl - t;
+  return left < 500 ? Math.max(0, left / 500) : 1;
+}
+// Plain-text label bubble: Canvas fillText only (never HTML), max two lines,
+// measured against the viewport so a long note cannot run off screen.
+function wrapLines(text, maxW, maxLines) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  if (typeof Intl !== 'undefined' && /[\u3000-\u9fff]/.test(text)) {
+    let chunk = '';
+    for (const ch of String(text)) {
+      if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+        lines.push(chunk);
+        chunk = '';
+        if (lines.length >= maxLines) break;
+      }
+      chunk += ch;
+    }
+    if (chunk && lines.length < maxLines) lines.push(chunk);
+    return lines;
+  }
+  for (const w of words) {
+    const next = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(next).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+      if (lines.length >= maxLines) break;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+function labelBox(x, y, text, color) {
+  ctx.font = '600 12px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
+  const raw = String(text == null ? '' : text);
+  if (!raw.trim()) return;
+  const padX = 9, padY = 5, lineH = 16;
+  const maxW = Math.max(120, Math.min(340, window.innerWidth - 20));
+  const lines = wrapLines(raw.slice(0, 160), maxW - padX * 2, 2);
+  if (!lines.length) return;
+  let w = 0;
+  for (const line of lines) w = Math.max(w, ctx.measureText(line).width);
+  w += padX * 2;
+  const h = lineH * lines.length + padY * 2;
+  const bx = Math.max(6, Math.min(x, window.innerWidth - w - 6));
+  let by = Math.max(h + 6, y);
+  if (by > window.innerHeight - 6) by = window.innerHeight - 6;
+  ctx.beginPath();
+  ctx.roundRect(bx, by - h, w, h, 9);
+  ctx.fillStyle = 'rgba(22,23,28,0.92)';
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.fillStyle = '#f2f3f5';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  lines.forEach((line, i) => ctx.fillText(line, bx + padX, by - h + padY + lineH * i + lineH / 2));
+}
+function arrowHead(x1, y1, x2, y2, color) {
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  const len = 12;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - len * Math.cos(ang - 0.42), y2 - len * Math.sin(ang - 0.42));
+  ctx.lineTo(x2 - len * Math.cos(ang + 0.42), y2 - len * Math.sin(ang + 0.42));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+function drawItem(it, t) {
+  const cmd = it.cmd, p = cmd.params || {}, col = cmd.color || ACCENT, shape = cmd.shape;
+  ctx.save();
+  ctx.globalAlpha = alphaFor(it, t);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (shape === 'point') {
+    const [x, y] = toCss(cmd, p.x || 0, p.y || 0);
+    const pulse = 1 + 0.22 * Math.sin((t / 300) * Math.PI * 2);
+    ctx.beginPath(); ctx.arc(x, y, 12 * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(61,130,115,0.20)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = (cmd.color && cmd.color !== ACCENT) ? col : POINT; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    if (p.label) labelBox(x + 16, y - 8, String(p.label), (cmd.color && cmd.color !== ACCENT) ? col : POINT);
+  } else if (shape === 'circle') {
+    ctx.lineWidth = 3; ctx.strokeStyle = col;
+    ctx.beginPath();
+    if (p.r != null) {
+      const [x, y] = toCss(cmd, p.x || 0, p.y || 0);
+      const r = Math.max(3, p.r * pxScale(cmd));
+      ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
+    } else {
+      const w = p.w != null ? p.w : 40, h = p.h != null ? p.h : w;
+      const [x1, y1] = toCss(cmd, p.x || 0, p.y || 0);
+      const [x2, y2] = toCss(cmd, (p.x || 0) + w, (p.y || 0) + h);
+      ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+  } else if (shape === 'arrow' || shape === 'line') {
+    let x1, y1, x2, y2;
+    if (p.x2 != null) {
+      [x1, y1] = toCss(cmd, p.x1 != null ? p.x1 : (p.x || 0), p.y1 != null ? p.y1 : (p.y || 0));
+      [x2, y2] = toCss(cmd, p.x2, p.y2);
+    } else {
+      const w = p.w != null ? p.w : 40, h = p.h != null ? p.h : w;
+      [x1, y1] = toCss(cmd, p.x || 0, p.y || 0);
+      [x2, y2] = toCss(cmd, (p.x || 0) + w, (p.y || 0) + h);
+    }
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
+    if (shape === 'arrow') arrowHead(x1, y1, x2, y2, col);
+    const label = p.label || p.text;
+    if (label) labelBox((x1 + x2) / 2 + 8, (y1 + y2) / 2 - 6, String(label), col);
+  } else if (shape === 'rect' || shape === 'highlight' || shape === 'box' || shape === 'step') {
+    const w = p.w != null ? p.w : (p.r != null ? p.r * 2 : 40);
+    const h = p.h != null ? p.h : w;
+    const [x1, y1] = toCss(cmd, p.x || 0, p.y || 0);
+    const [x2, y2] = toCss(cmd, (p.x || 0) + w, (p.y || 0) + h);
+    const rx = Math.min(x1, x2), ry = Math.min(y1, y2), rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
+    ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, shape === 'highlight' ? 4 : 8);
+    if (shape === 'highlight') { ctx.fillStyle = 'rgba(71,123,146,0.16)'; ctx.fill(); }
+    ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
+    const label = p.label || p.text;
+    if (label) labelBox(rx + 4, ry - 4, String(label), col);
+  } else if (shape === 'text') {
+    const [x, y] = toCss(cmd, p.x || 0, p.y || 0);
+    labelBox(x, y, String(p.text || ''), col);
+  }
+  ctx.restore();
+}
+// ------------------------------------------------------------------ Path 2
+// One annotation, absolute physical pixels converted once to this window's
+// CSS pixels (global physical minus the overlay origin, divided by the DPR).
+function annCss(rect) {
+  const o = overlayOrigin;
+  return {
+    x: (rect.x - o[0]) / dpr,
+    y: (rect.y - o[1]) / dpr,
+    w: rect.w / dpr,
+    h: rect.h / dpr,
+  };
+}
+function styleColor(style, kind) {
+  if (style && STYLE_COLORS[style]) return STYLE_COLORS[style];
+  return kind === 'pointer' ? AGENT_SAIL : POINT;
+}
+function easeOutQuad(v) { return 1 - (1 - v) * (1 - v); }
+// Virtual AI pointer: a drawn brand sail/arrow, never the system mouse.
+function drawAgentPointer(x, y, color, t, pulse) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (pulse && !document.documentElement.hasAttribute('data-reduced-motion')) {
+    const ring = 10 + 3 * Math.sin((t / 300) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, ring, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(62,130,212,0.16)';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(15, 6);
+  ctx.lineTo(8, 8);
+  ctx.lineTo(6, 15);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.stroke();
+  // small sail-shaped tail so it is clearly the assistant, not the mouse
+  ctx.beginPath();
+  ctx.moveTo(-2, -2);
+  ctx.lineTo(-9, 4);
+  ctx.lineTo(-3, 5);
+  ctx.closePath();
+  ctx.fillStyle = AGENT_SAIL;
+  ctx.fill();
+  ctx.restore();
+}
+function clampLabelPosition(r, h) {
+  // Prefer above the target, else below; never off the viewport edges.
+  const above = r.y >= h + 6;
+  const y = above ? r.y - 4 : Math.min(window.innerHeight - 4, r.y + r.h + h + 6);
+  const x = Math.max(6, Math.min(r.x, window.innerWidth - 220));
+  return [x, y];
+}
+function drawAnnotation(a, t) {
+  const r = annCss(a.rect);
+  if (r.w <= 0 || r.h <= 0) return;
+  // Off this window's surface: nothing to draw, nothing to guess.
+  if (r.x + r.w < 0 || r.y + r.h < 0 || r.x > window.innerWidth || r.y > window.innerHeight) return;
+  const left = a.born + a.ttl - t;
+  // An expired annotation disappears at once; no fade at a stale position.
+  if (left <= 0) return;
+  const alpha = left < 200 ? Math.max(0, left / 200) : 1;
+  const kind = a.kind || 'outline';
+  const color = styleColor(a.style, kind);
+  const reduced = document.documentElement.hasAttribute('data-reduced-motion');
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'highlight') {
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 5);
+    ctx.fillStyle = styleColor(a.style) + '22';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  } else if (kind === 'region') {
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, Math.max(4, r.w / 2), Math.max(4, r.h / 2), 0, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (kind === 'arrow') {
+    // Arrow from outside the top-left corner pointing at the target center;
+    // the label is kept near the tail so it does not cover the target.
+    const tx = r.x + r.w / 2;
+    const ty = r.y + r.h / 2;
+    const sx = Math.max(8, r.x - Math.min(56, 24 + r.w * 0.15));
+    const sy = Math.max(8, r.y - Math.min(46, 18 + r.h * 0.2));
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(tx - 6, ty - 4);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    arrowHead(sx, sy, tx - 6, ty - 4, color);
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 34);
+      labelBox(lx, ly, a.label, color);
+    }
+  } else if (kind === 'pointer') {
+    // Thin outline + virtual pointer easing from the previous target (or a
+    // short fade-in when the target changed far away / across screens).
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 4);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+    const target = [r.x + Math.min(r.w / 2, 24), r.y + r.h / 2];
+    const from = Array.isArray(a.from) ? a.from : target;
+    const far = Math.abs(from[0] - target[0]) + Math.abs(from[1] - target[1]) > 260;
+    const t0 = reduced || far ? a.born : a.startBorn;
+    const progress = reduced || far ? 1 : Math.min(1, Math.max(0, (t - t0) / 180));
+    const e = easeOutQuad(progress);
+    const px = from[0] + (target[0] - from[0]) * e;
+    const py = from[1] + (target[1] - from[1]) * e;
+    drawAgentPointer(px, py, color, t, true);
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 34);
+      labelBox(lx, ly, a.label, color);
+    }
+  } else if (kind === 'text') {
+    const [lx, ly] = clampLabelPosition(r, 34);
+    if (a.label) labelBox(lx, ly, a.label, color);
+  } else {
+    // outline (default): subtle rounded outline, label outside the rect.
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 4);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 30);
+      labelBox(lx, ly, a.label, color);
+    }
+  }
+  ctx.restore();
+}
+function pruneAnnotations(t) {
+  for (const [id, a] of annotations) {
+    if (t >= a.born + a.ttl) annotations.delete(id);
+  }
+}
+function pruneSource() {
+  while (annotations.size > MAX_ANNOTATIONS) {
+    const first = annotations.keys().next().value;
+    if (first === undefined) break;
+    annotations.delete(first);
+  }
+}
+function loop() {
+  raf = 0;
+  const t = performance.now();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  items = items.filter((it) => t < it.born + it.ttl);
+  // Expired annotations are deleted, not kept at the last position.
+  pruneAnnotations(t);
+  for (const it of items) drawItem(it, t);
+  for (const a of annotations.values()) drawAnnotation(a, t);
+  if (items.length || annotations.size) {
+    reportedEmpty = false;
+    raf = requestAnimationFrame(loop);
+  } else if (!reportedEmpty) {
+    reportedEmpty = true;
+    try { window.ipc.postMessage(JSON.stringify({ cmd: 'empty' })); } catch (e) {}
+  }
+}
+function kick() { if (!raf) raf = requestAnimationFrame(loop); }
+
+window.__overlay = {
+  add(cmd) {
+    if (!cmd) return;
+    if (cmd.shape === 'clear') { items = []; kick(); return; }
+    // Positioning needs the real capture mapping; a guessed one would point
+    // at the wrong place, so the item is dropped and the Rust side is told.
+    if (!validMapping(cmd.mapping)) {
+      const now = performance.now();
+      if (now - lastNomapAt > 1000) {
+        lastNomapAt = now;
+        try { window.ipc.postMessage(JSON.stringify({ cmd: 'nomap' })); } catch (e) {}
+      }
+      return;
+    }
+    items.push({ cmd, born: performance.now(), ttl: Number(cmd.ttl_ms) > 0 ? Number(cmd.ttl_ms) : 5000 });
+    // Keep the overlay from growing without bound.
+    if (items.length > 48) items.splice(0, items.length - 48);
+    kick();
+  },
+  // `add`/`clear` are path 1 (legacy Draw): `clear()` with no arguments
+  // drops the frame-pixel items. The contract's path-2 `clear(gen, seq)` is
+  // dispatched by argument count, so one name has one documented meaning.
+  clear(gen, seq) {
+    if (arguments.length >= 2) {
+      const g = Number(gen) || 0;
+      const rawSeq = Number(seq);
+      const clearSeq = Number.isFinite(rawSeq) ? rawSeq : lastSeq;
+      if (g > currentGen) {
+        // A clear from a newer generation both resets the generation state
+        // and blocks every in-flight upsert up to clearSeq.
+        annotations.clear();
+        currentGen = g;
+        lastSeq = -1;
+        clearedSeq = clearSeq;
+      } else if (g === currentGen) {
+        annotations.clear();
+        clearedSeq = Math.max(clearedSeq, clearSeq);
+      }
+      // A clear older than the held generation cannot touch newer annotations.
+      kick();
+      return;
+    }
+    items = [];
+    kick();
+  },
+  setOrigin(origin) {
+    if (Array.isArray(origin) && origin.length === 2) overlayOrigin = [Number(origin[0]) || 0, Number(origin[1]) || 0];
+    kick();
+  },
+  upsert(cmd) {
+    if (!cmd || !cmd.annotation_id || !cmd.rect) return;
+    const gen = Number(cmd.generation) || 0;
+    const seq = Number(cmd.seq) || 0;
+    // A newer generation replaces everything the old one left behind.
+    if (gen > currentGen) {
+      annotations.clear();
+      currentGen = gen;
+      lastSeq = -1;
+      clearedSeq = -1;
+    }
+    if (gen < currentGen) return;
+    // A late upsert from before the last clear can never come back.
+    if (seq <= clearedSeq) return;
+    // Only a newer sequence for the same generation may replace an entry
+    // (contract: not newer than the held one is dropped).
+    if (seq <= lastSeq) return;
+    lastSeq = seq;
+    const id = String(cmd.annotation_id);
+    const now = performance.now();
+    const rect = {
+      x: Number(cmd.rect.x) || 0, y: Number(cmd.rect.y) || 0,
+      w: Math.max(1, Number(cmd.rect.w) || 0), h: Math.max(1, Number(cmd.rect.h) || 0),
+    };
+    const prev = annotations.get(id);
+    let from = null;
+    if (prev && prev.rect) {
+      const pc = annCss(prev.rect);
+      from = [pc.x + Math.min(pc.w / 2, 24), pc.y + pc.h / 2];
+    }
+    const kind = ['outline', 'highlight', 'pointer', 'arrow', 'text', 'region'].includes(cmd.kind) ? cmd.kind : 'outline';
+    const style = ['accent', 'info', 'success', 'warning', 'danger'].includes(cmd.style) ? cmd.style : 'accent';
+    annotations.set(id, {
+      rect,
+      label: cmd.label == null ? '' : String(cmd.label).slice(0, 160),
+      style,
+      kind,
+      born: now,
+      startBorn: now,
+      from,
+      ttl: Number(cmd.ttl_ms) > 0 ? Math.min(Number(cmd.ttl_ms), 8000) : 1200,
+    });
+    pruneSource();
+    kick();
+  },
+  remove(id) {
+    if (annotations.delete(String(id))) kick();
+  },
+  /// Explicit alias, for callers that prefer a name without a dispatch.
+  clearAnnotations(gen, seq) {
+    return this.clear(gen, seq);
+  },
+  selfTest() {
+    // QA entry: a host evaluates this and reads the counts back.
+    return {
+      annotations: annotations.size,
+      kinds: Array.from(annotations.values()).map((a) => a.kind || 'outline'),
+      items: items.length,
+      generation: currentGen,
+      lastSeq,
+      clearedSeq,
+      origin: overlayOrigin.slice(),
+    };
+  },
+};
+// The path-2 API in the contract's `clear` spelling, kept next to `clear()`
+// (path 1) so one name cannot mean two things.
+window.__overlay.clearPath2 = window.__overlay.clearAnnotations;
+try { window.ipc.postMessage(JSON.stringify({ cmd: 'ready' })); } catch (e) {}
+</script>
+</body>
+</html>

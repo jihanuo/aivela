@@ -12,14 +12,16 @@
 <script>
 'use strict';
 // The transparent, click-through overlay: companion pointer, circles,
-// arrows, highlights, labels and ink from the brain. Coordinates arrive in
-// frame pixels plus the capture mapping; they are turned into global screen
-// pixels and then into this window's CSS pixels.
+// arrows, highlights, labels and ink from the brain (path 1, frame pixels +
+// capture mapping), plus path 2 absolute-pixel annotations and V2 action
+// feedback (outline, highlight, virtual AI pointer, arrow, text, region).
+// Nothing here reads the desktop, moves the system cursor or accepts clicks:
+// it only draws the trusted commands the host evaluates.
 let items = [];
-// Path 2 (contract section 9): absolute-pixel annotations keyed by id. A Map
-// replace touches one entry; the loop draws the rest untouched, so an update
-// never flickers the others.
+// Path 2: absolute-pixel annotations keyed by id. A Map replace touches one
+// entry; the loop draws the rest untouched, so an update never flickers.
 let annotations = new Map();
+const MAX_ANNOTATIONS = 16;
 let overlayOrigin = [0, 0];
 let currentGen = 0;
 let lastSeq = -1;
@@ -32,6 +34,14 @@ const c = document.getElementById('c');
 const ctx = c.getContext('2d');
 const ACCENT = '#477b92';
 const POINT = '#3d8273';
+const STYLE_COLORS = {
+  accent: '#287f78',
+  info: '#327f95',
+  success: '#2f7d6e',
+  warning: '#925a17',
+  danger: '#a34047',
+};
+const AGENT_SAIL = '#3e82d4';
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
@@ -69,21 +79,64 @@ function alphaFor(it, t) {
   const left = it.born + it.ttl - t;
   return left < 500 ? Math.max(0, left / 500) : 1;
 }
+// Plain-text label bubble: Canvas fillText only (never HTML), max two lines,
+// measured against the viewport so a long note cannot run off screen.
+function wrapLines(text, maxW, maxLines) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  if (typeof Intl !== 'undefined' && /[\u3000-\u9fff]/.test(text)) {
+    let chunk = '';
+    for (const ch of String(text)) {
+      if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+        lines.push(chunk);
+        chunk = '';
+        if (lines.length >= maxLines) break;
+      }
+      chunk += ch;
+    }
+    if (chunk && lines.length < maxLines) lines.push(chunk);
+    return lines;
+  }
+  for (const w of words) {
+    const next = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(next).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+      if (lines.length >= maxLines) break;
+    } else {
+      cur = next;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
 function labelBox(x, y, text, color) {
-  ctx.font = '600 12px "Segoe UI", "Microsoft YaHei UI", sans-serif';
-  const padX = 8, padY = 5;
-  const w = ctx.measureText(text).width + padX * 2;
-  const h = 14 + padY * 2;
+  ctx.font = '600 12px "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif';
+  const raw = String(text == null ? '' : text);
+  if (!raw.trim()) return;
+  const padX = 9, padY = 5, lineH = 16;
+  const maxW = Math.max(120, Math.min(340, window.innerWidth - 20));
+  const lines = wrapLines(raw.slice(0, 160), maxW - padX * 2, 2);
+  if (!lines.length) return;
+  let w = 0;
+  for (const line of lines) w = Math.max(w, ctx.measureText(line).width);
+  w += padX * 2;
+  const h = lineH * lines.length + padY * 2;
+  const bx = Math.max(6, Math.min(x, window.innerWidth - w - 6));
+  let by = Math.max(h + 6, y);
+  if (by > window.innerHeight - 6) by = window.innerHeight - 6;
   ctx.beginPath();
-  ctx.roundRect(x, y - h, w, h, 8);
-  ctx.fillStyle = 'rgba(22,23,28,0.94)';
+  ctx.roundRect(bx, by - h, w, h, 9);
+  ctx.fillStyle = 'rgba(22,23,28,0.92)';
   ctx.fill();
   ctx.lineWidth = 1;
   ctx.strokeStyle = color;
   ctx.stroke();
   ctx.fillStyle = '#f2f3f5';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + padX, y - h / 2 + 0.5);
+  ctx.textAlign = 'left';
+  lines.forEach((line, i) => ctx.fillText(line, bx + padX, by - h + padY + lineH * i + lineH / 2));
 }
 function arrowHead(x1, y1, x2, y2, color) {
   const ang = Math.atan2(y2 - y1, x2 - x1);
@@ -157,9 +210,9 @@ function drawItem(it, t) {
   }
   ctx.restore();
 }
-// Path 2: one annotation, outline only, label outside the rect. The rect is
-// already in this window's CSS pixels (global physical minus the overlay
-// origin, divided by the DPR) by the caller-side conversion.
+// ------------------------------------------------------------------ Path 2
+// One annotation, absolute physical pixels converted once to this window's
+// CSS pixels (global physical minus the overlay origin, divided by the DPR).
 function annCss(rect) {
   const o = overlayOrigin;
   return {
@@ -169,28 +222,151 @@ function annCss(rect) {
     h: rect.h / dpr,
   };
 }
+function styleColor(style, kind) {
+  if (style && STYLE_COLORS[style]) return STYLE_COLORS[style];
+  return kind === 'pointer' ? AGENT_SAIL : POINT;
+}
+function easeOutQuad(v) { return 1 - (1 - v) * (1 - v); }
+// Virtual AI pointer: a drawn brand sail/arrow, never the system mouse.
+function drawAgentPointer(x, y, color, t, pulse) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (pulse && !document.documentElement.hasAttribute('data-reduced-motion')) {
+    const ring = 10 + 3 * Math.sin((t / 300) * Math.PI * 2);
+    ctx.beginPath();
+    ctx.arc(0, 0, ring, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(62,130,212,0.16)';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(15, 6);
+  ctx.lineTo(8, 8);
+  ctx.lineTo(6, 15);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.stroke();
+  // small sail-shaped tail so it is clearly the assistant, not the mouse
+  ctx.beginPath();
+  ctx.moveTo(-2, -2);
+  ctx.lineTo(-9, 4);
+  ctx.lineTo(-3, 5);
+  ctx.closePath();
+  ctx.fillStyle = AGENT_SAIL;
+  ctx.fill();
+  ctx.restore();
+}
+function clampLabelPosition(r, h) {
+  // Prefer above the target, else below; never off the viewport edges.
+  const above = r.y >= h + 6;
+  const y = above ? r.y - 4 : Math.min(window.innerHeight - 4, r.y + r.h + h + 6);
+  const x = Math.max(6, Math.min(r.x, window.innerWidth - 220));
+  return [x, y];
+}
 function drawAnnotation(a, t) {
   const r = annCss(a.rect);
+  if (r.w <= 0 || r.h <= 0) return;
   // Off this window's surface: nothing to draw, nothing to guess.
   if (r.x + r.w < 0 || r.y + r.h < 0 || r.x > window.innerWidth || r.y > window.innerHeight) return;
   const left = a.born + a.ttl - t;
   // An expired annotation disappears at once; no fade at a stale position.
   if (left <= 0) return;
   const alpha = left < 200 ? Math.max(0, left / 200) : 1;
+  const kind = a.kind || 'outline';
+  const color = styleColor(a.style, kind);
+  const reduced = document.documentElement.hasAttribute('data-reduced-motion');
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.beginPath();
-  ctx.roundRect(r.x, r.y, r.w, r.h, 4);
-  ctx.lineWidth = 2; // about 2 DIP: the last frame's outline
-  ctx.strokeStyle = POINT;
-  ctx.stroke();
-  if (a.label) {
-    // Outside the rect: above when there is room, else below.
-    const h = 24;
-    const y = r.y >= h + 6 ? r.y - 6 : r.y + r.h + 6 + h;
-    labelBox(r.x, y, String(a.label), POINT);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'highlight') {
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 5);
+    ctx.fillStyle = styleColor(a.style) + '22';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  } else if (kind === 'region') {
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, Math.max(4, r.w / 2), Math.max(4, r.h / 2), 0, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (kind === 'arrow') {
+    // Arrow from outside the top-left corner pointing at the target center;
+    // the label is kept near the tail so it does not cover the target.
+    const tx = r.x + r.w / 2;
+    const ty = r.y + r.h / 2;
+    const sx = Math.max(8, r.x - Math.min(56, 24 + r.w * 0.15));
+    const sy = Math.max(8, r.y - Math.min(46, 18 + r.h * 0.2));
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(tx - 6, ty - 4);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    arrowHead(sx, sy, tx - 6, ty - 4, color);
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 34);
+      labelBox(lx, ly, a.label, color);
+    }
+  } else if (kind === 'pointer') {
+    // Thin outline + virtual pointer easing from the previous target (or a
+    // short fade-in when the target changed far away / across screens).
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 4);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+    const target = [r.x + Math.min(r.w / 2, 24), r.y + r.h / 2];
+    const from = Array.isArray(a.from) ? a.from : target;
+    const far = Math.abs(from[0] - target[0]) + Math.abs(from[1] - target[1]) > 260;
+    const t0 = reduced || far ? a.born : a.startBorn;
+    const progress = reduced || far ? 1 : Math.min(1, Math.max(0, (t - t0) / 180));
+    const e = easeOutQuad(progress);
+    const px = from[0] + (target[0] - from[0]) * e;
+    const py = from[1] + (target[1] - from[1]) * e;
+    drawAgentPointer(px, py, color, t, true);
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 34);
+      labelBox(lx, ly, a.label, color);
+    }
+  } else if (kind === 'text') {
+    const [lx, ly] = clampLabelPosition(r, 34);
+    if (a.label) labelBox(lx, ly, a.label, color);
+  } else {
+    // outline (default): subtle rounded outline, label outside the rect.
+    ctx.beginPath();
+    ctx.roundRect(r.x, r.y, r.w, r.h, 4);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    if (a.label) {
+      const [lx, ly] = clampLabelPosition(r, 30);
+      labelBox(lx, ly, a.label, color);
+    }
   }
   ctx.restore();
+}
+function pruneAnnotations(t) {
+  for (const [id, a] of annotations) {
+    if (t >= a.born + a.ttl) annotations.delete(id);
+  }
+}
+function pruneSource() {
+  while (annotations.size > MAX_ANNOTATIONS) {
+    const first = annotations.keys().next().value;
+    if (first === undefined) break;
+    annotations.delete(first);
+  }
 }
 function loop() {
   raf = 0;
@@ -200,9 +376,7 @@ function loop() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   items = items.filter((it) => t < it.born + it.ttl);
   // Expired annotations are deleted, not kept at the last position.
-  for (const [id, a] of annotations) {
-    if (t >= a.born + a.ttl) annotations.delete(id);
-  }
+  pruneAnnotations(t);
   for (const it of items) drawItem(it, t);
   for (const a of annotations.values()) drawAnnotation(a, t);
   if (items.length || annotations.size) {
@@ -282,12 +456,31 @@ window.__overlay = {
     // (contract: not newer than the held one is dropped).
     if (seq <= lastSeq) return;
     lastSeq = seq;
-    annotations.set(String(cmd.annotation_id), {
-      rect: { x: Number(cmd.rect.x) || 0, y: Number(cmd.rect.y) || 0, w: Number(cmd.rect.w) || 0, h: Number(cmd.rect.h) || 0 },
-      label: cmd.label == null ? '' : String(cmd.label),
-      born: performance.now(),
-      ttl: Number(cmd.ttl_ms) > 0 ? Number(cmd.ttl_ms) : 1200,
+    const id = String(cmd.annotation_id);
+    const now = performance.now();
+    const rect = {
+      x: Number(cmd.rect.x) || 0, y: Number(cmd.rect.y) || 0,
+      w: Math.max(1, Number(cmd.rect.w) || 0), h: Math.max(1, Number(cmd.rect.h) || 0),
+    };
+    const prev = annotations.get(id);
+    let from = null;
+    if (prev && prev.rect) {
+      const pc = annCss(prev.rect);
+      from = [pc.x + Math.min(pc.w / 2, 24), pc.y + pc.h / 2];
+    }
+    const kind = ['outline', 'highlight', 'pointer', 'arrow', 'text', 'region'].includes(cmd.kind) ? cmd.kind : 'outline';
+    const style = ['accent', 'info', 'success', 'warning', 'danger'].includes(cmd.style) ? cmd.style : 'accent';
+    annotations.set(id, {
+      rect,
+      label: cmd.label == null ? '' : String(cmd.label).slice(0, 160),
+      style,
+      kind,
+      born: now,
+      startBorn: now,
+      from,
+      ttl: Number(cmd.ttl_ms) > 0 ? Math.min(Number(cmd.ttl_ms), 8000) : 1200,
     });
+    pruneSource();
     kick();
   },
   remove(id) {
@@ -301,6 +494,7 @@ window.__overlay = {
     // QA entry: a host evaluates this and reads the counts back.
     return {
       annotations: annotations.size,
+      kinds: Array.from(annotations.values()).map((a) => a.kind || 'outline'),
       items: items.length,
       generation: currentGen,
       lastSeq,

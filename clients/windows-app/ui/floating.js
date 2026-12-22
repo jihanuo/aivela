@@ -167,6 +167,12 @@
       dark = want === 'dark' || (want !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     } catch (e) { dark = want === 'dark'; }
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var material = str(snap.material).toLowerCase();
+    if (!['acrylic', 'mica', 'tint', 'solid'].includes(material)) material = 'tint';
+    document.documentElement.setAttribute('data-material', material);
+    var feedback = str(snap.feedback_mode).toLowerCase();
+    if (!['quiet', 'collaborative', 'guided'].includes(feedback)) feedback = 'collaborative';
+    document.documentElement.setAttribute('data-feedback-mode', feedback);
     if (snap.reduced_motion === true) document.documentElement.setAttribute('data-reduced-motion', '1');
     else document.documentElement.removeAttribute('data-reduced-motion');
   }

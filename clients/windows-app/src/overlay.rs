@@ -105,6 +105,10 @@ pub struct Annotation {
     /// style the contract requires; unknown styles fall back to it.
     #[serde(default, deserialize_with = "lenient::style")]
     pub style: String,
+    /// V2-UI visual primitive: outline (default), highlight, pointer, arrow,
+    /// text or region. Unknown kinds fall back to outline.
+    #[serde(default, deserialize_with = "lenient::kind")]
+    pub kind: String,
     #[serde(default, deserialize_with = "lenient::ttl")]
     pub ttl_ms: u64,
     pub generation: u64,
@@ -123,6 +127,7 @@ impl Annotation {
             "rect": self.rect,
             "label": self.label,
             "style": self.style,
+            "kind": self.kind,
             "ttl_ms": self.ttl_ms,
             "generation": self.generation,
             "seq": self.seq,
@@ -164,6 +169,24 @@ mod lenient {
             Some(s) if s.len() <= 32 => s.to_string(),
             _ => "outline".to_string(),
         })
+    }
+
+    /// A bounded closed kind set (`outline`, `highlight`, `pointer`, `arrow`,
+    /// `text`, `region`); anything else is `outline`.
+    pub fn kind<'de, D: Deserializer<'de>>(de: D) -> Result<String, D::Error> {
+        let v = Value::deserialize(de)?;
+        let kind = match v.as_str().map(|s| s.trim().to_ascii_lowercase()) {
+            Some(k)
+                if matches!(
+                    k.as_str(),
+                    "outline" | "highlight" | "pointer" | "arrow" | "text" | "region"
+                ) =>
+            {
+                k
+            }
+            _ => "outline".to_string(),
+        };
+        Ok(kind)
     }
 
     /// A positive number of milliseconds, capped at a day; anything else is
@@ -538,6 +561,7 @@ mod tests {
             rect: Rect::new(x, y, w, h),
             label: None,
             style: "outline".to_string(),
+            kind: "outline".to_string(),
             ttl_ms: DEFAULT_TTL_MS,
             generation,
             seq,
@@ -556,6 +580,7 @@ mod tests {
             "rect": {"x": a.rect.x, "y": a.rect.y, "w": a.rect.w, "h": a.rect.h},
             "label": a.label,
             "style": a.style,
+            "kind": a.kind,
             "ttl_ms": a.ttl_ms,
         })
     }
@@ -764,6 +789,23 @@ mod tests {
         // point compiles and never guesses a window by title.
         use windows::Win32::Foundation::HWND;
         assert!(verify_capture_exclusion_hwnd(HWND(std::ptr::null_mut())).is_err());
+    }
+
+    #[test]
+    fn annotation_kinds_are_closed_and_round_trip() {
+        let mut a = ann("guide-1", 10, 10, 80, 30, 1, 2);
+        a.kind = "arrow".to_string();
+        let v = upsert(&a);
+        let out = upsert_arg(&script_for(&v).expect("arrow script"));
+        assert_eq!(out["kind"], "arrow");
+        let bad = json!({
+            "op": "upsert", "annotation_id": "g2",
+            "rect": {"x": 10, "y": 10, "w": 40, "h": 20},
+            "kind": "<script>alert(1)</script>", "generation": 1, "seq": 3
+        });
+        let script = script_for(&bad).expect("bad kind falls back");
+        assert_eq!(upsert_arg(&script)["kind"], "outline");
+        assert!(!script.contains("<script>"));
     }
 
     #[test]
