@@ -133,7 +133,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default=str(HERE / "out"))
     ap.add_argument("--product", default="Aivela")
-    ap.add_argument("--version", default="0.3.0")
+    ap.add_argument("--version", default="0.1.0")
+    ap.add_argument("--channel", default="dev-preview", choices=["dev-preview", "rc", "stable"])
     ap.add_argument("--release-dir", default=str(ROOT / "clients" / "target" / "release"))
     ap.add_argument("--opencode", default=None)
     ap.add_argument("--python-home", default=None)
@@ -172,7 +173,7 @@ def main() -> int:
     for d in (stage, res_dir, brain_dir.parent):
         d.mkdir(parents=True, exist_ok=True)
 
-    print("1/4 binaries")
+    print("1/5 binaries")
     copy_file(exe, stage / "Aivela.exe")
     copy_file(webview, stage / "WebView2Loader.dll")
     if mingw is not None:
@@ -183,10 +184,10 @@ def main() -> int:
         if (icons / ico).is_file():
             copy_file(icons / ico, stage / ico)
 
-    print("2/4 bundled OpenCode")
+    print("2/5 bundled OpenCode")
     copy_file(opencode, res_dir / "opencode.exe")
 
-    print("3/4 bundled brain (CPython + freefall/aivela)")
+    print("3/5 bundled brain (CPython + freefall/aivela)")
     copy_tree(python_home, brain_dir)
     brain_py = brain_dir / "python.exe"
     if not brain_py.is_file():
@@ -209,20 +210,49 @@ def main() -> int:
     if check.returncode != 0:
         die("the bundled brain cannot import freefall/aivela")
 
-    print("4/4 launcher + README")
+    print("4/5 launcher + README + install scripts")
+    channel_tag = args.version if args.channel == "stable" else f"{args.version}-{args.channel}"
+    (stage / "VERSION.txt").write_text(
+        channel_tag + "\n"
+        + f"platform=windows-x64\nchannel={args.channel}\n"
+        + "signed=false\nwebview2_runtime_required=true\n",
+        encoding="utf-8",
+    )
+    for extra in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        src = ROOT / extra
+        if src.is_file():
+            copy_file(src, stage / extra)
+    install_src = ROOT / "packaging" / "release" / "install"
+    for name in ("Install.cmd", "Install-Aivela.ps1", "Uninstall.cmd", "Uninstall-Aivela.ps1"):
+        if (install_src / name).is_file():
+            copy_file(install_src / name, stage / name)
     (stage / "README.txt").write_text(
-        f"{args.product} {args.version} for Windows x64 - portable build\n"
+        f"{args.product} {channel_tag} for Windows x64 - developer preview (unsigned)\n"
         "\n"
-        "Start: double-click Aivela.exe (GUI app, no console window).\n"
+        "Two ways to start:\n"
+        "  Install.cmd              per-user install to %LOCALAPPDATA%\\Programs\\Aivela\n"
+        "                           (copies files, creates Start Menu/Desktop shortcuts,\n"
+        "                           registers an HKCU uninstall entry; no admin needed)\n"
+        "  Aivela.exe               double-click to run directly from this folder\n"
+        "                           (GUI app, no console window)\n"
+        "\n"
         "The app is self-contained in this folder:\n"
         "  Aivela.exe               desktop app\n"
         "  brain\\python\\           local Python brain runtime and packages\n"
         "  resources\\opencode.exe  bundled agent engine (detected automatically)\n"
         "\n"
+        "Requirements: Windows 10 / 11 x64 and Microsoft Edge WebView2 Runtime.\n"
+        "This build is unsigned. Windows SmartScreen may warn on first launch.\n"
+        "No app API key or model provider key is bundled. Configure your own key in\n"
+        "Settings, or configure the bundled agent engine.\n"
+        "\n"
         "Settings and keys are stored per user in %APPDATA%\\Aivela and Windows\n"
         "Credential Manager; they are not part of this folder.\n"
         "Live voice: Settings -> Voice -> Live voice provider (Gemini Live,\n"
-        "OpenAI Realtime or Qwen Omni), plus the matching API key.\n",
+        "OpenAI Realtime or Qwen Omni), plus the matching API key.\n"
+        "Uninstall: run Uninstall.cmd in the install folder, or Windows Settings -> Apps.\n"
+        "Settings and credentials are kept on uninstall.\n"
+        "License: MIT (see LICENSE); third-party notices in THIRD_PARTY_NOTICES.md.\n",
         encoding="utf-8",
     )
     print(f"portable folder: {stage}")

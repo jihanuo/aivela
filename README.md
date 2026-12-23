@@ -6,6 +6,8 @@
 
 🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [Product film](https://jihanuo.github.io/aivela/#film) · [中文 README](README.zh-CN.md) · [Website claims &amp; evidence](docs/website-claims.md)
 
+📦 **Developer preview (v0.1.0, Windows x64, unsigned):** <https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview> · [Release process and reserved channels](docs/RELEASE.md)
+
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT License">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1e7f94" alt="Windows">
@@ -27,7 +29,7 @@ Aivela is an independent project. It is not affiliated with, endorsed by, or rel
 
 ## Status
 
-Aivela is at a **source and development preview** stage: there is no signed installer or MSI yet. Nothing is called shipped unless a build, a test or a real-device run proves it. Structured computer use is currently **opt-in** (`FREEFALL_COMPUTER_USE=structured`); the default remains the legacy surface until the product task set and packaging review are complete.
+Aivela starts its own release line with the **v0.1.0 developer preview** (`v0.1.0-dev-preview`): an unsigned Windows 10/11 x64 portable ZIP with a per-user `Install.cmd` (no admin), bundled brain and agent engine. There is still no signed installer or MSI yet; macOS and Linux builds are reserved for later releases (`docs/RELEASE.md`). Nothing is called shipped unless a build, a test or a real-device run proves it. Structured computer use is currently **opt-in** (`FREEFALL_COMPUTER_USE=structured`); the default remains the legacy surface until the product task set and packaging review are complete.
 
 ### Verified on real Windows devices (2026-12-23)
 

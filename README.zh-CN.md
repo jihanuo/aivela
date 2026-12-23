@@ -6,6 +6,8 @@
 
 🌐 **官网：** <https://jihanuo.github.io/aivela/zh/> · [产品宣传片](https://jihanuo.github.io/aivela/zh/#film) · [English](README.md) · [网站能力声明与证据](docs/website-claims.md)
 
+📦 **开发预览版（v0.1.0，Windows x64，未签名）：** <https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview> · [发布流程与预留渠道](docs/RELEASE.md)
+
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT 许可证">
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-1e7f94" alt="Windows">
@@ -27,7 +29,7 @@ Aivela 是独立项目，与 OpenAI 或 Freefall 项目不存在隶属、合作�
 
 ## 状态
 
-Aivela 处于**源码 / 开发预览**阶段：目前还没有签名安装包或 MSI。没有经过构建、测试或真机运行证明的能力，不称为已交付。结构化 computer use 当前需要**显式开启**（`FREEFALL_COMPUTER_USE=structured`）；在产品任务集与打包审查完成前，默认仍是旧版接口。
+Aivela 以 **v0.1.0 开发预览版**（`v0.1.0-dev-preview`）开启自己的版本线：Windows 10/11 x64 便携 ZIP，附带当前用户级 `Install.cmd`（无需管理员权限）、内置本地大脑与 agent 引擎，未签名。目前仍没有签名安装包或 MSI；macOS 与 Linux 构建已预留（见 `docs/RELEASE.md`）。没有经过构建、测试或真机运行证明的能力，不称为已交付。结构化 computer use 当前需要**显式开启**（`FREEFALL_COMPUTER_USE=structured`）；在产品任务集与打包审查完成前，默认仍是旧版接口。
 
 ### 已在真实 Windows 设备上验证（2026-12-23）
 

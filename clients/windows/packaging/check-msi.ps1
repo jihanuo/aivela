@@ -21,7 +21,7 @@
   Freefall.wxs. The MSI file name still follows Freefall's pattern.
 
 .EXAMPLE
-  pwsh clients/windows/packaging/check-msi.ps1 -Msi clients/windows/packaging/out/Freefall-0.3.0-x64.msi
+  pwsh clients/windows/packaging/check-msi.ps1 -Msi clients/windows/packaging/out/Freefall-0.1.0-x64.msi
 #>
 param(
   [Parameter(Mandatory = $true)] [string] $Msi,

@@ -935,7 +935,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-app"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "cpal",
  "freefall-client-core",
@@ -950,7 +950,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-client-core"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "freefall-protocol",
  "getrandom",
@@ -961,7 +961,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-gate"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "freefall-lines",
@@ -973,7 +973,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-lines"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "freefall-pycompat",
  "serde_json",
@@ -981,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-linux"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "freefall-client-core",
  "jpeg-encoder",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "freefall-protocol"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1002,14 +1002,14 @@ dependencies = [
 
 [[package]]
 name = "freefall-pycompat"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "fancy-regex",
 ]
 
 [[package]]
 name = "freefall-windows"
-version = "0.3.0"
+version = "0.1.0"
 dependencies = [
  "freefall-client-core",
  "windows",
