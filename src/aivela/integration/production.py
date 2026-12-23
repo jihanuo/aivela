@@ -115,6 +115,35 @@ _PROGRESS_QUERY = re.compile(
 _ACTIVE_CONTROL = frozenset({"running", "pausing", "paused", "updating"})
 
 
+def _task_intent(text: str) -> tuple[str, str] | None:
+    """Short user control intents while a task is active (never a new task).
+
+    Returns ("pause"|"resume"|"cancel"|"revise", instruction) or None. The
+    phrasing is intentionally explicit: ambiguous free text is left to the
+    caller's normal new-task queue path instead of being mistaken for a
+    modification."""
+    raw = " ".join(str(text or "").strip().split())
+    if not raw:
+        return None
+    low = raw.casefold()
+    if re.fullmatch(r"(?:pause|hold on|wait|停一下|先停|暂停|暂停一下|稍等)[。.!！]?", low):
+        return ("pause", "")
+    if re.fullmatch(r"(?:resume|continue|go on|继续|继续吧|接着做|接着)[。.!！]?", low):
+        return ("resume", "")
+    if re.fullmatch(r"(?:stop|cancel|abort|停止|停下|停|取消|别做了|不用做了)[。.!！]?", low):
+        return ("cancel", "")
+    if re.fullmatch(r"(?:revise|update|modify|change(?:\s+it)?|修改|调整|更新)(?:\s+it)?[?？]?", low):
+        # Ambiguous modification intent: ask for a short choice instead of
+        # silently creating a new task or changing the plan.
+        return ("clarify", "")
+    match = re.match(r"^(?:revise|update|modify|change(?:\s+it)?|修改|调整|更新|改成|改为)\s*[:：,，-]?\s*(.+)$", raw, re.IGNORECASE)
+    if match:
+        instruction = match.group(1).strip()
+        if instruction:
+            return ("revise", instruction[:300])
+    return None
+
+
 def _looks_like_progress_query(text: str) -> bool:
     """Whether a typed message during an active task asks for progress.
 
@@ -789,6 +818,70 @@ class RuntimeHook:
                     "origin": "user" if user else "model",
                     "progress": message,
                 }
+            # V2.2 orthogonal chat-style control while a task runs: explicit
+            # pause/resume/stop/revise intents go through the trusted task
+            # control entry instead of creating a second task.
+            if active is not None and active_state is not None:
+                intent = _task_intent(text)
+                if intent is not None:
+                    op, instruction = intent
+                    if op == "clarify":
+                        question = "Do you want to change the current task or start a new one? Say 'revise: <what to change>' to adjust it; send the new task to queue it."
+                        try:
+                            await sess.emit("say", text=question)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return {
+                            "task_id": active,
+                            "state": str(getattr(active_state, "status", "active")),
+                            "title": text[:120],
+                            "origin": "user" if user else "model",
+                            "intent": "clarify",
+                            "progress": question,
+                        }
+                    task_control = getattr(runtime, "task_control", None)
+                    if task_control is None:
+                        return await fail_task(sess, text, "Task control is not available.")
+                    revision = int(getattr(active_state, "revision", 0) or 0)
+                    request = {"task_id": active, "revision": revision}
+                    if op == "revise":
+                        request.update({"instruction": instruction, "reason": instruction, "constraints": {}})
+                    wire_op = "update" if op == "revise" else op
+                    try:
+                        result = await task_control._control(wire_op, request, None)
+                    except Exception as exc:  # noqa: BLE001 - report, keep task state
+                        message = " ".join(str(exc).split())[:200] or type(exc).__name__
+                        try:
+                            await sess.emit("say", text=f"Could not {op} the task: {message}")
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return {
+                            "task_id": active,
+                            "state": str(getattr(active_state, "status", "active")),
+                            "title": text[:120],
+                            "origin": "user" if user else "model",
+                            "intent": op,
+                            "error": message,
+                        }
+                    phase = result.get("phase") if isinstance(result, dict) else str(getattr(active_state, "status", "active"))
+                    ack = {
+                        "pause": "Pausing the current task.",
+                        "resume": "Checking the environment before resuming.",
+                        "cancel": "Stopping the current task.",
+                        "revise": "Updating the current task.",
+                    }[op]
+                    try:
+                        await sess.emit("say", text=ack)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return {
+                        "task_id": active,
+                        "state": phase or str(getattr(active_state, "status", "active")),
+                        "title": text[:120],
+                        "origin": "user" if user else "model",
+                        "intent": op,
+                        "revision": result.get("revision") if isinstance(result, dict) else revision,
+                    }
             # R2/R3: one serialized write queue per origin. A second real task
             # waits in a bounded FIFO and starts only when the active task
             # reaches a terminal state; progress queries above never queue.

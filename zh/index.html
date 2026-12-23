@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aivela · Aivie，你电脑里的 AI 助手</title>
-<meta name="description" content="认识 Aivie——Aivela 里住在你电脑上的个人 AI 助手。问一句、看懂屏幕上的内容，或者把一件工作交给它，不必先换到另一个应用。">
+<title>Aivela · 让电脑，跟上你的想法。</title>
+<meta name="description" content="Aivela 是面向 Windows 的高级 Computer Use Agent。Aivie 理解你正在使用的应用，读取内容、操作界面，帮你完成手头的工作。">
 <link rel="canonical" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="en" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="zh-Hans" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="x-default" href="https://jihanuo.github.io/aivela/">
-<meta property="og:title" content="Aivela · Aivie，你电脑里的 AI 助手">
-<meta property="og:description" content="认识 Aivie——Aivela 里住在你电脑上的个人 AI 助手。问一句、看懂屏幕上的内容，或者把一件工作交给它。">
+<meta property="og:title" content="Aivela · 让电脑，跟上你的想法。">
+<meta property="og:description" content="Aivela 是面向 Windows 的高级 Computer Use Agent。Aivie 理解你正在使用的应用，读取内容、操作界面，帮你完成手头的工作。">
 <meta property="og:url" content="https://jihanuo.github.io/aivela/zh/">
 <meta property="og:image" content="https://jihanuo.github.io/aivela/assets/icon-256.png">
 <meta property="og:type" content="website">
@@ -18,22 +18,31 @@
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <link rel="apple-touch-icon" href="../assets/icon-180.png">
 <link rel="stylesheet" href="../style.css">
+<script>
+try {
+  var savedTheme = localStorage.getItem('aivela-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }
+} catch (e) {}
+</script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Aivela",
   "alternateName": "Aivie",
-  "description": "Aivela 是装在 Windows 上的个人 AI 助手。认识 Aivie：问一句、看懂屏幕上的内容，或者把一件工作交给它。",
+  "description": "Aivela 是面向 Windows 的高级 Computer Use Agent。Aivie 理解你正在使用的应用，读取内容、操作界面，帮你完成手头的工作。",
   "url": "https://jihanuo.github.io/aivela/zh/",
   "sameAs": ["https://github.com/jihanuo/aivela"],
-  "applicationCategory": "UtilitiesApplication",
+  "applicationCategory": "ProductivityApplication",
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "license": "https://opensource.org/licenses/MIT"
 }
 </script>
 </head>
 <body>
+<a class="skip" href="#main">跳到主要内容</a>
 <div class="bg-soft" aria-hidden="true"></div>
 
 <header class="site">
@@ -42,56 +51,65 @@
       <img src="../assets/logo.svg" alt="">
       <span>Aivela</span>
     </a>
-    <nav class="nav-links" aria-label="导航">
-      <a href="#meet">认识 Aivie</a>
-      <a href="#ask">能做什么</a>
-      <a href="#follow">工作原理</a>
-      <a href="#scenes">使用场景</a>
-      <a href="#trust">隐私与控制</a>
+    <nav class="nav-links" id="site-nav" aria-label="页面导航">
+      <a href="#flow">屏幕协作</a>
+      <a href="#structured">结构化理解</a>
+      <a href="#async">异步协作</a>
+      <a href="#change">动态修改</a>
+      <a href="#control">控制与透明</a>
+      <a href="#cases">案例</a>
     </nav>
     <div class="nav-actions">
+      <button type="button" class="icon-btn" id="theme-toggle" aria-pressed="false" aria-label="切换到深色主题" data-label-dark="切换到深色主题" data-label-light="切换到浅色主题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>
+      </button>
       <div class="lang" aria-label="语言">
-        <a href="../index.html">EN</a>
-        <a class="active" href="index.html">中文</a>
+        <a href="../index.html" lang="en">EN</a>
+        <a class="active" href="index.html" aria-current="page">中文</a>
       </div>
-      <a class="btn ghost small" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
+      <a class="btn ghost small nav-github" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
         GitHub
       </a>
+      <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="打开导航菜单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
     </div>
   </div>
 </header>
 
-<main id="top">
-  <!-- ============ 1. 认识 AIVIE（首屏） ============ -->
-  <section class="hero" id="meet">
+<main id="main">
+  <a id="top"></a>
+
+  <!-- ============ 1. 首屏 ============ -->
+  <section class="hero" id="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <div class="eyebrow">
-          <span class="pill strong"><span class="dot"></span> Aivie by Aivela</span>
+          <span class="pill strong"><span class="dot"></span> Aivela · 高级 Computer Use Agent</span>
           <span class="pill"><span class="dot"></span> Windows 10 / 11</span>
         </div>
-        <h1>你的电脑，<br><span class="grad">有了自己的 AI 助手。</span></h1>
+        <h1>让电脑，<br><span class="grad">跟上你的想法。</span></h1>
         <p class="lede">
-          认识 Aivie。它就在你使用电脑的地方，陪你思考、理解眼前的内容，也能在授权后帮你完成实际工作。
+          Aivie 理解你正在使用的应用，读取内容、操作界面，帮你完成手头的工作。
         </p>
         <p class="lede lede-2">
-          问一句，交代一件事，或者让它帮你看看正在处理的内容。不必先换到另一个应用。
+          Aivie 是 Aivela 里的助手。就在你正在用的应用里提问、交办任务，或者让它陪你一起做——不必先切换到别的工具。
         </p>
         <div class="cta">
-          <a class="btn primary" href="#hero-stage">体验交互预览</a>
+          <a class="btn primary" href="#get">开始使用</a>
           <a class="btn ghost" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">查看 GitHub</a>
         </div>
         <div class="hero-meta">
           <span>Windows 10 / 11</span>
-          <span>开源</span>
-          <span>支持多种模型</span>
+          <span>开源 · MIT</span>
+          <span>自备模型</span>
         </div>
-        <p class="hero-note">当前版本为源码 / 开发预览。需要自备模型凭据；云模型可能按用量计费。</p>
+        <p class="hero-note">当前版本为源码 / 开发预览，尚无签名安装包。</p>
       </div>
 
       <div class="hero-art">
-        <div class="hero-stage" id="hero-stage" data-stage="ask">
+        <div class="hero-stage" id="hero-stage" data-stage="guide">
           <div class="stage-desktop">
             <div class="stage-window" aria-hidden="true">
               <div class="win-bar">
@@ -103,12 +121,12 @@
                 </span>
               </div>
               <div class="win-body">
-                <div class="doc-kicker">文档 · Word</div>
+                <div class="doc-kicker">文档 · 示例内容</div>
                 <h3 class="doc-title">本周进展</h3>
                 <p class="doc-line"><span>1.</span> 完成新版首页初稿，和设计一起过了一遍细节。</p>
                 <p class="doc-line active"><span>2.</span> 跟进客户反馈，整理出三条待办。</p>
                 <p class="doc-line"><span>3.</span> <span class="doc-placeholder">补一句本周总结和下周计划……</span></p>
-                <p class="doc-line doc-new"><span>3.</span> 补充了三条重点和下周计划。</p>
+                <p class="doc-line doc-new"><span>3.</span> <span class="doc-fill">总结：来自客户反馈的三条待办；下周计划。</span></p>
                 <div class="doc-tags"><span>客户反馈</span><span>首页改版</span></div>
               </div>
             </div>
@@ -120,16 +138,16 @@
               <span class="tb-time">14:32</span>
             </div>
 
-            <!-- 一次只显示一个预览状态：问一句 / 让它做 / 改要求 / 完成了 -->
+            <!-- 一次只显示一个预览状态：指路 / 执行 / 调整 / 完成 -->
             <div class="stage-stack">
-              <div class="stage-view" data-view="ask" aria-hidden="true">
+              <div class="stage-view" data-view="guide" aria-hidden="true">
                 <div class="mk-card answer">
                   <div class="mk-card-head">
                     <b>Aivie</b>
                     <span class="mk-chip soft">指给我看</span>
                   </div>
                   <div class="mk-title">导出在右上角。</div>
-                  <p class="mk-text">点右上角的「导出」，再选「导出为 PDF」就行。我已经帮你圈出来了。</p>
+                  <p class="mk-text">点右上角的<b>「导出」</b>，再选「导出为 PDF」就行。我已经帮你标出来了。</p>
                 </div>
                 <div class="mk-pill bar">
                   <span class="mk-mark"><img src="../assets/logo.svg" alt=""></span>
@@ -138,12 +156,12 @@
                 </div>
               </div>
 
-              <div class="stage-view" data-view="run" aria-hidden="true">
+              <div class="stage-view" data-view="work" aria-hidden="true">
                 <div class="mk-pill task">
                   <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
                   <span class="mk-task-copy">
-                    <b>润色这一周的周报</b>
-                    <small><i class="mk-dot"></i>执行中 · 已完成 2/3 步</small>
+                    <b>起草本周简报</b>
+                    <small><i class="mk-dot"></i>执行中 · 已核验 2/3 步</small>
                   </span>
                   <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
                   <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
@@ -156,14 +174,14 @@
                     <b>Aivie</b>
                     <span class="mk-chip soft">计划已更新</span>
                   </div>
-                  <div class="mk-title">明白，最后一步改成这样。</div>
-                  <p class="mk-text">改为填写<b>总结栏</b>。前两步保持不变，已经完成的不会重做。</p>
+                  <div class="mk-title">明白，总结改用表格。</div>
+                  <p class="mk-text">前两步已经核验，保留不变。只调整剩下的步骤；新计划确认后才会开始。</p>
                 </div>
                 <div class="mk-pill task">
                   <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
                   <span class="mk-task-copy">
-                    <b>润色这一周的周报</b>
-                    <small><i class="mk-dot"></i>正在更新计划 · 已完成 2/3 步</small>
+                    <b>起草本周简报</b>
+                    <small><i class="mk-dot"></i>正在更新计划 · 已核验 2/3</small>
                   </span>
                   <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
                   <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
@@ -174,13 +192,13 @@
                 <div class="mk-card result">
                   <div class="mk-card-head">
                     <b>已完成</b>
-                    <span class="mk-chip done"><i></i>完成</span>
+                    <span class="mk-chip done"><i></i>已核验</span>
                   </div>
-                  <div class="mk-title">周报已经更新并保存。</div>
-                  <p class="mk-text">在 周报.docx 里补充了三条重点，并另存了一份副本。</p>
+                  <div class="mk-title">简报已起草并核对。</div>
+                  <p class="mk-text">总结已经写入并回读。结果只报告实际核验过的内容。</p>
                   <div class="mk-actions">
                     <span class="mk-btn ghost">查看回执</span>
-                    <span class="mk-btn ghost">再用一次</span>
+                    <span class="mk-btn ghost">再做一次</span>
                     <span class="mk-spacer"></span>
                     <span class="mk-btn ghost">关闭</span>
                   </div>
@@ -195,159 +213,281 @@
           </div>
 
           <div class="stage-tabs" role="tablist" aria-label="示例状态">
-            <button type="button" role="tab" aria-selected="true" data-stage-tab="ask">问一句</button>
-            <button type="button" role="tab" aria-selected="false" data-stage-tab="run">让它做</button>
-            <button type="button" role="tab" aria-selected="false" data-stage-tab="revise">改要求</button>
-            <button type="button" role="tab" aria-selected="false" data-stage-tab="done">完成了</button>
+            <button type="button" role="tab" aria-selected="true" data-stage-tab="guide">指路</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="work">执行</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="revise">调整</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="done">完成</button>
           </div>
-          <p class="stage-note">交互预览 · 画面与内容均为示例</p>
+          <p class="stage-note">产品预览 · 画面与内容均为示例</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ============ 四个价值支柱 ============ -->
-  <section class="promise-wrap">
+  <!-- ============ 已验证范围 ============ -->
+  <section class="proof">
     <div class="wrap">
-      <div class="promise-row">
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.8a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.5"/><path d="M12 17h.01"/></svg></span>
-          <div><b>随手问</b><span>有问题就在手边问，不必先打开另一套工作台。</span></div>
+      <div class="proof-card reveal">
+        <div class="proof-head">
+          <span class="proof-badge"><span class="dot"></span> 已在真实 Windows 设备上验证</span>
+          <a class="proof-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">证据与声明 &rarr;</a>
         </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>
-          <div><b>看得懂</b><span>在你允许的范围内，结合当前窗口理解你的问题。</span></div>
+        <div class="proof-chips">
+          <span>记事本结构化替换、回读与保存 ×3</span>
+          <span>计算器</span>
+          <span>资源管理器新建文件夹</span>
+          <span>受管浏览器 localhost → 记事本报告</span>
+          <span>串行任务队列</span>
+          <span>停止与 Esc ×2</span>
         </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
-          <div><b>真能做</b><span>获得授权后，在支持的应用里完成实际步骤。</span></div>
-        </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></span>
-          <div><b>跟得上</b><span>窗口变了，或者你改了要求，后续动作及时调整。</span></div>
-        </div>
+        <p class="proof-note">仅限已验证范围。多屏混合 DPI、外部读屏、MSI 签名、并行调度、任意网站与 Office 尚未验证。</p>
       </div>
     </div>
   </section>
 
-  <!-- ============ 2. 问答与理解 ============ -->
-  <section class="block" id="ask">
+  <!-- ============ 2. 屏幕协作 ============ -->
+  <section class="section" id="flow">
+    <div class="wrap split">
+      <div class="split-copy reveal">
+        <span class="kicker">屏幕协作</span>
+        <h2>不必离开当前窗口。</h2>
+        <p>Aivie 以一个小浮窗和标注层陪在你身边。就在眼前的页面里提问、指出某个设置，或者让下一步直接标在你正在工作的地方——不必把任务搬到另一个应用。</p>
+        <p>先指导，再行动。应用内的操作是单独的选择；需要谨慎的步骤会等你确认。</p>
+        <ul class="mini-ticks">
+          <li>浮窗输入停在当前窗口旁边</li>
+          <li>标注直接指向界面控件</li>
+          <li>指导、查看与执行是分开的模式</li>
+        </ul>
+      </div>
+
+      <div class="visual-card reveal">
+        <div class="app-window">
+          <div class="app-bar">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="win-doc"><img src="../assets/logo.svg" alt=""> 设置 — 账户</span>
+            <span class="win-chip">示例</span>
+          </div>
+          <div class="app-body">
+            <div class="setting-row">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>通知</b><small>横幅与提示音</small></span>
+              <span class="toggle on" aria-hidden="true"></span>
+            </div>
+            <div class="setting-row hl">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>同步日历</b><small>保持日程更新</small></span>
+              <span class="toggle" aria-hidden="true"></span>
+              <span class="anno-line"><img src="../assets/logo.svg" alt=""><span><b>Aivie：</b>这会为你的账户开启日历同步。</span></span>
+            </div>
+            <div class="setting-row">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>开机启动</b><small>登录时自动打开</small></span>
+              <span class="toggle" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-bar">
+          <div class="mk-pill bar">
+            <span class="mk-mark"><img src="../assets/logo.svg" alt=""></span>
+            <span class="mk-ask">问问 Aivie…</span>
+            <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          </div>
+          <span class="mode-chip">指导模式 · 不会更改设置</span>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <p class="fine-note reveal">标注与实体绑定跟随已在组件层用 fixture 事件测试；真实的多应用指导仍是概念演示。</p>
+    </div>
+  </section>
+
+  <!-- ============ 3. 结构化理解（核心） ============ -->
+  <section class="section tint" id="structured">
     <div class="wrap">
       <div class="sec-head center reveal">
-        <span class="kicker">问问 Aivie</span>
-        <h2>有问题，随时问 Aivie。</h2>
-        <p>写材料时问个问题，遇到不懂的内容请它解释，或者让它帮你整理思路。不必为简单的交流打开一套新工作台。</p>
+        <span class="kicker">结构化理解</span>
+        <h2>理解内容，而不只是看见屏幕。</h2>
+        <p>Aivie 可以直接利用受支持应用提供的文本、控件和页面信息。在结构化信息足够的任务中，它不需要反复截屏来理解每一步。工作环境发生变化时，状态也随之更新。</p>
       </div>
 
-      <div class="bento">
-        <article class="bento-card reveal">
-          <div class="bento-copy">
-            <span class="bento-tag">随手问</span>
-            <h3>有问题，就在手边问</h3>
-            <p>写材料时问个问题，遇到不懂的内容请它解释，或者让它帮你整理思路。不必为简单的交流打开一套新工作台。</p>
+      <div class="struct-demo reveal" id="struct-demo">
+        <div class="struct-top">
+          <div class="step-tabs" role="tablist" aria-label="结构化理解步骤">
+            <button type="button" role="tab" id="step-tab-0" aria-controls="step-panel-0" aria-selected="true" data-step-tab="0"><span class="step-n">1</span> 读取工作内容</button>
+            <button type="button" role="tab" id="step-tab-1" aria-controls="step-panel-1" aria-selected="false" data-step-tab="1"><span class="step-n">2</span> 理解关系与需求</button>
+            <button type="button" role="tab" id="step-tab-2" aria-controls="step-panel-2" aria-selected="false" data-step-tab="2"><span class="step-n">3</span> 操作并核对</button>
           </div>
-          <div class="bento-art art-prompts" aria-hidden="true">
-            <div class="prompt-line"><span class="mk-mark"><img src="../assets/logo.svg" alt=""></span><span>这段内容是什么意思？用简单的话解释一下。</span></div>
-            <div class="prompt-line"><span class="mk-mark"><img src="../assets/logo.svg" alt=""></span><span>为什么这里出现这个提示？</span></div>
-            <div class="prompt-line"><span class="mk-mark"><img src="../assets/logo.svg" alt=""></span><span>帮我把这段思路整理得更清楚。</span></div>
-          </div>
-        </article>
+          <button type="button" class="btn ghost small" id="struct-replay">重播演示</button>
+        </div>
 
-        <article class="bento-card reveal sky">
-          <div class="bento-copy">
-            <span class="bento-tag">看得懂</span>
-            <h3>你正在看的，它也能帮你看懂。</h3>
-            <p>在你允许的范围内，Aivie 结合当前窗口的内容和控件信息理解你的问题。需要找一个按钮、理解一段内容，或者看清软件提示时，都可以从眼前的页面开始。</p>
-          </div>
-          <div class="bento-art art-scan" aria-hidden="true">
-            <div class="scan-window">
-              <span class="scan-line"><i></i><b>导出</b><em></em></span>
-              <span class="scan-line"><i></i><b>另存为 PDF</b><em></em></span>
-              <span class="scan-line on"><i></i><b>分享</b><span class="scan-ring"></span></span>
+        <div class="struct-body">
+          <div class="struct-stage">
+            <!-- 步骤 1 -->
+            <div class="step-panel active" id="step-panel-0" role="tabpanel" aria-labelledby="step-tab-0" data-step-panel="0">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="../assets/logo.svg" alt=""> 周报 — 文档</span>
+                  <span class="win-chip">读取</span>
+                </div>
+                <div class="struct-doc">
+                  <div class="doc-kicker">文档 · 应用提供的文本</div>
+                  <h4>本周进展</h4>
+                  <p><span class="txt-hl">1. 完成新版首页初稿，和设计一起过了一遍细节。</span></p>
+                  <p><span class="txt-hl">2. 跟进客户反馈，整理出三条待办。</span></p>
+                  <p class="txt-empty">3. 补一句本周总结和下周计划……</p>
+                </div>
+              </div>
+              <p class="step-caption">读取文档暴露的文本和结构。</p>
             </div>
-            <div class="scan-cursor"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 7-6 2-2 6L5 3z"/></svg></div>
+
+            <!-- 步骤 2 -->
+            <div class="step-panel" id="step-panel-1" role="tabpanel" aria-labelledby="step-tab-1" data-step-panel="1">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="../assets/logo.svg" alt=""> 周报 — 关系</span>
+                  <span class="win-chip">理解</span>
+                </div>
+                <div class="rel-body">
+                  <div class="rel-row">
+                    <span class="rel-k">需求</span>
+                    <span class="rel-v">补一句本周总结和下周计划</span>
+                  </div>
+                  <div class="rel-row">
+                    <span class="rel-k">来源</span>
+                    <span class="rel-v">第 2 条 → 来自客户反馈的三条待办</span>
+                  </div>
+                  <div class="rel-row">
+                    <span class="rel-k">目标</span>
+                    <span class="rel-v">第 3 节里空着的总结字段</span>
+                  </div>
+                </div>
+              </div>
+              <p class="step-caption">把需求对应到真正相关的字段和内容。</p>
+            </div>
+
+            <!-- 步骤 3 -->
+            <div class="step-panel" id="step-panel-2" role="tabpanel" aria-labelledby="step-tab-2" data-step-panel="2">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="../assets/logo.svg" alt=""> 周报 — 已核验</span>
+                  <span class="win-chip">操作与核对</span>
+                </div>
+                <div class="verify-body">
+                  <div class="mini-doc-lines">
+                    <p>1. 完成新版首页初稿，和设计一起过了一遍细节。</p>
+                    <p>2. 跟进客户反馈，整理出三条待办。</p>
+                    <p class="txt-ok">3. 总结：来自客户反馈的三条待办；下周计划。</p>
+                  </div>
+                  <div class="verify-row">
+                    <span class="verify-mark" aria-hidden="true">&#10003;</span>
+                    <span class="verify-copy"><b>回读一致</b><small>操作完成后核对总结字段</small></span>
+                  </div>
+                </div>
+              </div>
+              <p class="step-caption">执行后再核对结果，而不是默认已经成功。</p>
+            </div>
           </div>
-        </article>
+
+          <aside class="struct-aside" aria-label="从应用读取的结构化信息">
+            <details class="info-panel" open>
+              <summary>Aivie 从应用里用到什么</summary>
+              <div class="info-body">
+                <div class="info-step active" data-info-step="0">
+                  <div class="obj-tags"><span>文档</span><span>文本</span><span>编辑字段</span></div>
+                  <div class="info-row"><span>窗口</span><b>周报（文档）</b></div>
+                  <div class="info-row"><span>文本</span><b>3 段 · 2 个标题 · 1 个空字段</b></div>
+                  <div class="info-row"><span>片段</span><b>“跟进客户反馈，整理出三条待办。”</b></div>
+                </div>
+                <div class="info-step" data-info-step="1">
+                  <div class="obj-tags"><span>字段</span><span>关系</span><span>目标</span></div>
+                  <div class="info-row"><span>字段</span><b>总结 — 可编辑，当前为空</b></div>
+                  <div class="info-row"><span>关系</span><b>第 2 条 → 三条待办</b></div>
+                  <div class="info-row"><span>目标</span><b>补一句总结和下周计划</b></div>
+                </div>
+                <div class="info-step" data-info-step="2">
+                  <div class="obj-tags"><span>动作</span><span>回读</span><span>结果</span></div>
+                  <div class="info-row"><span>动作</span><b>填写总结字段</b></div>
+                  <div class="info-row"><span>回读</span><b>与预期文本一致</b></div>
+                  <div class="info-row"><span>结果</span><b>已核验</b></div>
+                </div>
+                <p class="info-note">结构化视图 · 示例内容，用可读片段展示，而不是原始数据。</p>
+              </div>
+            </details>
+          </aside>
+        </div>
       </div>
-      <p class="fine-note reveal">对话与屏幕理解体验仍在完善中，具体可用能力取决于所选的模型和应用。</p>
+
+      <div class="struct-notes reveal">
+        <p class="capability-note"><b>适用范围：</b>受支持应用提供的文本、控件和页面信息。自绘控件、纯图像内容和未支持应用不在这一路径内；具体能力因应用而异。</p>
+        <p class="fine-note">示例内容 · 这个结构化示例不使用截图输入。不声称所有应用或任务都能无需截图完成。</p>
+      </div>
     </div>
   </section>
 
-  <!-- ============ 3. 工作协助与执行 ============ -->
-  <section class="block tint" id="act">
+  <!-- ============ 4. 异步协作 ============ -->
+  <section class="section" id="async">
+    <div class="wrap split">
+      <div class="split-copy reveal">
+        <span class="kicker">异步协作</span>
+        <h2>交给 Aivie，你继续做手头的事。</h2>
+        <p>把任务交给 Aivie，然后回去做你的事。浮窗会显示正在执行什么、什么还在排队、什么已经核验。你可以在任务进行时询问进度、暂停、停止，或追加要求。</p>
+        <p>任务在有界队列里逐个执行。排队中的工作会等当前任务结束后再开始——Aivie 不会并行写入你的应用。</p>
+        <ul class="mini-ticks">
+          <li>排队中的任务会明确标注为尚未开始</li>
+          <li>进度只显示已核验的步骤，不编造百分比</li>
+          <li>需要前台窗口时，Aivie 会先说明</li>
+        </ul>
+      </div>
+
+      <div class="visual-card reveal">
+        <div class="queue-head">
+          <span class="queue-title">任务队列</span>
+          <span class="queue-rule">逐个执行 · 串行</span>
+        </div>
+        <div class="queue-item running">
+          <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+          <span class="qi-copy"><b>填写本周周报</b><small><i class="mk-dot"></i>执行中 · 第 2/3 步已核验</small></span>
+          <span class="qi-state">执行中</span>
+        </div>
+        <div class="queue-item queued">
+          <span class="mk-orb queued-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg></span>
+          <span class="qi-copy"><b>起草发布说明</b><small>等待当前任务结束</small></span>
+          <span class="qi-state queued-state">排队中 · 尚未开始</span>
+        </div>
+        <div class="queue-user">
+          <span class="qu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+          <span class="qu-copy"><b>你：正在回复邮件</b><small>你继续做手头的事；需要前台窗口时，Aivie 会先说明。</small></span>
+        </div>
+        <p class="demo-note">队列示例 · 同一时间只有一个任务在执行</p>
+      </div>
+    </div>
     <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">搭把手</span>
-        <h2>不只告诉你怎么做，也能帮你做。</h2>
-        <p>你可以让 Aivie 在支持的应用中打开、输入、点击、整理内容。任务在原来的软件里完成，重要步骤由你确认。</p>
-      </div>
-
-      <div class="reorder-wrap">
-        <div class="reorder-copy reveal">
-          <span class="kicker">在原软件里</span>
-          <h2>活儿，就在原来的软件里干完。</h2>
-          <p>在支持的应用里，让 Aivie 帮你打开、输入、点击、整理。工作需要发生在它本来该在的地方，重要步骤会等你点头。</p>
-          <ul class="mini-ticks">
-            <li>在真实应用里打开文件、填写内容、保存结果</li>
-            <li>执行时用一条小进度条显示每一步</li>
-            <li>保存、发送或难以撤回的操作，先问你</li>
-          </ul>
-        </div>
-
-        <div class="reorder-card reveal">
-          <div class="demo-window">
-            <div class="demo-bar">
-              <span class="win-dots"><i></i><i></i><i></i></span>
-              <span class="win-doc"><img src="../assets/logo.svg" alt=""> 清单.txt — 记事本</span>
-              <span class="win-chip">示例</span>
-            </div>
-            <div class="notepad-body">
-              <p class="np-step done"><i>✓</i>打开记事本</p>
-              <div class="np-sheet">周一<br>– 发送季度小结<br>– 预订团队午餐<br>– 过一遍草稿</div>
-              <p class="np-step done"><i>✓</i>输入清单并保存文件</p>
-            </div>
-          </div>
-          <p class="demo-note">示例任务：「打开记事本，把这份三条清单写进去，保存到文档文件夹。」画面中的步骤为示意；保存前会请求你确认。</p>
-        </div>
-      </div>
-
-      <div class="roadmap reveal">
-        <h3>正在推进的方向</h3>
-        <p class="fine-note">以下场景是产品方向，不代表今天每个应用都已支持。每一项通过验收后，才会升级为真实演示。</p>
-        <div class="roadmap-grid">
-          <div class="road-item"><span class="road-tag">开发中</span><span>把会议要点整理进文档。</span></div>
-          <div class="road-item"><span class="road-tag">开发中</span><span>从多个窗口整理需要的信息。</span></div>
-          <div class="road-item"><span class="road-tag">开发中</span><span>将重复的录入或整理工作交给助手。</span></div>
-        </div>
-      </div>
+      <p class="fine-note reveal">双任务串行队列已在真实记事本运行中验证。并行的资源标签调度尚未实现。</p>
     </div>
   </section>
 
-  <!-- ============ 4. 持续环境 ============ -->
-  <section class="block" id="follow">
+  <!-- ============ 5. 动态修改 ============ -->
+  <section class="section tint" id="change">
     <div class="wrap">
       <div class="reorder-wrap">
         <div class="reorder-copy reveal">
-          <span class="kicker">跟得上</span>
-          <h2>事情在变，Aivie 也能跟上。</h2>
-          <p>过去的截图不一定代表现在的桌面。Aivie 会结合新的观测和任务状态重新检查目标。窗口移动、内容变化或用户调整要求时，它可以更新有关信息，而不是机械地照着旧位置继续操作。</p>
-          <p>拿不准的时候，停下来问你。</p>
-          <p class="how-line">它会持续维护与任务有关的窗口、控件和对象状态，把最新变化用于后续操作。</p>
-          <details class="how-details">
-            <summary>了解工作原理</summary>
-            <ul>
-              <li><b>结构化视图。</b>Aivie 维护目标窗口里有那些控件、它们叫什么、在什么位置。</li>
-              <li><b>认对象，不认像素。</b>目标是绑定到一个对象身份的；新的观测会重新确认它还是同一个对象。</li>
-              <li><b>观测有新鲜度。</b>目标移动、消失或出现歧义时，标注会被删除，而不是继续指向旧位置。</li>
-              <li><b>版本只往前走。</b>你修改要求后，任务 revision 递增，旧计划中还没有执行的动作会被废弃。</li>
-              <li><b>动作前先核验。</b>每个动作执行前都要通过权限和当前状态的检查。</li>
-            </ul>
-            <p class="fine-note">目标跟随目前是技术预览：在当前版本中通过经过验证的控制入口触发。</p>
-          </details>
+          <span class="kicker">动态修改</span>
+          <h2>想法变了，任务也可以调整。</h2>
+          <p>中途可以追加要求、更换目标或询问进度。Aivie 会保留已经核验的成果，只调整尚未执行的步骤。如果改动已排队但还未生效，界面会如实说明。</p>
+          <div class="rev-path" aria-label="版本更新流程">
+            <span class="rev-chip">版本 1 · 计划</span>
+            <span class="rev-arrow" aria-hidden="true">&rarr;</span>
+            <span class="rev-chip user">你修改了要求</span>
+            <span class="rev-arrow" aria-hidden="true">&rarr;</span>
+            <span class="rev-chip ok">版本 2 · 未执行的步骤更新，已核验的保留</span>
+          </div>
           <ul class="mini-ticks">
-            <li>窗口或内容变化后，重新确认目标</li>
-            <li>临时改主意，不会闷头往下做</li>
-            <li>做过什么，都有回执可查</li>
+            <li>已核验的成果保留，剩余步骤按新计划执行</li>
+            <li>排队中不会被显示成已生效</li>
+            <li>目标有歧义时，Aivie 会停下来问你</li>
           </ul>
         </div>
 
@@ -359,8 +499,8 @@
              data-note-dup="两条记录同名，又没有稳定编号：Aivie 停了下来，等你来选。">
           <div class="demo-window">
             <div class="demo-bar">
-              <span class="win-dots"><i></i><i></i><i></i></span>
-              <span class="win-doc"><img src="../assets/logo.svg" alt=""> 名单.xlsx</span>
+              <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="win-doc"><img src="../assets/logo.svg" alt=""> 名单 — 结构化示例数据</span>
               <span class="win-chip">示例</span>
             </div>
             <div class="demo-list" id="demo-list" aria-live="polite">
@@ -378,153 +518,369 @@
           </div>
         </div>
       </div>
-    </div>
-  </section>
-
-  <!-- ============ 5. 异步与委托 ============ -->
-  <section class="block tint" id="delegate">
-    <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">交给它</span>
-        <h2>交给 Aivie，进度不用猜。</h2>
-        <p>一些工作可以交给助手继续处理。它会告诉你执行到哪里，你也可以在任务中询问进度或提出新要求，让后续操作跟随新的计划。</p>
-      </div>
-
-      <div class="reorder-wrap">
-        <div class="reorder-copy reveal">
-          <p>支持的后台操作不必一直占据你的鼠标。需要前台控制时，Aivie 会明确提示操作范围；你可以暂停或停止。</p>
-          <ol class="mini-steps">
-            <li>用户先让助手在测试窗口执行重复操作。</li>
-            <li>执行中询问当前进度。</li>
-            <li>用户要求停止原操作、改填新的内容。</li>
-            <li>助手完成新的指令，不重复已经完成的步骤。</li>
-          </ol>
-          <p class="fine-note">示例展示运行中的任务如何回答问题、接受新要求。百分比、耗时和计数从不凭空编造，只显示已核验的步骤。</p>
-        </div>
-
-        <div class="reorder-card reveal">
-          <div class="mk-pill task">
-            <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
-            <span class="mk-task-copy">
-              <b>填写本周周报</b>
-              <small><i class="mk-dot"></i>执行中 · 已核验 1/3 步</small>
-            </span>
-            <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
-            <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
-          </div>
-          <div class="delegate-thread">
-            <p class="bubble user">别填「合计」了，改成填写总结栏吧。</p>
-            <p class="bubble agent">好的。已完成的第一步保留，后面的按新要求来。</p>
-          </div>
-          <div class="art-steps">
-            <span class="done"><i>✓</i>打开周报</span>
-            <span class="now"><i></i>正在核对新目标</span>
-            <span><i></i>填写总结栏</span>
-          </div>
-          <p class="demo-note">示例对话 · 内容为示意</p>
-        </div>
+      <div class="wrap-inner">
+        <p class="fine-note reveal">示例名单数据 · 演示对象身份、歧义与重新核对。任务进行中的计划修改已在组件层测试；真实应用的完整流程仍是概念演示。</p>
       </div>
     </div>
   </section>
 
-  <!-- ============ 6. 使用场景 ============ -->
-  <section class="block" id="scenes">
+  <!-- ============ 6. 控制与透明 ============ -->
+  <section class="section" id="control">
     <div class="wrap">
       <div class="sec-head center reveal">
-        <span class="kicker">使用场景</span>
-        <h2>每一天，都有一点用得上。</h2>
-        <p>从弄懂一个新软件，到整理笔记、完成日常的小步骤。</p>
-      </div>
-
-      <div class="use-grid">
-        <article class="use-card reveal">
-          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 0 2.5-2.5z"/></svg></span>
-          <h3>学习</h3>
-          <p class="try-line"><img src="../assets/logo.svg" alt="">&ldquo;这篇资料讲了什么？帮我理一下重点。&rdquo;</p>
-          <p class="use-desc">就着正在看的内容交流，把重点理出来，不必把整篇搬去另一个应用。</p>
-        </article>
-        <article class="use-card reveal">
-          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l4 4"/></svg></span>
-          <h3>写作</h3>
-          <p class="try-line"><img src="../assets/logo.svg" alt="">&ldquo;把这段话写得简洁一点。&rdquo;</p>
-          <p class="use-desc">就在写的地方，帮你把一句话收紧，或者把一段想法理顺。</p>
-        </article>
-        <article class="use-card reveal">
-          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span>
-          <h3>办公</h3>
-          <p class="try-line"><img src="../assets/logo.svg" alt="">&ldquo;把这些记录整理到文档里。&rdquo;</p>
-          <p class="use-desc">把零散的记录归拢好，放到该去的地方，交给真实的桌面任务来完成。</p>
-        </article>
-      </div>
-
-      <div class="use-more reveal">
-        <div class="use-more-row"><b>软件使用</b><span>&ldquo;我在这里应该点哪里？&rdquo;</span><em>理解当前界面，告诉你下一步怎么走。</em></div>
-        <div class="use-more-row"><b>日常整理</b><span>&ldquo;帮我整理一下今天的文件。&rdquo;</span><em>文件工具，以及把一件小事委托出去。</em></div>
-        <div class="use-more-row"><b>复杂工作</b><span>&ldquo;先处理这部分，剩下的按新的要求来。&rdquo;</span><em>异步任务，以及中途调整计划。</em></div>
-      </div>
-      <p class="fine-note reveal">以上是 Aivela 面向的场景示例，具体支持情况取决于你的应用与所选模型。</p>
-    </div>
-  </section>
-
-  <!-- ============ 7. 隐私与控制 ============ -->
-  <section class="block tint" id="trust">
-    <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">隐私与控制</span>
-        <h2>它能帮忙，决定仍然是你的。</h2>
-        <p>好用是一回事，让人放心是另一回事。</p>
+        <span class="kicker">控制与透明</span>
+        <h2>看得见进展，随时可以接手。</h2>
+        <p>范围由你选择，重要步骤由你批准，任何时候都可以接手。Aivie 如实报告实际发生的结果，而不是假装每一步都能撤销。</p>
       </div>
 
       <div class="trust-grid">
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
           <div>
             <h3>看哪里，由你选择</h3>
-            <p>使用前明确可以访问的范围；Aivie 只在这个范围内查看和工作。</p>
+            <p>开始前由你设置范围：预览不会碰应用，应用内只作用于一个绑定窗口，控制整台电脑需要单独授权。</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
           <div>
             <h3>做什么，由你授权</h3>
-            <p>支持从预览或指导开始；执行模式需要你明确选择，默认不会动手。</p>
+            <p>可以从指导或预览开始；执行模式需要单独选择，默认不会动手。</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
           <div>
             <h3>重要操作，先确认</h3>
             <p>只有有效的明确批准才会放行受控动作。拒绝或超时，就不会执行。</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
           <div>
             <h3>随时可以叫停</h3>
-            <p>任务条上一直有暂停和停止，连按两次 Esc 停止一切。已提交给目标应用的操作可能已经生效；Aivie 显示实际停止状态，不承诺全部可撤销。</p>
+            <p>任务条上一直有暂停和停止，连按两次 Esc 停止一切（快捷键可用时）。已提交给应用的操作可能已经生效；Aivie 显示真实状态。</p>
           </div>
         </div>
         <div class="trust-item wide reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
           <div>
-            <h3>使用什么模型，由你选择</h3>
-            <p>云模型可能收到你允许发送的文本、屏幕内容或音频，相应服务可能计费。密钥保存在 Windows 凭据管理器里，只交给本机的 brain 子进程。</p>
-            <p class="trust-links"><a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/v1.2-r1-report.md" target="_blank" rel="noopener">已知限制与验收证据</a></p>
+            <h3>用什么模型由你选择，也知道什么会离开电脑</h3>
+            <p>云模型可能收到你允许发送的文本、屏幕内容或音频，相应服务可能按用量计费。密钥保存在 Windows 凭据管理器里，只交给本机 brain 子进程。</p>
+            <p class="trust-links"><a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">证据与声明</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/v2/r1-development-report.md" target="_blank" rel="noopener">已知限制</a></p>
           </div>
         </div>
       </div>
 
       <div class="models-strip reveal">
-        <span class="models-lead">常用的模型，都能接着用</span>
+        <span class="models-lead">常用的模型，由你选择</span>
         <div class="models-chips">
           <span>DeepSeek</span><span>OpenAI</span><span>Claude</span><span>Gemini</span><span>通义千问</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span>
         </div>
       </div>
+      <p class="fine-note reveal">模型名称仅表示可选服务，不代表隶属、合作或背书。</p>
     </div>
   </section>
 
-  <!-- ============ 常见问题 ============ -->
-  <section class="block" id="faq">
+  <!-- ============ 7. 案例 ============ -->
+  <section class="section tint" id="cases">
+    <div class="wrap">
+      <div class="cases-head">
+        <div class="sec-head reveal">
+          <span class="kicker">案例</span>
+          <h2>看看具体怎么做。</h2>
+          <p>每个案例用四个画面说明。标签会明确标出它是实测、结构化示例，还是交互概念演示。</p>
+        </div>
+        <button type="button" class="btn ghost small" id="cases-play" aria-pressed="true" data-play="暂停预览" data-pause="播放预览">暂停预览</button>
+      </div>
+
+      <div class="case-tabs" role="tablist" aria-label="案例">
+        <button type="button" role="tab" id="case-tab-0" aria-controls="case-panel-0" aria-selected="true" data-case-tab="0">从资料到简报</button>
+        <button type="button" role="tab" id="case-tab-1" aria-controls="case-panel-1" aria-selected="false" data-case-tab="1">检查业务表格</button>
+        <button type="button" role="tab" id="case-tab-2" aria-controls="case-panel-2" aria-selected="false" data-case-tab="2">边做边改</button>
+        <button type="button" role="tab" id="case-tab-3" aria-controls="case-panel-3" aria-selected="false" data-case-tab="3">不打断工作</button>
+        <button type="button" role="tab" id="case-tab-4" aria-controls="case-panel-4" aria-selected="false" data-case-tab="4">软件使用指导</button>
+      </div>
+
+      <!-- 案例 0：从资料到简报 -->
+      <div class="case-panel" id="case-panel-0" role="tabpanel" aria-labelledby="case-tab-0" data-case-panel="0">
+        <div class="case-card">
+          <p class="case-label"><b>概念演示</b><span>目前已验证的跨应用路径是受管浏览器页面 → 记事本报告。将多份资料整理为简报的完整流程尚未端到端验证。</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">读取</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>资料 — 文档</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-line hl w90"></span>
+                    <span class="mini-line w70"></span>
+                    <span class="mini-line hl w80"></span>
+                    <span class="mini-line w50"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">读取当前文档</span>
+              <span class="frame-caption">读取当前文档窗口暴露的文本。</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">理解</span></span>
+              <span class="frame-visual">
+                <span class="mini-chips"><span>3 项决定</span><span>2 位负责人</span><span>1 个截止日</span><span>1 个待确认</span></span>
+                <span class="mini-rel"><span>负责人 A</span><i>&rarr;</i><span>首页</span></span>
+                <span class="mini-rel"><span>决定</span><i>&rarr;</i><span>周五</span></span>
+              </span>
+              <span class="frame-title">提取关键事项</span>
+              <span class="frame-caption">提取重点，并理解它们之间的关系。</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">撰写</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>本周简报</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-h">本周简报</span>
+                    <span class="mini-bullet"></span>
+                    <span class="mini-bullet"></span>
+                    <span class="mini-bullet"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">起草简报</span>
+              <span class="frame-caption">在文档窗口里起草简报。</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">核对</span></span>
+              <span class="frame-visual">
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>回读一致</b><small>写入后核对简报文本</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>简报.txt · 已保存</span>
+              </span>
+              <span class="frame-title">核对结果</span>
+              <span class="frame-caption">回读结果，只报告已核验的内容。</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 案例 1：检查业务表格 -->
+      <div class="case-panel" id="case-panel-1" role="tabpanel" aria-labelledby="case-tab-1" data-case-panel="1" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>结构化示例</b><span>基于结构化表格测试数据的交互概念演示，不代表 Excel 真机能力。</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">读取</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>项目</span><span>数量</span><span>单价</span><span>合计</span></span>
+                  <span class="mt-row"><span>A</span><span>3</span><span>120</span><span>360</span></span>
+                  <span class="mt-row"><span>B</span><span>2</span><span>80</span><span>160</span></span>
+                  <span class="mt-row"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+              </span>
+              <span class="frame-title">读取行与列</span>
+              <span class="frame-caption">读取表格暴露的字段、数量和金额。</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">比较</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>项目</span><span>数量</span><span>单价</span><span>合计</span></span>
+                  <span class="mt-row"><span>A</span><span>3</span><span>120</span><span>360</span></span>
+                  <span class="mt-row mt-bad"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+                <span class="mini-flag warn">C 行合计不一致</span>
+              </span>
+              <span class="frame-title">比较数值与合计</span>
+              <span class="frame-caption">检查字段之间的关系，找出一处不一致。</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">解释</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>项目</span><span>数量</span><span>单价</span><span>合计</span></span>
+                  <span class="mt-row mt-bad"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+                <span class="mini-callout"><img src="../assets/logo.svg" alt=""><span>2 × 190 = 380，不是 400。</span></span>
+              </span>
+              <span class="frame-title">在原位解释</span>
+              <span class="frame-caption">直接在该行旁说明异常。</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">决定</span></span>
+              <span class="frame-visual">
+                <span class="mini-outcome"><span class="mo-mark">!</span><span><b>标出待复核</b><small>不会自动修改</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>改单元格 = 单独授权的操作</span>
+              </span>
+              <span class="frame-title">修改由你决定</span>
+              <span class="frame-caption">只标出问题并等待；修改单元格是单独的选择。</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 案例 2：边做边改 -->
+      <div class="case-panel" id="case-panel-2" role="tabpanel" aria-labelledby="case-tab-2" data-case-panel="2" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>概念演示</b><span>交互概念演示。修改处理与 revision 隔离已在组件层测试；排队不会被显示成已生效。</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">执行中</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>填写周报</span><em>第 2/3 步</em></span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>第 1 步已核验</b><small>已打开周报</small></span></span>
+              </span>
+              <span class="frame-title">任务正在运行</span>
+              <span class="frame-caption">第 1 步已核验，后面的步骤还没有执行。</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">你追加要求</span></span>
+              <span class="frame-visual">
+                <span class="mini-bubble">总结改成表格。</span>
+                <span class="mini-file"><span class="mf-dot"></span>在任务执行中途追加</span>
+              </span>
+              <span class="frame-title">你改了方向</span>
+              <span class="frame-caption">Aivie 工作时，你可以追加要求。</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">排队</span></span>
+              <span class="frame-visual">
+                <span class="mini-task queued"><span class="mt-dot wait"></span><span>计划已更新</span><em>排队中</em></span>
+                <span class="mini-flag wait">已排队 — 尚未生效</span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>第 1 步保留</b><small>已核验的成果不会重做</small></span></span>
+              </span>
+              <span class="frame-title">已排队，尚未生效</span>
+              <span class="frame-caption">新指令在等待；界面如实说明。</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">已生效</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot ok"></span><span>第 3 步已应用</span><em>已核验</em></span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>总结表格已核验</b><small>生效之后才这样报告</small></span></span>
+              </span>
+              <span class="frame-title">已应用并核验</span>
+              <span class="frame-caption">真正生效之后，界面才会这样显示。</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 案例 3：不打断工作 -->
+      <div class="case-panel" id="case-panel-3" role="tabpanel" aria-labelledby="case-tab-3" data-case-panel="3" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>队列已实测 · 画面为交互概念</b><span>串行队列已在真实记事本运行中验证。任务逐个执行，不支持并行写入。</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">排队</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>填写周报</span><em>执行中</em></span>
+                <span class="mini-task queued"><span class="mt-dot wait"></span><span>起草发布说明</span><em>排队中</em></span>
+                <span class="mini-flag wait">排队中 — 尚未开始</span>
+              </span>
+              <span class="frame-title">第二个请求进入队列</span>
+              <span class="frame-caption">它会等待轮到自己，而不是和第一个任务同时写入。</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">你继续工作</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>邮件</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-h">你：正在回复邮件</span>
+                    <span class="mini-line w90"></span>
+                    <span class="mini-line w60"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">你继续做手头的事</span>
+              <span class="frame-caption">Aivie 等待时，你继续使用电脑。</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">轮到它</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>起草发布说明</span><em>执行中</em></span>
+                <span class="mini-file"><span class="mf-dot"></span>第一个任务结束后才开始</span>
+                <span class="mini-file"><span class="mf-dot"></span>需要前台窗口时会先询问</span>
+              </span>
+              <span class="frame-title">队列按顺序执行</span>
+              <span class="frame-caption">一次只做一个任务；需要窗口时 Aivie 会说明。</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">通知</span></span>
+              <span class="frame-visual">
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>完成 · 已保存并核验</b><small>结果等待你查看</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>接下来做什么由你决定</span>
+              </span>
+              <span class="frame-title">完成后报告结果</span>
+              <span class="frame-caption">结果展示给你；不会自行开始其他任务。</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 案例 4：软件使用指导 -->
+      <div class="case-panel" id="case-panel-4" role="tabpanel" aria-labelledby="case-tab-4" data-case-panel="4" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>概念演示</b><span>实体绑定标注与跟随已在组件层用 fixture 测试；真实多应用指导尚未端到端验证。</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">指出</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>设置</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-setting"><span>通知</span><i class="mini-toggle"></i></span>
+                    <span class="mini-setting hl"><span>同步日历</span><i class="mini-toggle"></i></span>
+                    <span class="mini-pin">在这里</span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">指出设置项</span>
+              <span class="frame-caption">高亮你正在询问的控件。</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">解释</span></span>
+              <span class="frame-visual">
+                <span class="mini-bubble"><img src="../assets/logo.svg" alt=""><span>这会为你的账户开启日历同步。</span></span>
+                <span class="mini-file"><span class="mf-dot"></span>就在控件旁解释用途</span>
+              </span>
+              <span class="frame-title">解释用途</span>
+              <span class="frame-caption">就在你看到的位置说明它的作用。</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">跟随</span></span>
+              <span class="frame-visual">
+                <span class="mini-window shift">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>设置 · 已移动</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-setting"><span>通知</span><i class="mini-toggle"></i></span>
+                    <span class="mini-setting hl"><span>同步日历</span><i class="mini-toggle"></i></span>
+                    <span class="mini-pin">仍是同一个控件</span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">标注跟着移动</span>
+              <span class="frame-caption">窗口移动后，标注重新绑定到同一个控件。</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">由你决定</span></span>
+              <span class="frame-visual">
+                <span class="mini-setting"><span>同步日历</span><i class="mini-toggle"></i></span>
+                <span class="mini-flag">未做任何更改</span>
+                <span class="mini-file"><span class="mf-dot"></span>是否更改是单独的选择</span>
+              </span>
+              <span class="frame-title">由你决定</span>
+              <span class="frame-caption">指导不会更改设置；是否操作是单独的选择。</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p class="fine-note reveal">界面与数据均为示意。已在真实设备验证的项目列于上方范围条；完整口径见 <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>。</p>
+    </div>
+  </section>
+
+  <!-- ============ 8. 常见问题 ============ -->
+  <section class="section" id="faq">
     <div class="wrap">
       <div class="sec-head center reveal">
         <span class="kicker">常见问题</span>
@@ -532,36 +888,40 @@
       </div>
       <div class="faq reveal">
         <details open>
-          <summary>Aivie 是另一个要安装的软件吗？</summary>
-          <p>不是。Aivela 是你安装在 Windows 上的产品，Aivie 是其中的助手。下载 Aivela，就可以和 Aivie 交流。</p>
+          <summary>Aivela 是什么？Aivie 又是谁？</summary>
+          <p>Aivela 是面向 Windows 的高级 Computer Use Agent，也是你构建或安装的开源产品。Aivie 是其中的助手：你在正在使用的应用里描述任务，Aivie 利用受支持应用暴露的内容与控件去完成。一个产品，一个助手。</p>
         </details>
         <details>
-          <summary>它只会帮忙点按钮吗？</summary>
-          <p>不是。它可以回答问题、帮你理解屏幕上的内容，也能在支持的应用里完成受支持的步骤。能做到多少取决于应用和所选模型。</p>
+          <summary>Aivie 依赖截图吗？</summary>
+          <p>在结构化模式下默认不依赖。它利用受支持应用提供的文本、控件和页面信息；信息足够时，可以不反复截屏就理解和操作。自绘控件、纯图像内容和未支持应用不在这一路径内，所以具体能力因应用而异。</p>
         </details>
         <details>
-          <summary>它会一直看着我的屏幕吗？</summary>
-          <p>不会。开始前你先选好范围：预览不会碰软件，应用内只在一个绑定的窗口里工作，控制整台电脑需要单独授权。Live 或持续观察只在你打开时运行，关闭后就停止。</p>
+          <summary>现在真实设备上已经能做什么？</summary>
+          <p>已真机验证的范围包括：记事本结构化替换、回读与文件保存（3 次）、计算器、在资源管理器中新建文件夹、受管浏览器 localhost 表单（含确认）并保存记事本报告、双任务串行队列，以及停止与 Esc ×2。详见上方范围条与 <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>。</p>
+        </details>
+        <details>
+          <summary>支持 Excel、Word 或任意网站吗？</summary>
+          <p>不做这样的声明。Office 应用与任意网站尚未验证；受管浏览器适配器只在 localhost 测试页上验证过。网站支持取决于应用暴露的信息，并非通用能力。</p>
+        </details>
+        <details>
+          <summary>任务可以并行执行吗？</summary>
+          <p>不可以。新请求会在有界串行队列中等待，当前任务进入终态后才会开始。后台等待不等于并行写入，目前不支持并行写入；并行的资源标签调度属于后续工作。</p>
+        </details>
+        <details>
+          <summary>任务运行中我改主意了怎么办？</summary>
+          <p>Aivie 会记录新的 revision，保留已经核验的步骤，只把新指令应用到尚未执行的步骤。修改处理已在组件层测试，界面会区分已排队与已生效。停止与 Esc ×2 已在真实运行中验证；真实应用上的完整中途修改流程仍是概念演示。</p>
         </details>
         <details>
           <summary>哪些内容可能发到云端？</summary>
-          <p>取决于你选择的服务：语音识别可能收到音频，视觉模型可能收到屏幕内容，规划模型可能收到任务文字和窗口控件信息。开始前可以查看接收方与范围。云端用量可能由服务商计费。</p>
+          <p>取决于你选择的服务：语音识别可能收到音频，视觉模型可能收到屏幕内容，规划模型可能收到任务文字和控件信息。开始前可以查看接收方与范围。云端用量可能由服务商计费。</p>
         </details>
         <details>
           <summary>我可以随时接手吗？</summary>
-          <p>可以。点任务条上的暂停或停止，或在快捷键可用时连按两次 Esc。已经提交给应用的操作可能已经生效。管理员窗口可能限制快捷键，测试前先确认停止方式。</p>
+          <p>任务条上一直有暂停和停止，快捷键可用时连按两次 Esc 停止一切。已经提交给应用的操作可能已经生效；Aivie 显示真实状态。管理员窗口可能限制快捷键，测试前先确认停止方式。</p>
         </details>
         <details>
-          <summary>窗口变了，或者我改了主意怎么办？</summary>
-          <p>Aivie 会在继续前重新确认目标，遇到歧义会停下来问。修改要求后，旧计划中未执行的部分会被废弃，由新指令接手；已经核验的成果不会重做。</p>
-        </details>
-        <details>
-          <summary>它免费吗？</summary>
-          <p>源码按 MIT 许可开放，免费使用。如果用云端模型，服务商可能按用量收费；语音、视觉、工具调用等能力因模型而异；也支持本地模型。</p>
-        </details>
-        <details>
-          <summary>现在有 Windows 安装包了吗？</summary>
-          <p>还没有签名的安装包。当前版本是源码 / 开发预览：可以在 GitHub 阅读代码、从源码构建，并查看版本说明。部分真机验收项仍标注为部分通过。</p>
+          <summary>免费吗？有安装包了吗？</summary>
+          <p>源码按 MIT 许可开放。使用云端模型可能需要向服务商付费；语音、视觉、工具调用等能力因模型而异。目前还没有签名安装包或 MSI：当前版本是源码 / 开发预览，需要从仓库构建。</p>
         </details>
       </div>
     </div>
@@ -573,12 +933,12 @@
       <div class="get-band reveal">
         <div class="get-copy">
           <span class="get-kicker">开始使用</span>
-          <h2>认识 Aivie，从一件小事开始。</h2>
-          <p>想问个问题，想弄懂当前窗口，或想把一个操作交给助手？从你此刻正在做的事情开始。Aivela 是面向 Windows 10 / 11（x64）的开源项目；当前版本为源码 / 开发预览，签名安装包还在准备中。</p>
+          <h2>从源码开始。</h2>
+          <p>Aivela 是面向 Windows 10 / 11（x64）的开源项目。当前版本是源码 / 开发预览：克隆仓库、按说明构建，并自备模型密钥。签名安装包与 MSI 打包仍在推进中。</p>
           <div class="get-actions">
             <a class="btn light" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
               <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-              从源码开始
+              从源码构建
             </a>
             <a class="btn outline-light" href="https://github.com/jihanuo/aivela/releases" target="_blank" rel="noopener">版本说明</a>
           </div>
@@ -586,6 +946,7 @@
             <span>MIT 开源</span>
             <span>Windows 10 / 11 x64</span>
             <span>源码 / 开发预览</span>
+            <span>尚无签名安装包</span>
           </div>
         </div>
         <div class="get-art" aria-hidden="true">
@@ -602,7 +963,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><img src="../assets/logo.svg" alt="">Aivela</a>
-        <p>Aivela 是基于 Freefall for Windows 的独立开源项目。Aivie 是 Aivela 里的助手。</p>
+        <p>Aivela 是基于 Freefall for Windows 的独立开源项目。Aivie 是 Aivela 里的助手。与 OpenAI 及 Freefall 项目均无隶属、合作或官方背书关系。</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
@@ -610,29 +971,31 @@
           <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub 仓库</a>
           <a href="https://github.com/jihanuo/aivela/releases" target="_blank" rel="noopener">版本说明</a>
           <a href="https://github.com/jihanuo/aivela/issues" target="_blank" rel="noopener">Issues</a>
-          <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE">MIT 许可证</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可证</a>
         </div>
         <div class="foot-col">
           <h4>了解</h4>
-          <a href="#meet">认识 Aivie</a>
-          <a href="#ask">能做什么</a>
-          <a href="#follow">工作原理</a>
-          <a href="#scenes">使用场景</a>
-          <a href="#trust">隐私与控制</a>
+          <a href="#flow">屏幕协作</a>
+          <a href="#structured">结构化理解</a>
+          <a href="#async">异步协作</a>
+          <a href="#change">动态修改</a>
+          <a href="#control">控制与透明</a>
+          <a href="#cases">案例</a>
         </div>
         <div class="foot-col">
           <h4>说明与语言</h4>
+          <a href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">证据与声明</a>
           <a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a>
-          <a href="https://github.com/jihanuo/aivela/blob/main/docs/v1.2-r1-report.md" target="_blank" rel="noopener">已知限制与证据</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/docs/v2/r1-development-report.md" target="_blank" rel="noopener">已知限制与验收证据</a>
           <a href="https://jihanuo.github.io/freefall-windows/" target="_blank" rel="noopener">Freefall for Windows · 基础项目</a>
-          <a href="../index.html">English</a>
-          <a href="index.html">简体中文</a>
+          <a href="../index.html" lang="en">English</a>
+          <a href="index.html" lang="zh-CN" aria-current="page">简体中文</a>
         </div>
       </div>
     </div>
     <div class="foot-bottom">
-      <span>Aivela &middot; Aivie by Aivela &middot; MIT 许可证 &middot; 与 OpenAI 无关联</span>
-      <span><a href="../index.html">English</a> &middot; <a href="#top">回到顶部 ↑</a></span>
+      <span>Aivela &middot; Aivie by Aivela &middot; MIT 许可证 &middot; 与 OpenAI 及 Freefall 项目无关联</span>
+      <span><a href="../index.html" lang="en">English</a> &middot; <a href="#top">回到顶部 ↑</a></span>
     </div>
   </div>
 </footer>

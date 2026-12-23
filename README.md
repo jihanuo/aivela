@@ -2,9 +2,9 @@
 
 # Aivela
 
-**Your computer, with an assistant of its own.** Aivela is an open-source personal AI assistant for Windows. Meet **Aivie**: ask a question, make sense of what&rsquo;s on your screen, or hand over a task &mdash; without leaving the app you&rsquo;re in.
+**Your computer, working with you.** Aivela is an advanced Computer Use Agent for Windows, open source under MIT. **Aivie** is the assistant inside Aivela: it understands your workspace, reads content, and takes action across supported apps.
 
-🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [中文 README](README.zh-CN.md)
+🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [中文 README](README.zh-CN.md) · [Website claims &amp; evidence](docs/website-claims.md)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT License">
@@ -14,41 +14,66 @@
 
 ## Aivela and Aivie
 
-**Aivela** is the product you install &mdash; the open-source project, the Windows app, the installer, the repository. **Aivie** is the assistant inside it: the name you talk to and hand tasks to. One app, one assistant; there is nothing else to download.
+**Aivela** is the product and the open-source project: the Windows app, repository and build. **Aivie** is the assistant inside it, the entry point you talk to and hand tasks to. One product, one assistant.
 
-What Aivie is meant to do:
+Aivie is built around four ideas:
 
-- **Ask anytime.** Put a question or a second opinion next to the work you&rsquo;re already doing, instead of opening another workspace.
-- **Understand the screen.** Within the scope you allow, Aivie reads the current window&rsquo;s content and controls to make sense of what you&rsquo;re asking about.
-- **Actually get things done.** With your OK, Aivie opens, types, clicks and saves inside supported apps &mdash; and important steps wait for your confirmation.
-- **Keep up with change.** It re-checks the current state instead of working from an old screenshot, and when you adjust the request, the rest of the old plan is dropped while verified work stays done.
+- **Structured understanding first.** Aivie works with text, controls, and page information exposed by supported applications. When structured information is sufficient, it can understand and act without repeatedly taking screenshots. It does not claim that every app or task works without screenshots: custom-drawn controls, image-only content and unsupported apps are outside this path.
+- **Stay in your flow.** A floating bar and an overlay let you ask in the app you are already using, have controls highlighted in place, and keep guidance, review and action as separate modes.
+- **Async work with an honest queue.** You can hand over a task and keep working. Tasks run one at a time in a bounded serialized queue; progress shows verified steps, and queued work is never presented as applied.
+- **Change direction and stay in control.** You choose the scope, confirm important steps, and can stop at any time. A new instruction raises the task revision and keeps already-verified work; a queued change is shown as queued, not applied.
+
+Aivela is an independent project. It is not affiliated with, endorsed by, or released by OpenAI or the Freefall project, and it does not imply any such relationship.
 
 ## Status
 
-Aivela is at a **source and development preview** stage: there is no signed installer yet. Nothing is called shipped unless a build, a test or a real-device recording proves it; the bounded acceptance record is [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
+Aivela is at a **source and development preview** stage: there is no signed installer or MSI yet. Nothing is called shipped unless a build, a test or a real-device run proves it. Structured computer use is currently **opt-in** (`FREEFALL_COMPUTER_USE=structured`); the default remains the legacy surface until the product task set and packaging review are complete.
 
-| State | What it means | Items |
+### Verified on real Windows devices (2026-12-23)
+
+These are real-device, real-model runs on Windows 11 (OpenCode 1.19.6 + DeepSeek + Cua Driver 0.82.1 structured; managed browser via Playwright 1.56.0 and system Edge, temporary profile, loopback only).
+
+| Scope | Result | Evidence |
 |---|---|---|
-| Working on real devices | Covered by a real Windows run with the pinned OpenCode 1.19.6 and DeepSeek | OpenCode + DeepSeek runtime, task control (status, pause, resume, revise, cancel), follow/overlay, stop and disconnect handling, push-to-talk interrupting speech while a task runs |
-| Partial / in progress | Verified on part of the path, or only at component level | Model-driven follow subscribe, verify-then-resume after manual changes, recovery options in the UI, real-microphone speech input, multi-monitor and cross-screen checks |
-| Source preview / direction | Source and build scripts available; not claimed as shipped | Signed installer, richer Office and cross-app scenarios, more providers |
+| Structured Notepad replace + read-back | Verified | [docs/v2/real-e2e-2026-12-23.json](docs/v2/real-e2e-2026-12-23.json) |
+| Structured Notepad replace + File &gt; Save, exact file bytes, repeated &times;3 | Verified (3/3) | [docs/v2/real-e2e-save3-2026-12-23.json](docs/v2/real-e2e-save3-2026-12-23.json) |
+| Windows Calculator button clicks + display read-back (137 + 286 = 423) | Verified | [docs/v2/real-e2e-calc-2026-12-23.json](docs/v2/real-e2e-calc-2026-12-23.json) |
+| File Explorer creates a test folder | Verified | [docs/v2/real-e2e-explorer-2026-12-23.json](docs/v2/real-e2e-explorer-2026-12-23.json) |
+| Managed browser: localhost fixture form, one-time confirmation, then Notepad report saved and exact file verified | Verified (localhost only) | [docs/v2/real-e2e-browser-2026-12-23.json](docs/v2/real-e2e-browser-2026-12-23.json) |
+| Two-task serialized queue: second task starts only after the first reaches a terminal state | Verified | [docs/v2/real-e2e-queue-2026-12-23.json](docs/v2/real-e2e-queue-2026-12-23.json) |
+| Floating task-pill Stop button and Esc &times;2 during a real task | Verified | [docs/v2/real-e2e-stopbutton-2026-12-23.json](docs/v2/real-e2e-stopbutton-2026-12-23.json), [docs/v2/real-e2e-escape-2026-12-23.json](docs/v2/real-e2e-escape-2026-12-23.json) |
 
-Known limits: you bring your own model key and cloud models may charge for usage; what Aivie can manage depends on what each app exposes through UI Automation and on the model you choose. Exact evidence and the open items are in the report.
+Supporting component evidence: structured gateway probe D01&ndash;D11 (including text-only observations with zero image payloads, entity follow, stale-token refusal, password redaction) is recorded in [docs/v2/v2-acceptance-matrix.md](docs/v2/v2-acceptance-matrix.md), and the V2-R1 runtime/UI reports are in [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) and [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md).
+
+### Not yet verified / not claimed
+
+- **Multi-monitor and mixed-DPI** real-device flows.
+- **External screen readers** (for example NVDA or Narrator) with the desktop UI.
+- **MSI packaging, code signing or a signed installer**; no download button is offered until a real build exists.
+- **Parallel resource-tag scheduling**; tasks are serialized and Aivie does not perform parallel writes to apps.
+- **Arbitrary websites or Office apps** (Word, Excel, PowerPoint). The managed browser adapter was verified against a localhost test page only; the website's business-table case is a structured fixture, not an Excel capability.
+- **Real voice collaboration / full-duplex audio** and real-microphone acceptance (deferred); the legacy push-to-talk path is recorded in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
+- **End-to-end mid-task plan change and recovery on real apps**; change handling, revision fencing and resume are component-tested. Stop and Esc &times;2 were verified in real runs.
+- **Long cross-app document-to-brief tasks**; the verified narrow cross-app path is managed browser (localhost) &rarr; Notepad report.
+
+Exact claim-by-claim scope, allowed wording and evidence links live in [docs/website-claims.md](docs/website-claims.md). The bounded V1.2 real-device record remains in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
 
 ## How it works
 
-It keeps relevant windows, controls and objects up to date and uses the latest state for the next step: a target is tied to an object identity rather than a pixel position, observations go stale, and actions are checked against permissions and the live state before they run. Important actions go through a separate confirmation card that never approves itself.
+Aivie keeps relevant windows, controls and objects up to date and uses the latest state for the next step: targets are tied to object identity rather than a pixel position, observations go stale, and actions are checked against permissions and live state before they run. A write-ahead journal records prepare/executing/terminal state, and important actions go through a separate confirmation card that never approves itself.
 
-- **Desktop shell (Rust + WebView2)** &mdash; windows, tray, global shortcut, audio, overlay, and the small floating bar.
-- **Local brain (Python)** &mdash; the authenticated owner session, speech-to-text, the task controller and the action journal.
-- **Task runtime** &mdash; the pinned OpenCode 1.19.6 server (`--runtime-hook`, auto-discovered or set with `AIVELA_OPENCODE_BIN`), with DeepSeek as the default production preset.
+- **Desktop shell (Rust + WebView2)** &mdash; floating bar, settings, tray, global shortcut, audio, overlay, and the trusted confirmation surface.
+- **Local brain (Python)** &mdash; authenticated owner session, scope policy, task controller, queue, action journal, speech-to-text and the structured computer-use gateway.
+- **Task runtime** &mdash; pinned OpenCode 1.19.6 server (`--runtime-hook`, auto-discovered or set with `AIVELA_OPENCODE_BIN`), with DeepSeek as the default production preset.
+- **Computer use** &mdash; Cua Driver 0.82.1 in structured mode, plus a managed Playwright/Edge browser adapter (temporary profile, loopback URLs only, never the user's browser profile).
 
 ```mermaid
 flowchart LR
     U["Aivie floating bar + settings<br/>WebView2"] --> S["Desktop shell (Rust)<br/>tray, hooks, audio, overlay, session worker"]
-    S <-->|owner WebSocket + media frames| B["Local brain (Python)<br/>runtime hook, planner, safety, speech-to-text"]
+    S <-->|owner WebSocket + media frames| B["Local brain (Python)<br/>task controller, queue, policy, structured gateway"]
     B <--> M["Model provider<br/>DeepSeek by default; others or local"]
     B --> O["OpenCode 1.19.6<br/>task runtime"]
+    B --> C["Structured computer use<br/>Cua Driver / managed browser"]
 ```
 
 ## Start from source
@@ -64,17 +89,27 @@ cargo test --locked --manifest-path clients/Cargo.toml -p freefall-app
 cargo build --locked --manifest-path clients/Cargo.toml -p freefall-app
 ```
 
+Structured computer use is opt-in:
+
+```powershell
+$env:FREEFALL_COMPUTER_USE = "structured"
+```
+
 A self-contained portable package can be produced with the scripts in `clients/windows-app/packaging/` (`build-portable.py` / `build-portable.ps1`). Keys live in Windows Credential Manager and are passed only to the local brain child process.
 
 ## Safety and data
 
-- You choose the scope before a task starts: preview doesn&rsquo;t touch apps, in-app work uses one bound window, and full control asks for separate consent.
-- Important steps &mdash; saving, sending, deleting, paying &mdash; wait for an explicit confirmation that never approves itself.
-- Pause and stop live on the task bar; Esc twice stops everything. Actions already sent to an app may have taken effect, so Aivie shows the real state.
-- Cloud models may receive the text, screen content or audio you allow them to send. See [SECURITY.md](SECURITY.md) and [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
+- You choose the scope before a task starts: preview does not touch apps, in-app work uses one bound window, and full control asks for separate consent.
+- Important steps &mdash; saving, sending, deleting, paying &mdash; wait for an explicit confirmation that never approves itself and is bound to the action.
+- Pause and stop live on the task bar; Esc twice stops everything while the shortcut is available. Actions already sent to an app may have taken effect, so Aivie shows the real state rather than promising an undo.
+- Password-like controls are not read or acted on. Cloud models may receive the text, screen content or audio you allow them to send. See [SECURITY.md](SECURITY.md) and [docs/website-claims.md](docs/website-claims.md).
 
 ## Documentation
 
+- [docs/website-claims.md](docs/website-claims.md) &mdash; claim-by-claim website and README scope with evidence paths and status
+- [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) &mdash; V2-R1 production runtime: write safety, queue, browser adapter, presentation bridge (real E2E results)
+- [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md) &mdash; V2-UI glass, floating states and annotations
+- [docs/v2/v2-test-report.md](docs/v2/v2-test-report.md) &mdash; structured computer use implementation and probe report
 - [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md) &mdash; V1.2-R1 development and real-device acceptance report (E01&ndash;E16)
 - [docs/aivela-product-redesign-v2.md](docs/aivela-product-redesign-v2.md) &mdash; the v2 ambient input-bar product design
 - [docs/integration-contract-r1.md](docs/integration-contract-r1.md) &mdash; runtime hook, control bridge and wire contracts
@@ -86,4 +121,4 @@ Aivela is released under the **MIT License** (see [LICENSE](LICENSE)). It grows 
 
 **Source baseline.** This repository imported the complete Freefall Windows source tree in commit `b04696382cfbc68164f34131794c000589c437a7` from the `main` branch of `jihanuo/freefall-windows`, as a merge that keeps the upstream history. The source SHA, every conflict decision and the remaining product-identity work are recorded in [docs/freefall-base.md](docs/freefall-base.md); third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-**Not an official Freefall product.** Aivela is an independent open-source project maintained by its own contributors. It is not affiliated with, endorsed by, or released by the Freefall project or its upstream author, and it speaks only for itself.
+**Not an official Freefall product.** Aivela is an independent open-source project maintained by its own contributors. It is not affiliated with, endorsed by, or released by the Freefall project or its upstream author, and it speaks only for itself. Aivie is an Aivela assistant name and does not imply endorsement by OpenAI or any other provider whose models you choose to connect.

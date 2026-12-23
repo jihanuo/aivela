@@ -11,23 +11,27 @@
   --glass-tint: rgba(246, 255, 252, .64);
   --glass-tint-strong: rgba(246, 255, 252, .86);
   --glass-border: rgba(255, 255, 255, .56);
+  --glass-edge: rgba(255, 255, 255, .55);
   --glass-border-strong: rgba(214, 232, 228, .9);
-  --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .58);
-  --glass-shadow: 0 4px 16px rgba(20, 46, 50, .12), 0 1px 2px rgba(20, 46, 50, .06);
+  --glass-highlight: inset 0 1px 1px rgba(255, 255, 255, .58);
+  --glass-inner-glint: var(--glass-highlight);
+  --glass-shadow: 0 6px 22px rgba(15, 30, 35, .14), 0 1px 2px rgba(20, 46, 50, .06);
   --glass-ring: rgba(50, 127, 149, .35);
   --glass-agent: #287f78;
   --glass-agent-soft: rgba(40, 127, 120, .16);
   --glass-success: #2f7d6e;
   --glass-warning: #925a17;
   --glass-danger: #a34047;
-  --motion-fast: 120ms;
-  --motion-normal: 180ms;
+  --motion-fast: 140ms;
+  --motion-normal: 200ms;
 }
 
 [data-theme="dark"] {
   --glass-tint: rgba(18, 32, 36, .72);
   --glass-tint-strong: rgba(18, 32, 36, .9);
   --glass-border: rgba(203, 238, 231, .22);
+  --glass-edge: rgba(203, 238, 231, .22);
+  --glass-highlight: inset 0 1px 1px rgba(255, 255, 255, .12);
   --glass-border-strong: rgba(203, 238, 231, .34);
   --glass-inner-glint: inset 0 1px 1px rgba(255, 255, 255, .12);
   --glass-shadow: 0 6px 22px rgba(0, 0, 0, .46), 0 1px 3px rgba(0, 0, 0, .3);
@@ -84,8 +88,8 @@
 [data-material] .card,
 [data-material] .scope-pop {
   background: var(--glass-tint);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-inner-glint), var(--glass-shadow);
+  border: 1px solid var(--glass-edge, var(--glass-border));
+  box-shadow: var(--glass-highlight, var(--glass-inner-glint)), var(--glass-shadow);
   color: var(--text);
 }
 

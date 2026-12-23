@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aivela — Meet Aivie, your AI desktop assistant</title>
-<meta name="description" content="Meet Aivie, the AI assistant for your computer. Ask questions, work with desktop context, and get help completing tasks on Windows.">
+<title>Aivela — Your computer, working with you.</title>
+<meta name="description" content="Aivela is an advanced Computer Use Agent for Windows. Aivie understands your workspace, reads content, and takes action across supported apps.">
 <link rel="canonical" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="en" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="zh-Hans" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="x-default" href="https://jihanuo.github.io/aivela/">
-<meta property="og:title" content="Aivela — Meet Aivie, your AI desktop assistant">
-<meta property="og:description" content="Meet Aivie, the AI assistant for your computer. Ask questions, work with desktop context, and get help completing tasks on Windows.">
+<meta property="og:title" content="Aivela — Your computer, working with you.">
+<meta property="og:description" content="Aivela is an advanced Computer Use Agent for Windows. Aivie understands your workspace, reads content, and takes action across supported apps.">
 <meta property="og:url" content="https://jihanuo.github.io/aivela/">
 <meta property="og:image" content="https://jihanuo.github.io/aivela/assets/icon-256.png">
 <meta property="og:type" content="website">
@@ -18,22 +18,31 @@
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="stylesheet" href="style.css">
+<script>
+try {
+  var savedTheme = localStorage.getItem('aivela-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }
+} catch (e) {}
+</script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Aivela",
   "alternateName": "Aivie",
-  "description": "Aivela is a personal AI assistant for Windows. Meet Aivie: ask questions, work with desktop context, and get help completing tasks.",
+  "description": "Aivela is an advanced Computer Use Agent for Windows. Aivie understands your workspace, reads content, and takes action across supported apps.",
   "url": "https://jihanuo.github.io/aivela/",
   "sameAs": ["https://github.com/jihanuo/aivela"],
-  "applicationCategory": "UtilitiesApplication",
+  "applicationCategory": "ProductivityApplication",
   "operatingSystem": "Windows 10, Windows 11 (x64)",
   "license": "https://opensource.org/licenses/MIT"
 }
 </script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="bg-soft" aria-hidden="true"></div>
 
 <header class="site">
@@ -42,58 +51,66 @@
       <img src="assets/logo.svg" alt="">
       <span>Aivela</span>
     </a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="#meet">Meet Aivie</a>
-      <a href="#ask">What Aivie can do</a>
-      <a href="#follow">How it works</a>
-      <a href="#scenes">Scenarios</a>
-      <a href="#trust">Privacy &amp; control</a>
+    <nav class="nav-links" id="site-nav" aria-label="Sections">
+      <a href="#flow">Stay in flow</a>
+      <a href="#structured">Understanding</a>
+      <a href="#async">Async</a>
+      <a href="#change">Change</a>
+      <a href="#control">Control</a>
+      <a href="#cases">Cases</a>
     </nav>
     <div class="nav-actions">
+      <button type="button" class="icon-btn" id="theme-toggle" aria-pressed="false" aria-label="Switch to dark theme" data-label-dark="Switch to dark theme" data-label-light="Switch to light theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" fill="currentColor"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></svg>
+      </button>
       <div class="lang" aria-label="Language">
-        <a class="active" href="index.html">EN</a>
-        <a href="zh/index.html">中文</a>
+        <a class="active" href="index.html" aria-current="page">EN</a>
+        <a href="zh/index.html" lang="zh-CN">中文</a>
       </div>
-      <a class="btn ghost small" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
+      <a class="btn ghost small nav-github" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
         GitHub
       </a>
+      <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="Open navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
     </div>
   </div>
 </header>
 
-<main id="top">
-  <!-- ============ 1. MEET AIVIE (HERO) ============ -->
-  <section class="hero" id="meet">
+<main id="main">
+  <a id="top"></a>
+
+  <!-- ============ 1. HERO ============ -->
+  <section class="hero" id="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <div class="eyebrow">
-          <span class="pill strong"><span class="dot"></span> Aivie by Aivela</span>
+          <span class="pill strong"><span class="dot"></span> Aivela · Advanced Computer Use Agent</span>
           <span class="pill"><span class="dot"></span> Windows 10 / 11</span>
         </div>
-        <h1>Your computer,<br><span class="grad">with an assistant of its own.</span></h1>
+        <h1>Your computer,<br><span class="grad">working with you.</span></h1>
         <p class="lede">
-          Meet Aivie. Ask a question, make sense of what&rsquo;s on your screen, or get a task done
-          without leaving the app you&rsquo;re in.
+          Aivie understands your workspace, reads content, and takes action across supported apps.
         </p>
         <p class="lede lede-2">
-          Type a sentence, hand over a job, or let Aivie look at what you&rsquo;re working on.
-          There&rsquo;s no need to switch to another app first.
+          Aivie is the assistant inside Aivela. Ask in the app you are already using, hand over a task,
+          or let Aivie work alongside you &mdash; no need to switch tools first.
         </p>
         <div class="cta">
-          <a class="btn primary" href="#hero-stage">Try the interactive preview</a>
+          <a class="btn primary" href="#get">Get started</a>
           <a class="btn ghost" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">View on GitHub</a>
         </div>
         <div class="hero-meta">
           <span>Windows 10 / 11</span>
-          <span>Open source</span>
-          <span>Works with multiple models</span>
+          <span>Open source · MIT</span>
+          <span>Bring your own model</span>
         </div>
-        <p class="hero-note">Current version: source and development preview. Bring your own model key; cloud models may charge for usage.</p>
+        <p class="hero-note">Current version: source and development preview. No signed installer yet.</p>
       </div>
 
       <div class="hero-art">
-        <div class="hero-stage" id="hero-stage" data-stage="ask">
+        <div class="hero-stage" id="hero-stage" data-stage="guide">
           <div class="stage-desktop">
             <div class="stage-window" aria-hidden="true">
               <div class="win-bar">
@@ -105,12 +122,12 @@
                 </span>
               </div>
               <div class="win-body">
-                <div class="doc-kicker">Document · Word</div>
+                <div class="doc-kicker">Document · sample content</div>
                 <h3 class="doc-title">This week&rsquo;s progress</h3>
                 <p class="doc-line"><span>1.</span> Finished the new home page draft and reviewed it with design.</p>
                 <p class="doc-line active"><span>2.</span> Followed up on customer feedback and pulled out three action items.</p>
                 <p class="doc-line"><span>3.</span> <span class="doc-placeholder">Add a short summary and next steps&hellip;</span></p>
-                <p class="doc-line doc-new"><span>3.</span> Added three key highlights and next week&rsquo;s plan.</p>
+                <p class="doc-line doc-new"><span>3.</span> <span class="doc-fill">Summary: 3 action items from customer feedback; next week&rsquo;s plan.</span></p>
                 <div class="doc-tags"><span>Client feedback</span><span>Home page</span></div>
               </div>
             </div>
@@ -122,16 +139,16 @@
               <span class="tb-time">14:32</span>
             </div>
 
-            <!-- one preview state at a time: ask / run / revise / done -->
+            <!-- one preview state at a time: guide / work / revise / done -->
             <div class="stage-stack">
-              <div class="stage-view" data-view="ask" aria-hidden="true">
+              <div class="stage-view" data-view="guide" aria-hidden="true">
                 <div class="mk-card answer">
                   <div class="mk-card-head">
                     <b>Aivie</b>
                     <span class="mk-chip soft">Show me</span>
                   </div>
                   <div class="mk-title">Export is in the top-right corner.</div>
-                  <p class="mk-text">Open <b>Export</b> and choose &ldquo;Export to PDF&rdquo;. I&rsquo;ve circled it for you.</p>
+                  <p class="mk-text">Open <b>Export</b> and choose &ldquo;Export to PDF&rdquo;. I&rsquo;ve highlighted it for you.</p>
                 </div>
                 <div class="mk-pill bar">
                   <span class="mk-mark"><img src="assets/logo.svg" alt=""></span>
@@ -140,12 +157,12 @@
                 </div>
               </div>
 
-              <div class="stage-view" data-view="run" aria-hidden="true">
+              <div class="stage-view" data-view="work" aria-hidden="true">
                 <div class="mk-pill task">
                   <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
                   <span class="mk-task-copy">
-                    <b>Polish this week&rsquo;s report</b>
-                    <small><i class="mk-dot"></i>Working &middot; 2 of 3 checked</small>
+                    <b>Draft this week&rsquo;s brief</b>
+                    <small><i class="mk-dot"></i>Working &middot; 2 of 3 steps verified</small>
                   </span>
                   <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
                   <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
@@ -158,14 +175,14 @@
                     <b>Aivie</b>
                     <span class="mk-chip soft">Plan updated</span>
                   </div>
-                  <div class="mk-title">Got it &mdash; the last step is different now.</div>
-                  <p class="mk-text">I&rsquo;ll fill in the <b>summary column</b> instead. The first two steps stay as they are &mdash; nothing gets redone.</p>
+                  <div class="mk-title">Got it &mdash; the summary will be a table.</div>
+                  <p class="mk-text">The first two verified steps stay done. Only the remaining step changes; it starts after the new plan is confirmed.</p>
                 </div>
                 <div class="mk-pill task">
                   <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
                   <span class="mk-task-copy">
-                    <b>Polish this week&rsquo;s report</b>
-                    <small><i class="mk-dot"></i>Updating the plan &middot; 2 of 3 checked</small>
+                    <b>Draft this week&rsquo;s brief</b>
+                    <small><i class="mk-dot"></i>Updating plan &middot; 2 of 3 verified</small>
                   </span>
                   <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
                   <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
@@ -176,10 +193,10 @@
                 <div class="mk-card result">
                   <div class="mk-card-head">
                     <b>Completed</b>
-                    <span class="mk-chip done"><i></i>Done</span>
+                    <span class="mk-chip done"><i></i>Verified</span>
                   </div>
-                  <div class="mk-title">Report updated and saved.</div>
-                  <p class="mk-text">Added three key points to Weekly report.docx and saved a copy.</p>
+                  <div class="mk-title">Brief drafted and checked.</div>
+                  <p class="mk-text">The summary was written and read back. The result reports what was verified.</p>
                   <div class="mk-actions">
                     <span class="mk-btn ghost">View receipt</span>
                     <span class="mk-btn ghost">Run again</span>
@@ -197,172 +214,294 @@
           </div>
 
           <div class="stage-tabs" role="tablist" aria-label="Example states">
-            <button type="button" role="tab" aria-selected="true" data-stage-tab="ask">Ask</button>
-            <button type="button" role="tab" aria-selected="false" data-stage-tab="run">Delegate</button>
+            <button type="button" role="tab" aria-selected="true" data-stage-tab="guide">Guide</button>
+            <button type="button" role="tab" aria-selected="false" data-stage-tab="work">Work</button>
             <button type="button" role="tab" aria-selected="false" data-stage-tab="revise">Revise</button>
             <button type="button" role="tab" aria-selected="false" data-stage-tab="done">Done</button>
           </div>
-          <p class="stage-note">Interactive preview &middot; sample screen and content</p>
+          <p class="stage-note">Product preview &middot; sample screen and content</p>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ============ FOUR PILLARS ============ -->
-  <section class="promise-wrap">
+  <!-- ============ VERIFIED SCOPE STRIP ============ -->
+  <section class="proof">
     <div class="wrap">
-      <div class="promise-row">
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.8a2.6 2.6 0 1 1 3.6 2.4c-.7.3-1.1.8-1.1 1.5"/><path d="M12 17h.01"/></svg></span>
-          <div><b>Ask anytime</b><span>Questions, explanations, a second opinion &mdash; right beside your work.</span></div>
+      <div class="proof-card reveal">
+        <div class="proof-head">
+          <span class="proof-badge"><span class="dot"></span> Verified on real Windows devices</span>
+          <a class="proof-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">Evidence &amp; claims &rarr;</a>
         </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>
-          <div><b>Understands the screen</b><span>Reads the current window, within the scope you allow.</span></div>
+        <div class="proof-chips">
+          <span>Structured Notepad replace, read-back &amp; save &times;3</span>
+          <span>Calculator</span>
+          <span>Explorer folder</span>
+          <span>Managed browser localhost &rarr; Notepad report</span>
+          <span>Serialized task queue</span>
+          <span>Stop &amp; Esc &times;2</span>
         </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
-          <div><b>Actually gets it done</b><span>With your OK, carries out steps inside supported apps.</span></div>
-        </div>
-        <div class="promise reveal">
-          <span class="p-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg></span>
-          <div><b>Keeps up with change</b><span>Adjusts when windows move or your request changes.</span></div>
-        </div>
+        <p class="proof-note">Verified scope only. Multi-monitor mixed DPI, external screen readers, MSI signing, parallel scheduling, arbitrary websites and Office are not verified yet.</p>
       </div>
     </div>
   </section>
 
-  <!-- ============ 2. ASK (QUESTIONS & UNDERSTANDING) ============ -->
-  <section class="block" id="ask">
+  <!-- ============ 2. SCREEN COLLABORATION ============ -->
+  <section class="section" id="flow">
+    <div class="wrap split">
+      <div class="split-copy reveal">
+        <span class="kicker">Screen collaboration</span>
+        <h2>Stay in your flow.</h2>
+        <p>Aivie lives in a small floating bar and an overlay. Ask about the page in front of you, point at a setting, or have the next step highlighted where you are already working &mdash; without moving your task into another app.</p>
+        <p>Guidance comes first. Acting inside an app is a separate choice, and steps that need care wait for your confirmation.</p>
+        <ul class="mini-ticks">
+          <li>Floating input stays beside the current window</li>
+          <li>Annotations point at controls in place</li>
+          <li>Guidance, review and action are separate modes</li>
+        </ul>
+      </div>
+
+      <div class="visual-card reveal">
+        <div class="app-window">
+          <div class="app-bar">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="win-doc"><img src="assets/logo.svg" alt=""> Settings &mdash; Account</span>
+            <span class="win-chip">Sample</span>
+          </div>
+          <div class="app-body">
+            <div class="setting-row">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>Notifications</b><small>Banner and sound</small></span>
+              <span class="toggle on" aria-hidden="true"></span>
+            </div>
+            <div class="setting-row hl">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>Sync calendar</b><small>Keep events up to date</small></span>
+              <span class="toggle" aria-hidden="true"></span>
+              <span class="anno-line"><img src="assets/logo.svg" alt=""><span><b>Aivie:</b> This turns on calendar sync for your account.</span></span>
+            </div>
+            <div class="setting-row">
+              <span class="sr-ico" aria-hidden="true"></span>
+              <span class="setting-copy"><b>Startup</b><small>Open at sign-in</small></span>
+              <span class="toggle" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-bar">
+          <div class="mk-pill bar">
+            <span class="mk-mark"><img src="assets/logo.svg" alt=""></span>
+            <span class="mk-ask">Ask Aivie&hellip;</span>
+            <span class="mk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          </div>
+          <span class="mode-chip">Guide mode &middot; no changes made</span>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <p class="fine-note reveal">Overlay annotations and entity-bound follow are component-tested with fixture events; real multi-app guidance is a concept preview.</p>
+    </div>
+  </section>
+
+  <!-- ============ 3. STRUCTURED UNDERSTANDING (CORE) ============ -->
+  <section class="section tint" id="structured">
     <div class="wrap">
       <div class="sec-head center reveal">
-        <span class="kicker">Ask Aivie</span>
-        <h2>A little help, right where you need it.</h2>
-        <p>Ask about the document you&rsquo;re reading, the setting you&rsquo;re looking for, or the next step in your work.</p>
+        <span class="kicker">Structured understanding</span>
+        <h2>Understand the content, not just the screen.</h2>
+        <p>Aivie works with text, controls, and page information exposed by supported applications. When structured information is sufficient, it can understand and act without repeatedly taking screenshots.</p>
       </div>
 
-      <div class="bento">
-        <article class="bento-card reveal">
-          <div class="bento-copy">
-            <span class="bento-tag">Ask</span>
-            <h3>A question, right when you need it</h3>
-            <p>Writing something and stuck on a phrase? Ask about what you&rsquo;re reading, or ask Aivie to help you sort out your thinking. No need to open another workspace just to ask.</p>
+      <div class="struct-demo reveal" id="struct-demo">
+        <div class="struct-top">
+          <div class="step-tabs" role="tablist" aria-label="Structured understanding steps">
+            <button type="button" role="tab" id="step-tab-0" aria-controls="step-panel-0" aria-selected="true" data-step-tab="0"><span class="step-n">1</span> Read work content</button>
+            <button type="button" role="tab" id="step-tab-1" aria-controls="step-panel-1" aria-selected="false" data-step-tab="1"><span class="step-n">2</span> Understand relations &amp; needs</button>
+            <button type="button" role="tab" id="step-tab-2" aria-controls="step-panel-2" aria-selected="false" data-step-tab="2"><span class="step-n">3</span> Act and verify</button>
           </div>
-          <div class="bento-art art-prompts" aria-hidden="true">
-            <div class="prompt-line"><span class="mk-mark"><img src="assets/logo.svg" alt=""></span><span>What does this section mean? Explain it simply.</span></div>
-            <div class="prompt-line"><span class="mk-mark"><img src="assets/logo.svg" alt=""></span><span>Why is this prompt showing up?</span></div>
-            <div class="prompt-line"><span class="mk-mark"><img src="assets/logo.svg" alt=""></span><span>Help me organize these notes more clearly.</span></div>
-          </div>
-        </article>
+          <button type="button" class="btn ghost small" id="struct-replay">Replay demo</button>
+        </div>
 
-        <article class="bento-card reveal sky">
-          <div class="bento-copy">
-            <span class="bento-tag">Understand</span>
-            <h3>What you&rsquo;re looking at, it can help you understand.</h3>
-            <p>Within the scope you allow, Aivie reads the current window&rsquo;s content and controls to understand your question. Finding a button, reading a paragraph, or figuring out a message on screen &mdash; start from the page in front of you.</p>
-          </div>
-          <div class="bento-art art-scan" aria-hidden="true">
-            <div class="scan-window">
-              <span class="scan-line"><i></i><b>Export</b><em></em></span>
-              <span class="scan-line"><i></i><b>Save as PDF</b><em></em></span>
-              <span class="scan-line on"><i></i><b>Share</b><span class="scan-ring"></span></span>
+        <div class="struct-body">
+          <div class="struct-stage">
+            <!-- Step 1 -->
+            <div class="step-panel active" id="step-panel-0" role="tabpanel" aria-labelledby="step-tab-0" data-step-panel="0">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="assets/logo.svg" alt=""> Weekly report &mdash; document</span>
+                  <span class="win-chip">Read</span>
+                </div>
+                <div class="struct-doc">
+                  <div class="doc-kicker">Document &middot; text exposed by the app</div>
+                  <h4>This week&rsquo;s progress</h4>
+                  <p><span class="txt-hl">1. Finished the new home page draft and reviewed it with design.</span></p>
+                  <p><span class="txt-hl">2. Followed up on customer feedback and pulled out three action items.</span></p>
+                  <p class="txt-empty">3. Add a short summary and next steps&hellip;</p>
+                </div>
+              </div>
+              <p class="step-caption">Reads the text and structure the document exposes.</p>
             </div>
-            <div class="scan-cursor"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 7-6 2-2 6L5 3z"/></svg></div>
+
+            <!-- Step 2 -->
+            <div class="step-panel" id="step-panel-1" role="tabpanel" aria-labelledby="step-tab-1" data-step-panel="1">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="assets/logo.svg" alt=""> Weekly report &mdash; relations</span>
+                  <span class="win-chip">Understand</span>
+                </div>
+                <div class="rel-body">
+                  <div class="rel-row">
+                    <span class="rel-k">Request</span>
+                    <span class="rel-v">Add a short summary and next steps</span>
+                  </div>
+                  <div class="rel-row">
+                    <span class="rel-k">Source</span>
+                    <span class="rel-v">Bullet 2 &rarr; 3 action items from customer feedback</span>
+                  </div>
+                  <div class="rel-row">
+                    <span class="rel-k">Target</span>
+                    <span class="rel-v">Empty summary field in section 3</span>
+                  </div>
+                </div>
+              </div>
+              <p class="step-caption">Connects the request to the fields and content that matter.</p>
+            </div>
+
+            <!-- Step 3 -->
+            <div class="step-panel" id="step-panel-2" role="tabpanel" aria-labelledby="step-tab-2" data-step-panel="2">
+              <div class="demo-window">
+                <div class="demo-bar">
+                  <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="win-doc"><img src="assets/logo.svg" alt=""> Weekly report &mdash; verified</span>
+                  <span class="win-chip">Act &amp; verify</span>
+                </div>
+                <div class="verify-body">
+                  <div class="mini-doc-lines">
+                    <p>1. Finished the new home page draft and reviewed it with design.</p>
+                    <p>2. Followed up on customer feedback and pulled out three action items.</p>
+                    <p class="txt-ok">3. Summary: 3 action items from customer feedback; next week&rsquo;s plan.</p>
+                  </div>
+                  <div class="verify-row">
+                    <span class="verify-mark" aria-hidden="true">&#10003;</span>
+                    <span class="verify-copy"><b>Read-back matches</b><small>Summary field verified after the action</small></span>
+                  </div>
+                </div>
+              </div>
+              <p class="step-caption">Acts, then checks the result instead of assuming it worked.</p>
+            </div>
           </div>
-        </article>
+
+          <aside class="struct-aside" aria-label="Structured information from the app">
+            <details class="info-panel" open>
+              <summary>What Aivie uses from the app</summary>
+              <div class="info-body">
+                <div class="info-step active" data-info-step="0">
+                  <div class="obj-tags"><span>Document</span><span>Text</span><span>Edit field</span></div>
+                  <div class="info-row"><span>Window</span><b>Weekly report (document)</b></div>
+                  <div class="info-row"><span>Text</span><b>3 paragraphs &middot; 2 headings &middot; 1 empty field</b></div>
+                  <div class="info-row"><span>Passage</span><b>&ldquo;Followed up on customer feedback&hellip;&rdquo;</b></div>
+                </div>
+                <div class="info-step" data-info-step="1">
+                  <div class="obj-tags"><span>Field</span><span>Relation</span><span>Goal</span></div>
+                  <div class="info-row"><span>Field</span><b>Summary &mdash; editable, empty</b></div>
+                  <div class="info-row"><span>Relation</span><b>Bullet 2 &rarr; 3 action items</b></div>
+                  <div class="info-row"><span>Goal</span><b>Write a short summary and next steps</b></div>
+                </div>
+                <div class="info-step" data-info-step="2">
+                  <div class="obj-tags"><span>Action</span><span>Read-back</span><span>Result</span></div>
+                  <div class="info-row"><span>Action</span><b>Set Summary value</b></div>
+                  <div class="info-row"><span>Read-back</span><b>Matches expected text</b></div>
+                  <div class="info-row"><span>Result</span><b>Verified</b></div>
+                </div>
+                <p class="info-note">Structured view &middot; sample content, shown as readable snippets rather than raw data.</p>
+              </div>
+            </details>
+          </aside>
+        </div>
       </div>
-      <p class="fine-note reveal">Conversation and on-screen understanding are still being improved; what works depends on the model and the app you use.</p>
+
+      <div class="struct-notes reveal">
+        <p class="capability-note"><b>What this covers:</b> text, controls and page information exposed by supported apps. Custom-drawn controls, image-only content and unsupported apps are outside this path; what works depends on the app.</p>
+        <p class="fine-note">Sample content &middot; this structured example uses no screenshot input. No claim is made that every app or task works without screenshots.</p>
+      </div>
     </div>
   </section>
 
-  <!-- ============ 3. ACT (HELPING & EXECUTION) ============ -->
-  <section class="block tint" id="act">
+  <!-- ============ 4. ASYNC COLLABORATION ============ -->
+  <section class="section" id="async">
+    <div class="wrap split">
+      <div class="split-copy reveal">
+        <span class="kicker">Async collaboration</span>
+        <h2>Keep working while Aivie handles the task.</h2>
+        <p>Hand Aivie a task and go back to what you were doing. The floating bar shows what is running, what is waiting, and what has been verified. You can ask for progress, pause, stop, or add a requirement while it works.</p>
+        <p>Tasks run one at a time in a bounded queue. Queued work waits for the current task to finish &mdash; Aivie does not write to your apps in parallel.</p>
+        <ul class="mini-ticks">
+          <li>Queued tasks are clearly marked as not started</li>
+          <li>Progress uses verified steps, not invented percentages</li>
+          <li>Aivie tells you when it needs the foreground window</li>
+        </ul>
+      </div>
+
+      <div class="visual-card reveal">
+        <div class="queue-head">
+          <span class="queue-title">Task queue</span>
+          <span class="queue-rule">One at a time &middot; serialized</span>
+        </div>
+        <div class="queue-item running">
+          <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
+          <span class="qi-copy"><b>Fill the weekly report</b><small><i class="mk-dot"></i>Working &middot; step 2 of 3 verified</small></span>
+          <span class="qi-state">Running</span>
+        </div>
+        <div class="queue-item queued">
+          <span class="mk-orb queued-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg></span>
+          <span class="qi-copy"><b>Draft the launch note</b><small>Waiting for the current task</small></span>
+          <span class="qi-state queued-state">Queued &middot; not started</span>
+        </div>
+        <div class="queue-user">
+          <span class="qu-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>
+          <span class="qu-copy"><b>You: replying to email</b><small>You keep working; Aivie asks when it needs the foreground window.</small></span>
+        </div>
+        <p class="demo-note">Queue sample &middot; one active task at a time</p>
+      </div>
+    </div>
     <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">Act</span>
-        <h2>Don&rsquo;t just ask. Get things done.</h2>
-        <p>Aivie can work with supported desktop apps, helping you carry out steps as well as explain them.</p>
-      </div>
-
-      <div class="reorder-wrap">
-        <div class="reorder-copy reveal">
-          <span class="kicker">In your apps</span>
-          <h2>The task happens in the app you&rsquo;re already in.</h2>
-          <p>Ask Aivie to open, type, click or tidy up inside supported apps. The work happens where the task lives, and important steps wait for your OK.</p>
-          <ul class="mini-ticks">
-            <li>Opens files, fills fields and saves inside real apps</li>
-            <li>Shows each step on a small progress pill while it runs</li>
-            <li>Asks before saving, sending or anything hard to undo</li>
-          </ul>
-        </div>
-
-        <div class="reorder-card reveal">
-          <div class="demo-window">
-            <div class="demo-bar">
-              <span class="win-dots"><i></i><i></i><i></i></span>
-              <span class="win-doc"><img src="assets/logo.svg" alt=""> Checklist.txt — Notepad</span>
-              <span class="win-chip">Example</span>
-            </div>
-            <div class="notepad-body">
-              <p class="np-step done"><i>✓</i>Opened Notepad</p>
-              <div class="np-sheet">Monday<br>&ndash; send the quarterly summary<br>&ndash; book the team lunch<br>&ndash; review the draft</div>
-              <p class="np-step done"><i>✓</i>Typed the list and saved the file</p>
-            </div>
-          </div>
-          <p class="demo-note">Example task: &ldquo;Open Notepad, type my three-item checklist and save it to Documents.&rdquo; Steps shown are illustrative; the save step asks for your confirmation.</p>
-        </div>
-      </div>
-
-      <div class="roadmap reveal">
-        <h3>Where this is heading</h3>
-        <p class="fine-note">These scenarios are our direction, not a promise for every app today. Each one moves to a real demo once it passes acceptance.</p>
-        <div class="roadmap-grid">
-          <div class="road-item"><span class="road-tag">In progress</span><span>Collect meeting notes into a document.</span></div>
-          <div class="road-item"><span class="road-tag">In progress</span><span>Bring together information from several windows.</span></div>
-          <div class="road-item"><span class="road-tag">In progress</span><span>Hand over repeated entry or tidying work.</span></div>
-        </div>
-      </div>
+      <p class="fine-note reveal">Serialized two-task queue verified in a real Notepad run. Parallel resource-tag scheduling is not implemented yet.</p>
     </div>
   </section>
 
-  <!-- ============ 4. FOLLOW (CONTINUOUS ENVIRONMENT) ============ -->
-  <section class="block" id="follow">
+  <!-- ============ 5. DYNAMIC MODIFICATION ============ -->
+  <section class="section tint" id="change">
     <div class="wrap">
       <div class="reorder-wrap">
         <div class="reorder-copy reveal">
-          <span class="kicker">Keeps up</span>
-          <h2>Stay on the same page, even when things change.</h2>
-          <p>A past screenshot may not match the desktop now. Aivie checks the current state again before it continues: when a window moves, content changes or you adjust the request, it updates what it knows instead of working from an old position.</p>
-          <p>When it isn&rsquo;t sure, it stops and asks.</p>
-          <p class="how-line">It keeps relevant windows, controls and objects up to date, and uses the latest state for the next step.</p>
-          <details class="how-details">
-            <summary>How it works</summary>
-            <ul>
-              <li><b>A structured view.</b> Aivie keeps track of the target window&rsquo;s controls &mdash; what they are, what they&rsquo;re called and where they sit.</li>
-              <li><b>Identity, not pixels.</b> A target is tied to an object identity, so a new observation re-checks that it is still the same object.</li>
-              <li><b>Freshness matters.</b> Observations go stale. If a target moves, disappears or becomes ambiguous, the highlight is removed instead of pointing at an old spot.</li>
-              <li><b>Revisions move forward.</b> When you change the request, the task revision goes up and work that has not run yet is dropped.</li>
-              <li><b>Checks before acting.</b> Every action is checked against permissions and the live state before it runs.</li>
-            </ul>
-            <p class="fine-note">Following a moving target is a technical preview: in the current version it is exercised through a verified control entry.</p>
-          </details>
+          <span class="kicker">Dynamic modification</span>
+          <h2>Change direction as you go.</h2>
+          <p>Add a requirement, change the target, or ask a question mid-task. Aivie keeps what was already verified and revises only what has not run yet. If a change is queued but not applied, the interface says so.</p>
+          <div class="rev-path" aria-label="Revision flow">
+            <span class="rev-chip">Revision 1 &middot; plan</span>
+            <span class="rev-arrow" aria-hidden="true">&rarr;</span>
+            <span class="rev-chip user">You change the request</span>
+            <span class="rev-arrow" aria-hidden="true">&rarr;</span>
+            <span class="rev-chip ok">Revision 2 &middot; unrun steps updated; verified steps kept</span>
+          </div>
           <ul class="mini-ticks">
-            <li>Re-reads the target after the window or its content changes</li>
-            <li>Follows new instructions without charging ahead</li>
-            <li>Keeps a receipt of what actually happened</li>
+            <li>Verified work is kept; remaining steps follow the new plan</li>
+            <li>Queued is never shown as applied</li>
+            <li>If the target is ambiguous, Aivie stops and asks</li>
           </ul>
         </div>
 
         <div class="reorder-card reveal" id="reorder-demo"
              data-note-asc="Target: 02 Plum. Currently sorted by number, ascending."
              data-note-pending="Re-checking the name and number&hellip;"
-             data-note-shuffled="Order changed: 02 Plum is now last. It checked the name and number and found the same record."
+             data-note-shuffled="Order changed: 02 Plum is now last. Aivie checked the name and number and found the same record."
              data-note-restored="Back to ascending: 02 Plum is second again &mdash; same record."
              data-note-dup="Two items share a name and have no stable ID, so Aivie stopped and asked you to choose.">
           <div class="demo-window">
             <div class="demo-bar">
-              <span class="win-dots"><i></i><i></i><i></i></span>
-              <span class="win-doc"><img src="assets/logo.svg" alt=""> Team list.xlsx</span>
+              <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="win-doc"><img src="assets/logo.svg" alt=""> Team list &mdash; structured fixture</span>
               <span class="win-chip">Sample</span>
             </div>
             <div class="demo-list" id="demo-list" aria-live="polite">
@@ -380,138 +519,56 @@
           </div>
         </div>
       </div>
-    </div>
-  </section>
-
-  <!-- ============ 5. DELEGATE (ASYNC & HANDOVER) ============ -->
-  <section class="block tint" id="delegate">
-    <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">Delegate</span>
-        <h2>Keep working. Let Aivie handle the next step.</h2>
-        <p>Some work can be handed to Aivie to carry on. It tells you how far it has got, and you can ask about progress or give new instructions while it runs &mdash; the next steps follow the new plan.</p>
-      </div>
-
-      <div class="reorder-wrap">
-        <div class="reorder-copy reveal">
-          <p>Background work doesn&rsquo;t have to hold your mouse. When an app needs foreground control, Aivie says so &mdash; and you can pause or stop.</p>
-          <ol class="mini-steps">
-            <li>Ask Aivie to repeat a few steps in a test window.</li>
-            <li>While it runs, ask how far it has got.</li>
-            <li>Tell it to stop the old action and fill in something else instead.</li>
-            <li>Aivie finishes the new instruction without redoing what&rsquo;s already done.</li>
-          </ol>
-          <p class="fine-note">A sample of how a running task responds to questions and new instructions. Percentages, timings and counts are never invented &mdash; only verified steps are shown.</p>
-        </div>
-
-        <div class="reorder-card reveal">
-          <div class="mk-pill task">
-            <span class="mk-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg></span>
-            <span class="mk-task-copy">
-              <b>Fill in the weekly report</b>
-              <small><i class="mk-dot"></i>Working &middot; 1 of 3 verified</small>
-            </span>
-            <span class="mk-round"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg></span>
-            <span class="mk-round stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
-          </div>
-          <div class="delegate-thread">
-            <p class="bubble user">Stop filling in the total &mdash; fill in the summary column instead.</p>
-            <p class="bubble agent">Got it. Keeping the first step, revising the rest.</p>
-          </div>
-          <div class="art-steps">
-            <span class="done"><i>✓</i>Opened the report</span>
-            <span class="now"><i></i>Checking the new target</span>
-            <span><i></i>Filling in the summary column</span>
-          </div>
-          <p class="demo-note">Example conversation &middot; sample content</p>
-        </div>
+      <div class="wrap-inner">
+        <p class="fine-note reveal">Sample list fixture &middot; object identity, ambiguity and re-check behaviour. Mid-task plan changes are component-tested; the full real-app flow is a concept preview.</p>
       </div>
     </div>
   </section>
 
-  <!-- ============ 6. SCENARIOS ============ -->
-  <section class="block" id="scenes">
+  <!-- ============ 6. CONTROL & TRANSPARENCY ============ -->
+  <section class="section" id="control">
     <div class="wrap">
       <div class="sec-head center reveal">
-        <span class="kicker">Scenarios</span>
-        <h2>Made for the things you do every day.</h2>
-        <p>From finding your way around an app to organising notes and completing routine steps.</p>
-      </div>
-
-      <div class="use-grid">
-        <article class="use-card reveal">
-          <span class="u-icon teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v18h5.5a2.5 2.5 0 0 0 2.5-2.5z"/></svg></span>
-          <h3>Study</h3>
-          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;What is this material about? Help me pull out the key points.&rdquo;</p>
-          <p class="use-desc">Talk through what you&rsquo;re reading and get the gist &mdash; without moving it all into another app.</p>
-        </article>
-        <article class="use-card reveal">
-          <span class="u-icon sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l4 4"/></svg></span>
-          <h3>Writing</h3>
-          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Make this paragraph a little more concise.&rdquo;</p>
-          <p class="use-desc">Get a hand tightening a sentence or shaping an idea, right where you&rsquo;re writing it.</p>
-        </article>
-        <article class="use-card reveal">
-          <span class="u-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span>
-          <h3>Office</h3>
-          <p class="try-line"><img src="assets/logo.svg" alt="">&ldquo;Put these notes into a document.&rdquo;</p>
-          <p class="use-desc">Collect notes and put them where they belong, with the help of a real desktop task.</p>
-        </article>
-      </div>
-
-      <div class="use-more reveal">
-        <div class="use-more-row"><b>Using software</b><span>&ldquo;Where should I click here?&rdquo;</span><em>Understand the current window and show the way.</em></div>
-        <div class="use-more-row"><b>Everyday tidying</b><span>&ldquo;Tidy up today&rsquo;s files.&rdquo;</span><em>File tools and handing over a small task.</em></div>
-        <div class="use-more-row"><b>Complex work</b><span>&ldquo;Do this part first, then follow my new instructions for the rest.&rdquo;</span><em>Background tasks and changing the plan mid-way.</em></div>
-      </div>
-      <p class="fine-note reveal">These are examples of what Aivela is built for. What works depends on your apps and the model you choose.</p>
-    </div>
-  </section>
-
-  <!-- ============ 7. TRUST & CONTROL ============ -->
-  <section class="block tint" id="trust">
-    <div class="wrap">
-      <div class="sec-head center reveal">
-        <span class="kicker">Trust &amp; control</span>
-        <h2>You stay in charge.</h2>
-        <p>It can help &mdash; the decisions are still yours.</p>
+        <span class="kicker">Control &amp; transparency</span>
+        <h2>See what happens. Stay in control.</h2>
+        <p>You choose the scope, approve important steps, and can take over at any time. Aivie reports what actually happened instead of pretending every action can be undone.</p>
       </div>
 
       <div class="trust-grid">
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></span>
           <div>
             <h3>See what you choose</h3>
-            <p>Before a task starts, you set the scope. Aivie can look at and work inside that scope only.</p>
+            <p>You set the scope before a task starts: preview does not touch apps, in-app work uses one bound window, and full control asks for separate consent.</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="9"/></svg></span>
           <div>
             <h3>Do what you approve</h3>
-            <p>Start with preview or guidance. Acting modes are a separate choice you make &mdash; nothing acts by default.</p>
+            <p>Start with guidance or preview. Acting modes are a separate choice; nothing acts by default.</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
           <div>
             <h3>Important steps ask first</h3>
             <p>Only an explicit, still-valid approval lets a guarded action through. Decline, or let it time out, and nothing runs.</p>
           </div>
         </div>
         <div class="trust-item reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></span>
           <div>
             <h3>Stop whenever you need</h3>
-            <p>Pause and stop live on the task bar, and Esc twice stops everything. Actions already sent to an app may have taken effect; Aivie shows the real state instead of promising an undo.</p>
+            <p>Pause and stop live on the task bar, and Esc twice stops everything while the shortcut is available. Actions already sent to an app may have taken effect; Aivie shows the real state.</p>
           </div>
         </div>
         <div class="trust-item wide reveal">
-          <span class="t-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
           <div>
             <h3>Pick your model &mdash; and know what leaves your computer</h3>
             <p>Cloud models may receive the text, screen content or audio you allow them to send, and those services may charge for usage. Keys live in Windows Credential Manager and are handed only to the local brain process.</p>
-            <p class="trust-links"><a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">Security notes</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/v1.2-r1-report.md" target="_blank" rel="noopener">Known limits &amp; test evidence</a></p>
+            <p class="trust-links"><a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">Security notes</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">Claims &amp; evidence</a> &middot; <a href="https://github.com/jihanuo/aivela/blob/main/docs/v2/r1-development-report.md" target="_blank" rel="noopener">Known limits</a></p>
           </div>
         </div>
       </div>
@@ -522,11 +579,309 @@
           <span>DeepSeek</span><span>OpenAI</span><span>Claude</span><span>Gemini</span><span>Qwen</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span>
         </div>
       </div>
+      <p class="fine-note reveal">Provider names only show supported choices; they are not endorsements or partnerships.</p>
     </div>
   </section>
 
-  <!-- ============ FAQ ============ -->
-  <section class="block" id="faq">
+  <!-- ============ 7. CASES ============ -->
+  <section class="section tint" id="cases">
+    <div class="wrap">
+      <div class="cases-head">
+        <div class="sec-head reveal">
+          <span class="kicker">Cases</span>
+          <h2>See how it plays out.</h2>
+          <p>Short walkthroughs with four frames each. Labels say whether a case is verified, a structured fixture, or a concept preview.</p>
+        </div>
+        <button type="button" class="btn ghost small" id="cases-play" aria-pressed="true" data-play="Pause previews" data-pause="Play previews">Pause previews</button>
+      </div>
+
+      <div class="case-tabs" role="tablist" aria-label="Cases">
+        <button type="button" role="tab" id="case-tab-0" aria-controls="case-panel-0" aria-selected="true" data-case-tab="0">Document to brief</button>
+        <button type="button" role="tab" id="case-tab-1" aria-controls="case-panel-1" aria-selected="false" data-case-tab="1">Business table check</button>
+        <button type="button" role="tab" id="case-tab-2" aria-controls="case-panel-2" aria-selected="false" data-case-tab="2">Change while working</button>
+        <button type="button" role="tab" id="case-tab-3" aria-controls="case-panel-3" aria-selected="false" data-case-tab="3">Not interrupting work</button>
+        <button type="button" role="tab" id="case-tab-4" aria-controls="case-panel-4" aria-selected="false" data-case-tab="4">Software guidance</button>
+      </div>
+
+      <!-- Case 0: document to brief -->
+      <div class="case-panel" id="case-panel-0" role="tabpanel" aria-labelledby="case-tab-0" data-case-panel="0">
+        <div class="case-card">
+          <p class="case-label"><b>Concept preview</b><span>The verified cross-app path today is a managed browser page &rarr; Notepad report. Turning several documents into a brief is not verified end-to-end.</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">Read</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>Notes &mdash; document</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-line hl w90"></span>
+                    <span class="mini-line w70"></span>
+                    <span class="mini-line hl w80"></span>
+                    <span class="mini-line w50"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">Reads the open document</span>
+              <span class="frame-caption">Reads the text the document window exposes.</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">Understand</span></span>
+              <span class="frame-visual">
+                <span class="mini-chips"><span>3 decisions</span><span>2 owners</span><span>1 due date</span><span>1 open question</span></span>
+                <span class="mini-rel"><span>Owner A</span><i>&rarr;</i><span>Home page</span></span>
+                <span class="mini-rel"><span>Decision</span><i>&rarr;</i><span>Friday</span></span>
+              </span>
+              <span class="frame-title">Pulls out what matters</span>
+              <span class="frame-caption">Extracts key points and the relations between them.</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">Draft</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>Weekly brief</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-h">Weekly brief</span>
+                    <span class="mini-bullet"></span>
+                    <span class="mini-bullet"></span>
+                    <span class="mini-bullet"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">Drafts the brief</span>
+              <span class="frame-caption">Writes the brief in a document window.</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">Verify</span></span>
+              <span class="frame-visual">
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>Read-back matches</b><small>Brief text checked after writing</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>brief.txt &middot; saved</span>
+              </span>
+              <span class="frame-title">Checks the result</span>
+              <span class="frame-caption">Reads the result back and reports what was verified.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Case 1: business table check -->
+      <div class="case-panel" id="case-panel-1" role="tabpanel" aria-labelledby="case-tab-1" data-case-panel="1" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>Structured fixture</b><span>Interactive concept on a structured table fixture. This is not an Excel capability.</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">Read</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>Item</span><span>Qty</span><span>Price</span><span>Total</span></span>
+                  <span class="mt-row"><span>A</span><span>3</span><span>120</span><span>360</span></span>
+                  <span class="mt-row"><span>B</span><span>2</span><span>80</span><span>160</span></span>
+                  <span class="mt-row"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+              </span>
+              <span class="frame-title">Reads rows and columns</span>
+              <span class="frame-caption">Reads the fields, quantities and amounts exposed by the table.</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">Compare</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>Item</span><span>Qty</span><span>Price</span><span>Total</span></span>
+                  <span class="mt-row"><span>A</span><span>3</span><span>120</span><span>360</span></span>
+                  <span class="mt-row mt-bad"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+                <span class="mini-flag warn">Mismatch on row C</span>
+              </span>
+              <span class="frame-title">Compares values and totals</span>
+              <span class="frame-caption">Checks the relationship between fields to find a mismatch.</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">Explain</span></span>
+              <span class="frame-visual">
+                <span class="mini-table">
+                  <span class="mt-row mt-head"><span>Item</span><span>Qty</span><span>Price</span><span>Total</span></span>
+                  <span class="mt-row mt-bad"><span>C</span><span>2</span><span>190</span><span>400</span></span>
+                </span>
+                <span class="mini-callout"><img src="assets/logo.svg" alt=""><span>2 &times; 190 = 380, not 400.</span></span>
+              </span>
+              <span class="frame-title">Explains in place</span>
+              <span class="frame-caption">Explains the anomaly on the row itself.</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">Decision</span></span>
+              <span class="frame-visual">
+                <span class="mini-outcome"><span class="mo-mark">!</span><span><b>Flagged for review</b><small>No automatic edit</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>Change a cell = separate approved action</span>
+              </span>
+              <span class="frame-title">Leaves the fix to you</span>
+              <span class="frame-caption">Points it out and waits; changing the cell is a separate choice.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Case 2: change while working -->
+      <div class="case-panel" id="case-panel-2" role="tabpanel" aria-labelledby="case-tab-2" data-case-panel="2" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>Concept preview</b><span>Interactive concept. Change handling and revision fencing are component-tested; queued is never shown as applied.</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">Running</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>Filling the report</span><em>step 2 of 3</em></span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>Step 1 verified</b><small>Opened the report</small></span></span>
+              </span>
+              <span class="frame-title">A task is running</span>
+              <span class="frame-caption">Step 1 is verified; later steps have not run yet.</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">You steer</span></span>
+              <span class="frame-visual">
+                <span class="mini-bubble">Use a table for the summary instead.</span>
+                <span class="mini-file"><span class="mf-dot"></span>Added while the task is running</span>
+              </span>
+              <span class="frame-title">You change direction</span>
+              <span class="frame-caption">You add a requirement while Aivie works.</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">Queued</span></span>
+              <span class="frame-visual">
+                <span class="mini-task queued"><span class="mt-dot wait"></span><span>Plan updated</span><em>queued</em></span>
+                <span class="mini-flag wait">Queued &mdash; not applied yet</span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>Step 1 kept</b><small>Verified work stays done</small></span></span>
+              </span>
+              <span class="frame-title">Queued, not applied</span>
+              <span class="frame-caption">The new instruction waits; the interface says so plainly.</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">Applied</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot ok"></span><span>Step 3 applied</span><em>verified</em></span>
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>Summary table verified</b><small>Reported only after it took effect</small></span></span>
+              </span>
+              <span class="frame-title">Applied and verified</span>
+              <span class="frame-caption">Only after it is applied does the interface say so.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Case 3: not interrupting work -->
+      <div class="case-panel" id="case-panel-3" role="tabpanel" aria-labelledby="case-tab-3" data-case-panel="3" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>Queue verified &middot; visual concept</b><span>Serialized queue verified in a real Notepad run. Tasks run one at a time; parallel writes are not supported.</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">Queue</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>Fill the report</span><em>running</em></span>
+                <span class="mini-task queued"><span class="mt-dot wait"></span><span>Draft launch note</span><em>queued</em></span>
+                <span class="mini-flag wait">Queued &mdash; not started</span>
+              </span>
+              <span class="frame-title">A second request joins the queue</span>
+              <span class="frame-caption">It waits its turn instead of writing alongside the first task.</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">You work</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>Mail</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-h">You: replying to email</span>
+                    <span class="mini-line w90"></span>
+                    <span class="mini-line w60"></span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">You keep working</span>
+              <span class="frame-caption">Aivie waits while you keep using your computer.</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">Its turn</span></span>
+              <span class="frame-visual">
+                <span class="mini-task"><span class="mt-dot run"></span><span>Draft launch note</span><em>running</em></span>
+                <span class="mini-file"><span class="mf-dot"></span>Starts after the first task finishes</span>
+                <span class="mini-file"><span class="mf-dot"></span>Asks before using a foreground window</span>
+              </span>
+              <span class="frame-title">The queue runs in order</span>
+              <span class="frame-caption">One task at a time; Aivie tells you when it needs the window.</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">Notify</span></span>
+              <span class="frame-visual">
+                <span class="mini-check"><span class="mc-mark">&#10003;</span><span><b>Done &middot; saved and verified</b><small>Result ready for review</small></span></span>
+                <span class="mini-file"><span class="mf-dot"></span>You decide what happens next</span>
+              </span>
+              <span class="frame-title">It finishes and reports</span>
+              <span class="frame-caption">The result is shown for you; nothing else starts on its own.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Case 4: software guidance -->
+      <div class="case-panel" id="case-panel-4" role="tabpanel" aria-labelledby="case-tab-4" data-case-panel="4" hidden>
+        <div class="case-card">
+          <p class="case-label"><b>Concept preview</b><span>Entity-bound annotations and follow are component-tested with fixtures; real multi-app guidance is not verified end-to-end.</span></p>
+          <div class="case-frames">
+            <button type="button" class="frame active" data-frame="0" aria-pressed="true">
+              <span class="frame-head"><span class="frame-k">1</span><span class="frame-tag">Point</span></span>
+              <span class="frame-visual">
+                <span class="mini-window">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>Settings</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-setting"><span>Notifications</span><i class="mini-toggle"></i></span>
+                    <span class="mini-setting hl"><span>Sync calendar</span><i class="mini-toggle"></i></span>
+                    <span class="mini-pin">Here</span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">Points out the setting</span>
+              <span class="frame-caption">Highlights the control you are asking about.</span>
+            </button>
+            <button type="button" class="frame" data-frame="1" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">2</span><span class="frame-tag">Explain</span></span>
+              <span class="frame-visual">
+                <span class="mini-bubble"><img src="assets/logo.svg" alt=""><span>This turns on calendar sync for your account.</span></span>
+                <span class="mini-file"><span class="mf-dot"></span>Explained in place, next to the control</span>
+              </span>
+              <span class="frame-title">Explains what it does</span>
+              <span class="frame-caption">Explains its purpose where you are looking.</span>
+            </button>
+            <button type="button" class="frame" data-frame="2" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">3</span><span class="frame-tag">Follow</span></span>
+              <span class="frame-visual">
+                <span class="mini-window shift">
+                  <span class="mini-winbar"><i></i><i></i><i></i><em>Settings &middot; moved</em></span>
+                  <span class="mini-pad">
+                    <span class="mini-setting"><span>Notifications</span><i class="mini-toggle"></i></span>
+                    <span class="mini-setting hl"><span>Sync calendar</span><i class="mini-toggle"></i></span>
+                    <span class="mini-pin">Same control</span>
+                  </span>
+                </span>
+              </span>
+              <span class="frame-title">The annotation follows</span>
+              <span class="frame-caption">When the window moves, the annotation re-binds to the same control.</span>
+            </button>
+            <button type="button" class="frame" data-frame="3" aria-pressed="false">
+              <span class="frame-head"><span class="frame-k">4</span><span class="frame-tag">You decide</span></span>
+              <span class="frame-visual">
+                <span class="mini-setting"><span>Sync calendar</span><i class="mini-toggle"></i></span>
+                <span class="mini-flag">No change made</span>
+                <span class="mini-file"><span class="mf-dot"></span>Changing it is a separate choice</span>
+              </span>
+              <span class="frame-title">You stay in control</span>
+              <span class="frame-caption">Guidance does not touch the setting; acting is a separate choice.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p class="fine-note reveal">Illustrative interface and sample data only. Verified real-device items are listed in the evidence strip; full scope is in <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>.</p>
+    </div>
+  </section>
+
+  <!-- ============ 8. FAQ ============ -->
+  <section class="section" id="faq">
     <div class="wrap">
       <div class="sec-head center reveal">
         <span class="kicker">FAQ</span>
@@ -534,36 +889,40 @@
       </div>
       <div class="faq reveal">
         <details open>
-          <summary>Is Aivie a separate app I need to install?</summary>
-          <p>No. Aivela is the product you install on Windows; Aivie is the assistant inside it. One app, one conversation with Aivie.</p>
+          <summary>What is Aivela, and who is Aivie?</summary>
+          <p>Aivela is an advanced Computer Use Agent for Windows, and the open-source product you build or install. Aivie is the assistant inside it: you describe a task in the app you are using, and Aivie works with the content and controls that supported apps expose. One product, one assistant.</p>
         </details>
         <details>
-          <summary>Can Aivie only click buttons?</summary>
-          <p>No. It can answer questions, help you understand what&rsquo;s on screen, and carry out supported steps inside apps. What it manages depends on the app and the model you choose.</p>
+          <summary>Does Aivie rely on screenshots?</summary>
+          <p>Not by default in structured mode. It works with text, controls and page information exposed by supported applications; when that information is sufficient, it can understand and act without repeatedly taking screenshots. Custom-drawn controls, image-only content and unsupported apps are outside this path, so capabilities vary by app.</p>
         </details>
         <details>
-          <summary>Does it watch my screen all the time?</summary>
-          <p>No. You choose the scope before a task starts. Preview mode doesn&rsquo;t touch your apps; working in an app uses one bound window; full control asks for separate consent. Live or continuous observation only runs while you have it on, and stops when you turn it off.</p>
+          <summary>What works on real devices today?</summary>
+          <p>Verified real-device scope includes structured Notepad replace, read-back and file save (three runs), Calculator, creating a folder in File Explorer, a managed browser localhost form with confirmation followed by a saved Notepad report, a serialized two-task queue, and Stop / Esc &times;2. See the evidence strip and <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>.</p>
+        </details>
+        <details>
+          <summary>Is Excel, Word or any website supported?</summary>
+          <p>No such claim is made. Office apps and arbitrary websites are not verified; the managed browser adapter was verified against a localhost test page only. Website support depends on what the app exposes and is not general.</p>
+        </details>
+        <details>
+          <summary>Can tasks run in parallel?</summary>
+          <p>No. A new request waits in a bounded serialized queue and starts only after the current task reaches a terminal state. Background waiting is different from parallel writes, which are not supported. Parallel resource-tag scheduling is future work.</p>
+        </details>
+        <details>
+          <summary>What if I change my mind while a task is running?</summary>
+          <p>Aivie records a new revision, keeps already-verified steps, and applies the new instruction to steps that have not run. Change handling is component-tested, and the interface distinguishes queued from applied. Stop and Esc &times;2 were verified in a real run; the full mid-task change flow on a real app is still a concept preview.</p>
         </details>
         <details>
           <summary>What might be sent to the cloud?</summary>
-          <p>It depends on the provider you choose. Speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control details. You can check the recipients and scope before you start. Cloud usage may be billed by your provider.</p>
+          <p>It depends on the provider you choose: speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control details. You can review the recipients and scope before you start. Cloud usage may be billed by your provider.</p>
         </details>
         <details>
           <summary>Can I take over at any moment?</summary>
-          <p>Yes &mdash; use pause or stop on the task bar, or press Esc twice while the shortcut is available. Actions already committed to an app may have taken effect. Administrator windows can limit the shortcut, so know how you&rsquo;ll stop before you try.</p>
+          <p>Pause and stop stay on the task bar, and Esc twice stops everything while the shortcut is available. Actions already committed to an app may have taken effect; Aivie shows the real state. Administrator windows can limit the shortcut, so know how you will stop before you try.</p>
         </details>
         <details>
-          <summary>What happens if the window changes or I change my mind?</summary>
-          <p>Aivie re-checks the target before continuing and stops to ask when something is ambiguous. If you change the request, the old plan&rsquo;s remaining steps are dropped and the new instruction takes over; work that is already verified is not redone.</p>
-        </details>
-        <details>
-          <summary>Is it free?</summary>
-          <p>The source is MIT-licensed and free to use. You may pay your model provider for cloud usage; support for voice, vision and tool calls varies by model. Local models are supported too.</p>
-        </details>
-        <details>
-          <summary>Is there a Windows installer yet?</summary>
-          <p>Not a signed installer yet. The current version is a source and development preview: you can read the code, build it from source, and follow the release notes on GitHub. Some acceptance items on real devices are still marked as partial.</p>
+          <summary>Is it free? Is there an installer?</summary>
+          <p>The source is MIT-licensed. You may pay your model provider for cloud usage; support for voice, vision and tool calls varies by model. There is no signed installer or MSI yet: the current version is a source and development preview that you build from the repository.</p>
         </details>
       </div>
     </div>
@@ -575,8 +934,8 @@
       <div class="get-band reveal">
         <div class="get-copy">
           <span class="get-kicker">Get started</span>
-          <h2>Start with something you&rsquo;re doing today.</h2>
-          <p>A question, a window you want to understand, or a step you&rsquo;d rather hand over? Start where you are. Aivela is an open-source project for Windows 10 and 11 (x64); the current release is source and development preview, and a signed installer is still in progress.</p>
+          <h2>Start from source today.</h2>
+          <p>Aivela is an open-source project for Windows 10 and 11 (x64). The current release is a source and development preview: clone the repository, run the build, and bring your own model key. A signed installer and MSI packaging are still in progress.</p>
           <div class="get-actions">
             <a class="btn light" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">
               <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -588,6 +947,7 @@
             <span>MIT open source</span>
             <span>Windows 10 / 11 x64</span>
             <span>Source &amp; development preview</span>
+            <span>No signed installer yet</span>
           </div>
         </div>
         <div class="get-art" aria-hidden="true">
@@ -604,7 +964,7 @@
     <div class="foot-grid">
       <div class="foot-brand">
         <a class="brand" href="#top"><img src="assets/logo.svg" alt="">Aivela</a>
-        <p>Aivela is an independent open-source project built on Freefall for Windows. Aivie is the assistant inside Aivela.</p>
+        <p>Aivela is an independent open-source project built on Freefall for Windows. Aivie is the assistant inside Aivela. Not affiliated with or endorsed by OpenAI or the Freefall project.</p>
       </div>
       <div class="foot-links">
         <div class="foot-col">
@@ -612,29 +972,31 @@
           <a href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">GitHub repository</a>
           <a href="https://github.com/jihanuo/aivela/releases" target="_blank" rel="noopener">Release notes</a>
           <a href="https://github.com/jihanuo/aivela/issues" target="_blank" rel="noopener">Issues</a>
-          <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE">MIT license</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a>
         </div>
         <div class="foot-col">
           <h4>Explore</h4>
-          <a href="#meet">Meet Aivie</a>
-          <a href="#ask">What Aivie can do</a>
-          <a href="#follow">How it works</a>
-          <a href="#scenes">Scenarios</a>
-          <a href="#trust">Privacy &amp; control</a>
+          <a href="#flow">Stay in flow</a>
+          <a href="#structured">Structured understanding</a>
+          <a href="#async">Async collaboration</a>
+          <a href="#change">Change direction</a>
+          <a href="#control">Control &amp; transparency</a>
+          <a href="#cases">Cases</a>
         </div>
         <div class="foot-col">
           <h4>Learn &amp; language</h4>
+          <a href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">Claims &amp; evidence</a>
           <a href="https://github.com/jihanuo/aivela/blob/main/SECURITY.md" target="_blank" rel="noopener">Security notes</a>
-          <a href="https://github.com/jihanuo/aivela/blob/main/docs/v1.2-r1-report.md" target="_blank" rel="noopener">Known limits &amp; evidence</a>
-          <a href="https://jihanuo.github.io/freefall-windows/" target="_blank" rel="noopener">Freefall for Windows — base project</a>
-          <a href="index.html">English</a>
-          <a href="zh/index.html">简体中文</a>
+          <a href="https://github.com/jihanuo/aivela/blob/main/docs/v2/r1-development-report.md" target="_blank" rel="noopener">Known limits &amp; evidence</a>
+          <a href="https://jihanuo.github.io/freefall-windows/" target="_blank" rel="noopener">Freefall for Windows &mdash; base project</a>
+          <a href="index.html" lang="en" aria-current="page">English</a>
+          <a href="zh/index.html" lang="zh-CN">简体中文</a>
         </div>
       </div>
     </div>
     <div class="foot-bottom">
-      <span>Aivela &middot; Aivie by Aivela &middot; MIT license &middot; Not affiliated with OpenAI</span>
-      <span><a href="zh/index.html">简体中文</a> &middot; <a href="#top">Back to top ↑</a></span>
+      <span>Aivela &middot; Aivie by Aivela &middot; MIT license &middot; Not affiliated with OpenAI or the Freefall project</span>
+      <span><a href="zh/index.html" lang="zh-CN">简体中文</a> &middot; <a href="#top">Back to top &uarr;</a></span>
     </div>
   </div>
 </footer>

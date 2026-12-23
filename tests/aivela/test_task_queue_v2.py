@@ -133,3 +133,58 @@ def test_queue_is_bounded_and_stop_wrapper_clears_it():
         assert slot.queued == []
 
     asyncio.run(go())
+
+
+def test_active_task_text_intents_route_to_control_not_queue():
+    from aivela.integration.production import _task_intent
+
+    assert _task_intent("pause") == ("pause", "")
+    assert _task_intent("暂停一下") == ("pause", "")
+    assert _task_intent("resume") == ("resume", "")
+    assert _task_intent("继续") == ("resume", "")
+    assert _task_intent("stop") == ("cancel", "")
+    assert _task_intent("取消") == ("cancel", "")
+    assert _task_intent("修改：改成英文并保存") == ("revise", "改成英文并保存")
+    assert _task_intent("revise: make it shorter") == ("revise", "make it shorter")
+    assert _task_intent("change it") == ("clarify", "")
+    assert _task_intent("修改？") == ("clarify", "")
+    assert _task_intent("open Notepad and type hello") is None
+    assert _task_intent("what progress?") is None
+
+    async def go():
+        hook, slot, session, controller = _setup()
+        calls = []
+
+        class TaskControl:
+            async def _control(self, op, request, request_id):
+                calls.append((op, dict(request)))
+                if op == "update":
+                    controller.states["t1"].status = "updating"
+                    return {"phase": "updating", "revision": 1}
+                if op == "pause":
+                    controller.states["t1"].status = "paused"
+                    return {"phase": "paused", "revision": 0}
+                controller.states["t1"].status = "cancelled"
+                return {"phase": "cancelled", "revision": 0}
+
+        slot.runtime.task_control = TaskControl()
+        controller.states["t1"] = types.SimpleNamespace(status="running", revision=0)
+        hook._install_task_router(slot, session, structured=True)
+        out = await session.task_submitter(session, "暂停", mode="background", user=True)
+        assert out["intent"] == "pause" and calls[-1][0] == "pause"
+        assert calls[-1][1]["task_id"] == "t1" and calls[-1][1]["revision"] == 0
+        out = await session.task_submitter(session, "修改：把标题改成 Hello", mode="background", user=True)
+        assert out["intent"] == "revise" and calls[-1][0] == "update"
+        assert calls[-1][1]["instruction"] == "把标题改成 Hello"
+        out = await session.task_submitter(session, "stop", mode="background", user=True)
+        assert out["intent"] == "cancel" and calls[-1][0] == "cancel"
+        controller.states["t1"] = types.SimpleNamespace(status="running", revision=1)
+        out = await session.task_submitter(session, "change it", mode="background", user=True)
+        assert out["intent"] == "clarify" and out["state"] == "running"
+        assert slot.queued == []  # control/clarify intents never become queued new tasks
+        # A new real task still queues behind the active one.
+        controller.states["t1"] = types.SimpleNamespace(status="running", revision=1)
+        out = await session.task_submitter(session, "open Notepad and type hello", mode="background", user=True)
+        assert out["state"] == "queued" and len(slot.queued) == 1
+
+    asyncio.run(go())

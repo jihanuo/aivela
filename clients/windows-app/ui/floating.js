@@ -26,7 +26,7 @@
     en: {
       ask: 'Ask Aivie…',
       listening: 'Listening… release to speak',
-      live: 'Live', send: 'Send', holdToTalk: 'Hold to talk',
+      live: 'Live', send: 'Send', holdToTalk: 'Hold to talk', listeningShort: 'Listening',
       liveListening: 'Live · listening',
       fullScreen: 'Full screen',
       app: 'App',
@@ -70,7 +70,7 @@
     'zh-CN': {
       ask: '问问 Aivie…',
       listening: '正在聆听… 松开快捷键结束',
-      live: '实时语音', send: '发送', holdToTalk: '按住说话',
+      live: '实时语音', send: '发送', holdToTalk: '按住说话', listeningShort: '聆听中',
       liveListening: '实时语音 · 聆听中',
       fullScreen: '全屏',
       app: '应用',
@@ -539,6 +539,8 @@
       $('taskTitle').textContent = str(task.title) || tf('task');
       var sub = phaseLabel(phase);
       if (phase === 'needs_approval' || snap.confirmation_pending === true) sub = tf('waiting');
+      if (micListening) sub = tf('listeningShort') + ' · ' + sub;
+      else if (liveNow) sub = tf('live') + ' · ' + sub;
       var prog = progressText(task);
       if (prog) sub += ' · ' + prog;
       $('taskSubText').textContent = sub;
@@ -677,10 +679,41 @@
   }
 
   /* ---------------- wiring ---------------- */
+  var lastDragAt = 0;
+  function wireDrag(el) {
+    if (!el) return;
+    var start = null, sent = false;
+    el.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0) return;
+      if (ev.target && ev.target.closest && ev.target.closest('#barMic, .round-btn')) return;
+      start = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      sent = false;
+    });
+    el.addEventListener('pointermove', function (ev) {
+      if (!start || sent || ev.pointerId !== start.id) return;
+      if (Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) >= 6) {
+        sent = true;
+        start = null;
+        lastDragAt = Date.now();
+        send({ cmd: 'drag' });
+      }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
+      el.addEventListener(name, function () { start = null; });
+    });
+  }
   function wirePrimary() {
     if (INPUT_WINDOW) return;
-    $('iconBtn').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
-    $('barPill').addEventListener('click', function () { send({ cmd: 'open_quick' }); });
+    wireDrag($('iconBtn'));
+    wireDrag($('barPill'));
+    $('iconBtn').addEventListener('click', function () {
+      if (Date.now() - lastDragAt < 500) return;
+      send({ cmd: 'open_quick' });
+    });
+    $('barPill').addEventListener('click', function () {
+      if (Date.now() - lastDragAt < 500) return;
+      send({ cmd: 'open_quick' });
+    });
     var barMic = $('barMic');
     if (barMic) {
       barMic.addEventListener('pointerdown', function (ev) {

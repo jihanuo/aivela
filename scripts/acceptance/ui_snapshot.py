@@ -284,6 +284,15 @@ async def main_checks(tmp: pathlib.Path):
         assert "2 / 3" in run["sub"], run
         assert run["w"] <= 420, run
         await shot(prim, "v2-running.png", 122)
+        # U04: listening + running coexist in the same orthogonal state view.
+        listen_snap = task_snapshot("running")
+        listen_snap["mic"] = "listening"
+        await eval_js(prim, f"window.__floating.state({json.dumps(listen_snap)}); true", 1221)
+        await asyncio.sleep(0.3)
+        both = json.loads(await eval_js(prim, "JSON.stringify({sub: document.getElementById('taskSubText').textContent, hidden: document.getElementById('taskPill').classList.contains('hidden')})", 1222))
+        assert not both["hidden"] and "Listening" in both["sub"] and "2 / 3" in both["sub"], both
+        await eval_js(prim, f"window.__floating.state({json.dumps(running)}); true", 1223)
+        await asyncio.sleep(0.2)
         await eval_js(prim, "document.getElementById('taskCopy').click(); true", 123)
         await asyncio.sleep(0.4)
         panel = json.loads(await eval_js(prim, """JSON.stringify({
