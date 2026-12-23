@@ -86,6 +86,9 @@ class ControlState:
     finished_at: float | None = None
     last_error: str = ""
     result_summary: str = ""
+    # Bounded last assistant text from the backend events (never raw logs);
+    # used as the human-readable result summary when the task completes.
+    final_text: str = ""
 
     def snapshot(self) -> dict:
         return {
@@ -190,13 +193,16 @@ class TaskController:
         if status in TERMINAL:
             if previous not in TERMINAL:
                 state.finished_at = state.updated_at
-            state.result_summary = {
+            summary = {
                 DONE: "Completed",
                 FAILED: "Failed",
                 CANCELLED: "Cancelled",
                 STOPPED: "Stopped",
                 UNKNOWN: "Result unknown",
             }.get(status, state.result_summary)
+            if status == DONE and state.final_text.strip():
+                summary = state.final_text.strip()[:400]
+            state.result_summary = summary
         if state.errors:
             state.last_error = state.errors[-1]
         if status in TERMINAL and previous not in TERMINAL:
@@ -401,15 +407,16 @@ class TaskController:
         return state.snapshot()
 
     # ------------------------------------------------------------------- stop
-    async def stop(self, task_id: str) -> dict:
+    async def stop(self, task_id: str, *, local: bool = True) -> dict:
         """Double Esc / global stop: the local stop first (input released,
         pending confirmations denied, new dispatch zero), then the backend
-        session is interrupted."""
+        session is interrupted. ``local=False`` is for a trusted local-stop
+        wrapper that is already executing inside ``Session.stop``."""
         state = self._state(task_id)
         if state.status == STOPPED:
             return state.snapshot()
         self._set(state, STOPPED)
-        if self.local_stop is not None:
+        if local and self.local_stop is not None:
             try:
                 result = self.local_stop(task_id)
                 if asyncio.iscoroutine(result):
@@ -427,6 +434,14 @@ class TaskController:
         """One backend event. A completion ends the task once; after a
         cancel or stop it is recorded and changes nothing."""
         state = self._state(task_id)
+        if event.kind == "session.next.text.ended":
+            data = event.data if isinstance(event.data, dict) else {}
+            text = data.get("text")
+            if isinstance(text, str) and text.strip():
+                cleaned = " ".join("".join(ch for ch in text if ch.isprintable()).split())
+                if cleaned:
+                    state.final_text = cleaned[:400]
+            return None
         if event.kind == IDLE:
             if state.status in TERMINAL:
                 return {"ignored": True, "status": state.status}

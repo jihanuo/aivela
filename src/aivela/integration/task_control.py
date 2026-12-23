@@ -582,6 +582,11 @@ class TaskControlServer:
             # the entry says so instead of reporting an accepted no-op.
             raise ActionRefused(f"task {task_id} is {state.status}, not running")
         previous = state.status
+        if self.computer_use is not None and op in ("pause", "update", "cancel"):
+            try:
+                self.computer_use.cancel_task_confirmations(task_id)
+            except Exception:  # noqa: BLE001 - best effort; the write gate still fences
+                pass
         if op == "pause":
             self._remember_window(task_id)
             await controller.pause(task_id)

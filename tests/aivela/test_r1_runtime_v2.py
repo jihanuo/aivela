@@ -493,3 +493,39 @@ def test_bootstrap_structured_write_ahead_journal_and_failure_blocks_write(tmp_p
         assert driver.closed is True
 
     asyncio.run(go())
+
+def test_stop_without_local_hop_and_production_stop_wrapper(tmp_path):
+    calls: list[str] = []
+
+    async def go():
+        controller, runtime, journal, bindings, backend = _controller(tmp_path)
+        controller.local_stop = lambda task_id: calls.append("local")
+        await controller.start("fill", task_id="t1")
+        await controller.stop("t1", local=False)
+        assert "local" not in calls
+
+        class Gateway:
+            stopped: list[str] = []
+
+            def emergency_stop(self, reason="stopped"):
+                self.stopped.append(reason)
+
+        class Session:
+            def __init__(self):
+                self.stopped = 0
+
+            async def stop(self, notify=True):
+                self.stopped += 1
+
+        hook = RuntimeHook(cfg=None)
+        gateway = Gateway()
+        rt = types.SimpleNamespace(computer_use=gateway, controller=controller)
+        session = Session()
+        slot = _RuntimeSlot(generation=1, session=session, session_id=ORIGIN)
+        hook._install_stop_wrapper(slot, rt, session)
+        await session.stop()
+        assert gateway.stopped == ["stopped by the user"]
+        assert session.stopped == 1
+        assert controller.states["t1"].status == "stopped"
+
+    asyncio.run(go())

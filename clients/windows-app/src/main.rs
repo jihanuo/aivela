@@ -351,7 +351,7 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
         obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
         obj.insert(
             "material".into(),
-            Value::String(glass::css_material(prefs.material, glass::SurfaceKind::Input).to_string()),
+            Value::String(glass::effective_css(prefs.material, glass::SurfaceKind::Input).to_string()),
         );
         obj.insert(
             "feedback_mode".into(),
@@ -420,6 +420,12 @@ fn effective_mode(settings: &Settings) -> Mode {
     requested
 }
 
+fn structured_runtime() -> bool {
+    std::env::var("FREEFALL_COMPUTER_USE")
+        .map(|v| v.trim().eq_ignore_ascii_case("structured"))
+        .unwrap_or(false)
+}
+
 fn configure_for(settings: &Settings, brain: &BrainHandle) -> Configure {
     Configure {
         brain_url: brain.url.clone(),
@@ -427,6 +433,7 @@ fn configure_for(settings: &Settings, brain: &BrainHandle) -> Configure {
         mode: effective_mode(settings),
         private_app: settings.private_app.clone(),
         drive_consent: settings.drive_consent,
+        structured: structured_runtime(),
     }
 }
 
@@ -904,6 +911,9 @@ fn resize_pill_window(v: &Value, floating: &Option<floating::Floating>, main_win
         }
     } else {
         position_primary_bottom(f, main_window, Some((w, h)));
+    }
+    if let Some(regions) = v.get("regions").and_then(Value::as_array) {
+        f.set_window_regions(scope, regions);
     }
     true
 }
@@ -1655,6 +1665,8 @@ fn main() {
                             source,
                         } => {
                             let mapped = interaction::phase_from_str(&phase);
+                            let terminal_title = title.clone();
+                            let run_view = state.run.as_ref().filter(|r| r.id == id).cloned();
                             if mapped == TaskPhase::Idle && matches!(phase.as_str(), "stopped" | "cancelled") {
                                 {
                                 let reduction = interaction.reduce_at(InteractionEvent::TaskClosed {
@@ -1678,6 +1690,50 @@ fn main() {
                                 apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                                 schedule_tick(&interaction);
                             }
+                            }
+                            // A completed/failed/unknown task becomes a clear
+                            // result or error card in the floating shell. The
+                            // rich run view carries the summary/error text;
+                            // the title is the fallback for a legacy task.
+                            if matches!(mapped, TaskPhase::Completed | TaskPhase::Failed | TaskPhase::Unknown) {
+                                let notice = match mapped {
+                                    TaskPhase::Completed => {
+                                        let summary = run_view
+                                            .as_ref()
+                                            .map(|r| r.result_summary.trim().to_string())
+                                            .unwrap_or_default();
+                                        let generic = summary.is_empty() || summary.eq_ignore_ascii_case("completed");
+                                        let text = if !generic {
+                                            summary
+                                        } else if !terminal_title.trim().is_empty() {
+                                            format!("Done: {}", terminal_title.trim())
+                                        } else {
+                                            "Done".to_string()
+                                        };
+                                        Some(interaction::Notice::result(text))
+                                    }
+                                    TaskPhase::Failed => {
+                                        let detail = run_view
+                                            .as_ref()
+                                            .map(|r| r.last_error.trim().to_string())
+                                            .unwrap_or_default();
+                                        let text = if detail.is_empty() {
+                                            "The task failed".to_string()
+                                        } else {
+                                            detail
+                                        };
+                                        Some(interaction::Notice::error(text, None))
+                                    }
+                                    TaskPhase::Unknown => {
+                                        Some(interaction::Notice::error("Result unknown — check what changed", None))
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(notice) = notice {
+                                    let reduction = interaction.reduce_at(InteractionEvent::Notice(notice), Instant::now());
+                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                    schedule_tick(&interaction);
+                                }
                             }
                         }
                         SessionEvent::TaskControl {

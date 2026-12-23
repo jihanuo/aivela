@@ -160,6 +160,10 @@ pub struct Configure {
     pub mode: Mode,
     pub private_app: String,
     pub drive_consent: bool,
+    /// V2 structured runtime (`FREEFALL_COMPUTER_USE=structured`): the brain
+    /// reads the window through its structured driver, so this client must
+    /// not capture screenshots or wait for a frame before submitting a task.
+    pub structured: bool,
 }
 
 #[derive(Debug)]
@@ -573,6 +577,10 @@ struct Worker {
     stop_voice: Option<Box<dyn Fn() + Send + 'static>>,
     /// Monotonic sequence for overlay commands from this worker.
     overlay_seq: u64,
+    /// Structured mode: coalesced WinEvent marks of the bound target app,
+    /// forwarded to the brain as a pid-only `window.dirty` hint. Started only
+    /// for an explicit target app; dropped with the connection.
+    window_dirty: Option<(fw::events::WinEvents, Arc<fw::events::PendingRefresh>, u32)>,
 }
 
 impl Worker {
@@ -610,6 +618,7 @@ impl Worker {
             runtime_generation: 0,
             stop_voice: hooks.stop_voice,
             overlay_seq: 0,
+            window_dirty: None,
         }
     }
 
@@ -644,8 +653,14 @@ impl Worker {
     /// (`active || live`), which is what actually drives `capture_once`.
     /// The scope is the bound private app, or `None` for the full screen; the
     /// UI turns that into its own label.
+    fn structured(&self) -> bool {
+        self.cfg.as_ref().is_some_and(|c| c.structured)
+    }
+
     fn sync_capture(&mut self) {
-        let streaming = self.active || self.live;
+        // Structured tasks use the JSON driver only: no screen frames are
+        // captured or streamed, so the UI never shows a capture indicator.
+        let streaming = (self.active || self.live) && !self.structured();
         let scope = self
             .cfg
             .as_ref()
@@ -728,6 +743,7 @@ impl Worker {
                     let had_run = self.run.is_some();
                     self.runtime_stopped(None);
                     self.run = None;
+                    self.window_dirty = None;
                     self.cfg = Some(cfg);
                     self.active = false;
                     self.live = false;
@@ -1015,6 +1031,7 @@ impl Worker {
         if displays.is_empty() {
             return Err("no display found".into());
         }
+        let target_pid = target.map(|t| t.pid);
         let scope = match target {
             Some(t) => {
                 let display = if displays.len() == 1 {
@@ -1061,6 +1078,20 @@ impl Worker {
         let created = client.start(Duration::from_secs(5))?;
         self.on_created(&created, &cfg);
         self.run = Some(Run { client });
+        // V2-R1 R2: in structured mode forward coalesced WinEvent marks for the
+        // bound target app as a pid-only dirty hint. The Python refresh
+        // coordinator marks subscribed windows dirty and coalesces the burst.
+        #[cfg(windows)]
+        if self.structured()
+            && let Some(pid) = target_pid
+        {
+            let pending = Arc::new(fw::events::PendingRefresh::new());
+            match fw::events::WinEvents::start_for_pid(pid, Arc::clone(&pending)) {
+                Ok(events) => self.window_dirty = Some((events, pending, pid)),
+                Err(e) => (self.emit)(SessionEvent::Log(format!("window dirty hints: {e}"))),
+            }
+        }
+        let _ = target_pid;
         Ok(())
     }
 
@@ -1089,11 +1120,14 @@ impl Worker {
     fn proceed_send(&mut self, text: String) {
         let mut outcome: Result<(), String> = Ok(());
         let mut no_frame = false;
+        let structured = self.structured();
         if let Some(run) = self.run.as_mut() {
-            match run.client.capture_once() {
-                Ok(true) => {}
-                Ok(false) => no_frame = true,
-                Err(e) => outcome = Err(e),
+            if !structured {
+                match run.client.capture_once() {
+                    Ok(true) => {}
+                    Ok(false) => no_frame = true,
+                    Err(e) => outcome = Err(e),
+                }
             }
             if outcome.is_ok()
                 && let Err(e) = run.client.send_text(&text)
@@ -1145,6 +1179,7 @@ impl Worker {
             let _ = run.client.user_stop();
         }
         self.run = None;
+        self.window_dirty = None;
         self.clear_confirms();
         self.emit(SessionEvent::Stopped { by_user });
         self.status("waiting", "Stopped");
@@ -1153,6 +1188,7 @@ impl Worker {
     fn tick(&mut self) {
         let mut events: Vec<BrainEvent> = Vec::new();
         let mut drop_run = false;
+        let structured = self.structured();
         let pointer = cursor_pos();
         let frontmost = self.frontmost_target();
         if let Some(run) = self.run.as_mut() {
@@ -1183,6 +1219,11 @@ impl Worker {
                 }
             }
             if !drop_run {
+                if let Some((_, pending, pid)) = &self.window_dirty
+                    && pending.take()
+                {
+                    let _ = run.client.send_window_dirty(*pid);
+                }
                 match run.client.pump(Duration::from_millis(3)) {
                     Ok(Some(ev)) => events.push(ev),
                     Ok(None) => {}
@@ -1201,7 +1242,7 @@ impl Worker {
             // periodic capture below stays as the fallback; both go through
             // send_table's de-duplication, so one change is sent once.
             let mut refresh_failed = None;
-            let refreshed = if (self.active || self.live) && !drop_run {
+            let refreshed = if (self.active || self.live) && !drop_run && !structured {
                 match run.client.refresh_tick() {
                     Ok(sent) => sent,
                     Err(e) => {
@@ -1228,8 +1269,9 @@ impl Worker {
             // Agent voice chunks from the brain are queued after the events
             // below: an interrupted reply stops the speaker first, so nothing
             // of it reaches the queue (the client already dropped its chunks).
-            // Fresh frames while a task runs or Live is on.
-            if (self.active || self.live) && self.last_frame.elapsed() >= FRAME_INTERVAL {
+            // Fresh frames while a task runs or Live is on. Structured tasks
+            // never capture or send screen pixels.
+            if (self.active || self.live) && !structured && self.last_frame.elapsed() >= FRAME_INTERVAL {
                 match run.client.capture_once() {
                     Ok(_) => {
                         self.last_capture_error = None;
@@ -1258,6 +1300,7 @@ impl Worker {
         if drop_run {
             self.runtime_stopped(None);
             self.run = None;
+            self.window_dirty = None;
             self.clear_confirms();
             self.active = false;
             self.status("waiting", "Session closed");
@@ -1746,6 +1789,7 @@ impl Worker {
             let _ = run.client.release_input();
         }
         self.run = None;
+        self.window_dirty = None;
     }
 }
 
@@ -2133,6 +2177,7 @@ mod tests {
             mode: Mode::DryRun,
             private_app: String::new(),
             drive_consent: false,
+            structured: false,
         });
         w.session_id = Some("s_1".into());
         (w, rt_rx, rx)

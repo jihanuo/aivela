@@ -258,6 +258,11 @@ class Runtime:
         # MCP session (stdin EOF ends its runtime). No action is replayed.
         if self.computer_use is not None:
             try:
+                if hasattr(self.computer_use, "emergency_stop"):
+                    self.computer_use.emergency_stop("runtime closing")
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 await self.computer_use.close()
             except Exception as exc:  # noqa: BLE001
                 self.note(f"computer use close failed: {exc}"[:200])
@@ -480,6 +485,7 @@ async def bootstrap(
     computer_use_driver=None,
     computer_use_window_allowed=None,
     authorize_write=None,
+    request_confirmation=None,
 ) -> Runtime:
     """Wire the runtime. Every step is optional and independent; the native
     planner needs nothing but a Session and still works when all else fails.
@@ -599,6 +605,7 @@ async def bootstrap(
                 presentation=presentation_hub,
                 session_label=expected_session or "aivela",
                 allow_batch=True,
+                request_confirmation=request_confirmation,
             )
             await gateway.start()
             gateway.start_refresh()

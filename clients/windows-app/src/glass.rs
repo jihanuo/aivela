@@ -162,6 +162,19 @@ pub fn choose_material(
             _ => GlassKind::Tint,
         };
     }
+    // Real-desktop check (Windows 11 26300, WebView2 159): both DWM system
+    // backdrop (DWMWA_SYSTEMBACKDROP_TYPE acrylic/mica) and the legacy accent
+    // policy ignore SetWindowRgn and paint the whole HWND rectangle, turning
+    // the transparent padding around the floating pill/cards into a fog slab.
+    // Per the V2-UI guide, shaped floating surfaces therefore stay on the
+    // readable foreground tint/solid fallback; only the opaque Settings/History
+    // window uses native Mica/Acrylic.
+    if surface != SurfaceKind::Settings {
+        return match preference {
+            GlassMaterial::Solid => GlassKind::SolidFallback,
+            _ => GlassKind::Tint,
+        };
+    }
     match preference {
         GlassMaterial::Solid => GlassKind::SolidFallback,
         GlassMaterial::Tint => GlassKind::Tint,
@@ -181,24 +194,13 @@ pub fn choose_material(
                 GlassKind::Tint
             }
         }
-        GlassMaterial::Auto => match surface {
-            SurfaceKind::Overlay => GlassKind::None,
-            SurfaceKind::Confirm => GlassKind::Tint,
-            SurfaceKind::Settings => {
-                if os_build >= BUILD_SYSTEM_BACKDROP {
-                    GlassKind::Mica
-                } else {
-                    GlassKind::Tint
-                }
+        GlassMaterial::Auto => {
+            if os_build >= BUILD_SYSTEM_BACKDROP {
+                GlassKind::Mica
+            } else {
+                GlassKind::Tint
             }
-            _ => {
-                if os_build >= BUILD_LEGACY_ACRYLIC {
-                    GlassKind::Acrylic
-                } else {
-                    GlassKind::Tint
-                }
-            }
-        },
+        }
     }
 }
 
@@ -216,20 +218,74 @@ pub fn css_material(preference: GlassMaterial, surface: SurfaceKind) -> &'static
     kind.css()
 }
 
+static APPLIED_KIND: std::sync::OnceLock<std::sync::Mutex<[Option<GlassKind>; 7]>> =
+    std::sync::OnceLock::new();
+
+fn surface_idx(surface: SurfaceKind) -> usize {
+    match surface {
+        SurfaceKind::Icon => 0,
+        SurfaceKind::Input => 1,
+        SurfaceKind::Task => 2,
+        SurfaceKind::Card => 3,
+        SurfaceKind::Settings => 4,
+        SurfaceKind::Confirm => 5,
+        SurfaceKind::Overlay => 6,
+    }
+}
+
+fn set_applied(surface: SurfaceKind, kind: GlassKind) {
+    let slot = APPLIED_KIND.get_or_init(|| std::sync::Mutex::new([None; 7]));
+    if let Ok(mut guard) = slot.lock() {
+        guard[surface_idx(surface)] = Some(kind);
+    }
+}
+
+/// The material actually in effect on a surface (as applied by
+/// `configure_material`; downgrades included), for the snapshot CSS attribute.
+/// Falls back to the pure choice before the first apply.
+pub fn effective_css(preference: GlassMaterial, surface: SurfaceKind) -> &'static str {
+    let slot = APPLIED_KIND.get_or_init(|| std::sync::Mutex::new([None; 7]));
+    if let Ok(guard) = slot.lock()
+        && let Some(kind) = guard[surface_idx(surface)]
+    {
+        return kind.css();
+    }
+    css_material(preference, surface)
+}
+
 // ------------------------------------------------------------------ platform
 
 #[cfg(windows)]
 fn os_build() -> u32 {
-    use windows::Win32::System::SystemInformation::{GetVersionExW, OSVERSIONINFOW};
-    let mut info = OSVERSIONINFOW {
-        dwOSVersionInfoSize: std::mem::size_of::<OSVERSIONINFOW>() as u32,
-        ..Default::default()
+    // GetVersionExW lies (or fails) without an application manifest on
+    // Windows 10/11, which used to make every acrylic/mica decision fall back
+    // to Tint. Read the documented CurrentBuildNumber value instead.
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let sub = windows::core::w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    let value = windows::core::w!("CurrentBuildNumber");
+    let mut buf = [0u16; 32];
+    let mut size = (buf.len() * std::mem::size_of::<u16>()) as u32;
+    // SAFETY: valid NUL-terminated names and a sized UTF-16 out buffer.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            sub,
+            value,
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
+            Some(&mut size),
+        )
     };
-    // SAFETY: `info` is a valid OSVERSIONINFOW with its size set.
-    match unsafe { GetVersionExW(&mut info) } {
-        Ok(()) => info.dwBuildNumber,
-        Err(_) => 0,
+    if status == ERROR_SUCCESS {
+        let len = (size as usize / std::mem::size_of::<u16>()).saturating_sub(1).min(buf.len());
+        let text = String::from_utf16_lossy(&buf[..len]);
+        if let Ok(build) = text.trim().parse::<u32>() {
+            return build;
+        }
     }
+    0
 }
 
 #[cfg(not(windows))]
@@ -241,7 +297,7 @@ fn os_build() -> u32 {
 fn system_transparency_enabled() -> bool {
     use windows::Win32::Foundation::ERROR_SUCCESS;
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-    let sub = windows::core::w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+    let sub = windows::core::w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
     let value = windows::core::w!("EnableTransparency");
     let mut data: u32 = 1;
     let mut size = std::mem::size_of::<u32>() as u32;
@@ -455,15 +511,19 @@ pub fn configure_material(
         system_transparency_enabled(),
         high_contrast_enabled(),
     );
-    #[cfg(windows)]
-    {
-        native::apply(window, wanted)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (window, surface);
-        wanted
-    }
+    let applied = {
+        #[cfg(windows)]
+        {
+            native::apply(window, wanted)
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (window, surface);
+            wanted
+        }
+    };
+    set_applied(surface, applied);
+    applied
 }
 
 #[cfg(not(windows))]
@@ -517,21 +577,35 @@ mod tests {
     }
 
     #[test]
-    fn windows_11_uses_backdrop_and_windows_10_uses_legacy_acrylic() {
+    fn floating_surfaces_fall_back_to_tint_and_settings_use_native_backdrop() {
+        // Padded floating surfaces must not get whole-window native backdrop.
         assert_eq!(
             choose_material(GlassMaterial::Auto, SurfaceKind::Input, 26100, true, false),
-            GlassKind::Acrylic
+            GlassKind::Tint
         );
+        assert_eq!(
+            choose_material(GlassMaterial::Acrylic, SurfaceKind::Card, 26100, true, false),
+            GlassKind::Tint
+        );
+        assert_eq!(
+            choose_material(GlassMaterial::Mica, SurfaceKind::Icon, 26100, true, false),
+            GlassKind::Tint
+        );
+        assert_eq!(
+            choose_material(GlassMaterial::Solid, SurfaceKind::Input, 26100, true, false),
+            GlassKind::SolidFallback
+        );
+        // Settings/History is an opaque window: native Mica/Acrylic is safe.
         assert_eq!(
             choose_material(GlassMaterial::Auto, SurfaceKind::Settings, 26100, true, false),
             GlassKind::Mica
         );
         assert_eq!(
-            choose_material(GlassMaterial::Acrylic, SurfaceKind::Card, 19045, true, false),
+            choose_material(GlassMaterial::Acrylic, SurfaceKind::Settings, 19045, true, false),
             GlassKind::Acrylic
         );
         assert_eq!(
-            choose_material(GlassMaterial::Acrylic, SurfaceKind::Card, 9200, true, false),
+            choose_material(GlassMaterial::Acrylic, SurfaceKind::Settings, 9200, true, false),
             GlassKind::Tint
         );
         assert_eq!(

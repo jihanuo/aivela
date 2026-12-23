@@ -653,6 +653,41 @@ class RuntimeHook:
 
         return authorize_write
 
+    def _make_request_confirmation(self, slot: _RuntimeSlot):
+        async def request_confirmation(request):
+            """Ask the owner UI through the existing trusted confirm.request /
+            confirm.reply path. The model never sees or answers this; the
+            gateway validates the one-time approval again under the lease."""
+            session = slot.session
+            if session is None or not callable(getattr(session, "request", None)):
+                return False
+            if not slot.active or self._active is not slot or slot.revocation_reason is not None:
+                return False
+            data = request if isinstance(request, dict) else {}
+            confirm_id = data.get("confirmation_id")
+            if not isinstance(confirm_id, str) or not confirm_id.startswith("cfl_"):
+                return False
+            summary = " ".join(str(data.get("summary") or "Allow this action?").split())[:200]
+            try:
+                timeout = float(data.get("timeout_s") or 60.0)
+            except (TypeError, ValueError):
+                timeout = 60.0
+            timeout = max(1.0, min(timeout, 120.0))
+            try:
+                answer = await session.request(
+                    confirm_id,
+                    "confirm.request",
+                    timeout,
+                    confirm_id=confirm_id,
+                    summary=summary,
+                    countdown_s=timeout,
+                )
+            except Exception:  # noqa: BLE001 - a failed prompt is never an approval
+                return False
+            return answer is True
+
+        return request_confirmation
+
     def _make_local_stop(self, slot: _RuntimeSlot):
         async def local_stop(task_id=None):
             """The real local gate: ``Session.call("stop")``. Safe while the
@@ -770,6 +805,53 @@ class RuntimeHook:
             session.task_submitter = submitter
         except Exception:  # noqa: BLE001 - native planner remains available
             log.warning("could not install the OpenCode task router on this session")
+
+    def _install_stop_wrapper(self, slot: _RuntimeSlot, runtime, session) -> None:
+        """Make the trusted local Stop/Esc path freeze the structured runtime.
+
+        Rust Stop sends ``computer.input.nack`` (scope escape); the brain's
+        Session handles it by calling ``session.stop()``. Wrapping that call
+        first freezes the gateway, cancels pending confirmations and stops
+        active structured tasks before the legacy stop runs. No second stop
+        path or IPC surface is introduced."""
+        if session is None or getattr(session, "_aivela_stop_wrapped", False):
+            return
+        orig_stop = getattr(session, "stop", None)
+        if not callable(orig_stop):
+            return
+
+        async def freeze() -> None:
+            cu = getattr(runtime, "computer_use", None)
+            if cu is not None:
+                try:
+                    if hasattr(cu, "emergency_stop"):
+                        cu.emergency_stop("stopped by the user")
+                except Exception:  # noqa: BLE001
+                    pass
+            controller = getattr(runtime, "controller", None)
+            if controller is None:
+                return
+            for task_id, state in list(getattr(controller, "states", {}).items()):
+                status = str(getattr(state, "status", ""))
+                if status in ("done", "failed", "cancelled", "stopped", "unknown"):
+                    continue
+                try:
+                    await controller.stop(task_id, local=False)
+                except Exception:  # noqa: BLE001 - freeze continues for other tasks
+                    pass
+
+        async def stop(notify=True):
+            await freeze()
+            try:
+                return await orig_stop(notify)
+            except TypeError:
+                return await orig_stop()
+
+        try:
+            session.stop = stop
+            session._aivela_stop_wrapped = True
+        except Exception:  # noqa: BLE001 - the legacy path still works
+            log.warning("could not install the structured stop wrapper")
 
     # ------------------------------------------------------------------ close
     async def _close_slot(self, slot: _RuntimeSlot, *, emit_stopped: bool, reason: str) -> None:
@@ -934,6 +1016,7 @@ class RuntimeHook:
                     live_backend=None,
                     computer_use_window_allowed=_window_filter_for(session),
                     authorize_write=authorize_write,
+                    request_confirmation=self._make_request_confirmation(slot),
                 )
                 slot.runtime = runtime
                 slot.holder.update(
@@ -959,6 +1042,15 @@ class RuntimeHook:
                     or getattr(session, "closed", False)
                 ):
                     raise RuntimeError("the owner session ended during startup")
+                self._install_stop_wrapper(slot, runtime, session)
+                try:
+                    computer_use = getattr(runtime, "computer_use", None)
+                    if computer_use is not None:
+                        session.window_dirty_hook = (
+                            lambda pid, gateway=computer_use: gateway.mark_windows_dirty(int(pid))
+                        )
+                except Exception:  # noqa: BLE001 - hints are an accelerator only
+                    pass
                 capabilities = _capabilities(runtime, task_control)
                 control = {
                     "host": "127.0.0.1",

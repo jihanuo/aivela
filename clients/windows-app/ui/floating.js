@@ -601,6 +601,47 @@
     if (!$('iconBtn').classList.contains('hidden')) return 60;
     return 252;
   }
+  /* Visible rounded rectangles for the native window region. Native DWM
+     acrylic/mica paints the whole window rectangle; clipping the HWND to the
+     visible pill/card shapes keeps the transparent padding (and the gaps
+     between cards) genuinely transparent instead of a fog slab. Coordinates
+     are CSS px relative to the viewport, scaled to physical px in Rust. */
+  function shapeOf(el) {
+    var r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    var cs = null;
+    try { cs = getComputedStyle(el); } catch (e) {}
+    var rad = cs ? parseFloat(cs.borderTopLeftRadius) : 0;
+    if (!isFinite(rad) || rad < 0) rad = 0;
+    return {
+      x: Math.round(r.left * 100) / 100,
+      y: Math.round(r.top * 100) / 100,
+      w: Math.round(r.width * 100) / 100,
+      h: Math.round(r.height * 100) / 100,
+      r: Math.round(rad * 100) / 100
+    };
+  }
+  function isShown(el) {
+    if (!el) return false;
+    if (el.classList.contains('hidden')) return false;
+    if (el.closest && el.closest('.hidden')) return false;
+    var cs = null;
+    try { cs = getComputedStyle(el); } catch (e) {}
+    return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden');
+  }
+  function collectShapes() {
+    var out = [];
+    var ids = INPUT_WINDOW
+      ? ['scopePop', 'inputForm']
+      : ['iconBtn', 'barPill', 'taskPill', 'taskPanel', 'resultCard', 'errorCard'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (!isShown(el)) continue;
+      var shape = shapeOf(el);
+      if (shape) out.push(shape);
+    }
+    return out;
+  }
   function syncSize() {
     if (!HOST) return;
     var root = INPUT_WINDOW ? $('view-quick') : $('pillRoot');
@@ -610,10 +651,11 @@
     var h = Math.ceil(root.offsetHeight || 0);
     if (w < 40 || h < 40) return;
     var scope = INPUT_WINDOW ? 'input' : 'primary';
-    var key = w + 'x' + h;
+    var regions = collectShapes();
+    var key = w + 'x' + h + '|' + JSON.stringify(regions);
     if (lastSize[scope] === key) return;
     lastSize[scope] = key;
-    send({ cmd: 'resize_pill', scope: scope, w: w, h: h });
+    send({ cmd: 'resize_pill', scope: scope, w: w, h: h, regions: regions });
   }
 
   function taskControl(kind) {

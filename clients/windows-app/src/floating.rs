@@ -298,6 +298,96 @@ fn make_frameless_popup(window: &Window) {
 #[cfg(not(windows))]
 fn make_frameless_popup(_window: &Window) {}
 
+/// One rounded rectangle in CSS px relative to the window's top-left corner.
+#[derive(Clone, Copy, Debug)]
+struct RegionShape {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    r: f64,
+}
+
+impl RegionShape {
+    fn from_json(v: &Value) -> Option<Self> {
+        let f = |k: &str| v.get(k).and_then(Value::as_f64);
+        let (x, y, w, h) = (f("x")?, f("y")?, f("w")?, f("h")?);
+        if !(x.is_finite() && y.is_finite() && w.is_finite() && h.is_finite()) || w < 1.0 || h < 1.0 {
+            return None;
+        }
+        let r = f("r").unwrap_or(0.0).max(0.0);
+        Some(Self {
+            x: x.max(0.0),
+            y: y.max(0.0),
+            w,
+            h,
+            r: if r.is_finite() { r } else { 0.0 },
+        })
+    }
+}
+
+#[cfg(windows)]
+fn apply_window_region(window: &Window, shapes: &[RegionShape]) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{
+        CombineRgn, CreateRoundRectRgn, DeleteObject, RGN_OR, SetWindowRgn,
+    };
+
+    let raw = window.hwnd();
+    if raw == 0 {
+        return;
+    }
+    let hwnd = HWND(raw as *mut core::ffi::c_void);
+    let scale = {
+        let s = window.scale_factor();
+        if s.is_finite() && s > 0.0 { s } else { 1.0 }
+    };
+    // Empty shapes reset to the full window rectangle.
+    let mut combined: Option<windows::Win32::Graphics::Gdi::HRGN> = None;
+    for shape in shapes {
+        let x = (shape.x * scale).round() as i32;
+        let y = (shape.y * scale).round() as i32;
+        let w = (shape.w * scale).round().max(1.0) as i32;
+        let h = (shape.h * scale).round().max(1.0) as i32;
+        let max_r = (w.min(h) as f64) / 2.0;
+        let r = (shape.r * scale).min(max_r).max(0.0).round() as i32;
+        // SAFETY: plain GDI region creation; the HRGN is owned until passed to
+        // SetWindowRgn (which takes ownership) or DeleteObject.
+        let part = unsafe { CreateRoundRectRgn(x, y, x + w + 1, y + h + 1, r * 2, r * 2) };
+        if part.0.is_null() {
+            continue;
+        }
+        match combined {
+            None => combined = Some(part),
+            Some(dst) => {
+                // SAFETY: both regions are valid; CombineRgn does not consume
+                // `part`, so we delete it after merging.
+                let _ = unsafe { CombineRgn(Some(dst), Some(part), None, RGN_OR) };
+                let _ = unsafe { DeleteObject(part.into()) };
+            }
+        }
+    }
+    // SAFETY: `combined` is either None (clear region) or a valid HRGN; after
+    // a successful SetWindowRgn the system owns the region.
+    unsafe {
+        match combined {
+            Some(region) => {
+                let rc = SetWindowRgn(hwnd, Some(region), true);
+                if rc == 0 {
+                    let _ = DeleteObject(region.into());
+                }
+            }
+            None => {
+                let _ = SetWindowRgn(hwnd, None, true);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn apply_window_region(_window: &Window, _shapes: &[RegionShape]) {}
+
 fn capture_escape_hatch() -> bool {
     std::env::var_os("FREEFALL_FLOATING_CAPTURABLE").is_some()
 }
@@ -513,6 +603,23 @@ impl Floating {
     /// Apply the user's material preference to the native windows (called at
     /// startup and whenever settings change, never per frame). The overlay is
     /// never given a material; a failed native call leaves the CSS fallback.
+    /// Clip the native window to the rounded shapes the UI reports (CSS px
+    /// relative to the window). Native DWM acrylic/mica covers the whole HWND
+    /// rectangle; a window region keeps the transparent padding and the gaps
+    /// between cards actually transparent (and click-through).
+    pub fn set_window_regions(&self, scope: &str, regions: &[Value]) {
+        let shapes: Vec<RegionShape> = regions.iter().filter_map(RegionShape::from_json).collect();
+        if scope == "input" {
+            if let Ok(guard) = self.quick.lock()
+                && let Some(q) = guard.as_ref()
+            {
+                apply_window_region(&q.window, &shapes);
+            }
+        } else {
+            apply_window_region(&self.window, &shapes);
+        }
+    }
+
     pub fn apply_material(&self, prefs: &crate::presentation_settings::PresentationSettings) {
         let pref = prefs.material;
         *lock(&self.glass_material) = pref;
