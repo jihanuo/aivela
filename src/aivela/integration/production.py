@@ -152,6 +152,9 @@ class _RuntimeSlot:
     secrets: list[str] = field(default_factory=list)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     failed: str | None = None
+    # Bounded FIFO of user tasks submitted while another task is active.
+    # Only one task per origin is ever started; the next starts on terminal.
+    queued: list[dict] = field(default_factory=list)
 
 
 def _flag(name: str) -> bool:
@@ -527,6 +530,7 @@ class RuntimeHook:
         self._generation = 0
         self._lock = asyncio.Lock()
         self._active: _RuntimeSlot | None = None
+        self._queue_seq = 0
 
     @property
     def generation(self) -> int:
@@ -714,6 +718,8 @@ class RuntimeHook:
         failed it reports the error and declines the task instead of letting
         the native planner run in OpenCode mode."""
 
+        slot.holder["structured"] = bool(structured)
+
         async def fail_task(sess, text, message: str) -> dict:
             try:
                 await sess.emit("error", code="task_failed", message=message)
@@ -783,6 +789,28 @@ class RuntimeHook:
                     "origin": "user" if user else "model",
                     "progress": message,
                 }
+            # R2/R3: one serialized write queue per origin. A second real task
+            # waits in a bounded FIFO and starts only when the active task
+            # reaches a terminal state; progress queries above never queue.
+            if active is not None:
+                if len(slot.queued) >= 4:
+                    return await fail_task(sess, text, "Task queue is full (4 tasks already queued).")
+                self._queue_seq += 1
+                qid = f"q_{self._queue_seq:03d}"
+                slot.queued.append({
+                    "queue_id": qid,
+                    "text": text,
+                    "mode": mode,
+                    "user": user,
+                })
+                return {
+                    "task_id": qid,
+                    "state": "queued",
+                    "title": text[:120],
+                    "origin": "user" if user else "model",
+                    "queued_behind": active,
+                    "queue_position": len(slot.queued),
+                }
             target = getattr(sess, "target_app", None) or ""
             prompt = desktop_prompt(
                 text,
@@ -807,6 +835,76 @@ class RuntimeHook:
         except Exception:  # noqa: BLE001 - native planner remains available
             log.warning("could not install the OpenCode task router on this session")
 
+    def _install_queue_drain(self, slot: _RuntimeSlot, runtime, session) -> None:
+        """Start queued tasks when the active task reaches a terminal state."""
+        controller = getattr(runtime, "controller", None) if runtime is not None else None
+        if controller is None or getattr(controller, "_aivela_queue_hooked", False):
+            return
+        original = getattr(controller, "on_terminal", None)
+
+        def on_terminal(task_id):
+            try:
+                if callable(original):
+                    original(task_id)
+            except Exception:  # noqa: BLE001 - cleanup must not block the next queued task
+                log.warning("terminal cleanup failed for %s", task_id)
+            if not slot.active or self._active is not slot or slot.revocation_reason is not None:
+                return
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            loop.create_task(self._drain_task_queue(slot), name=f"aivela-queue-drain-{slot.generation}")
+
+        controller.on_terminal = on_terminal
+        controller._aivela_queue_hooked = True
+
+    async def _drain_task_queue(self, slot: _RuntimeSlot) -> None:
+        """Start the next queued task once no active task remains."""
+        while True:
+            if not slot.active or self._active is not slot or slot.revocation_reason is not None or slot.failed:
+                slot.queued.clear()
+                return
+            runtime = slot.runtime
+            controller = getattr(runtime, "controller", None) if runtime is not None else None
+            session = slot.session
+            if controller is None or session is None or getattr(session, "closed", False):
+                return
+            states = getattr(controller, "states", {}) or {}
+            if any(getattr(state, "status", "") in _ACTIVE_CONTROL for state in states.values()):
+                return
+            if not slot.queued:
+                return
+            item = slot.queued.pop(0)
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            target = getattr(session, "target_app", None) or ""
+            prompt = desktop_prompt(
+                text,
+                mode=item.get("mode") or getattr(session, "mode", ""),
+                target=target if isinstance(target, str) else "",
+                structured=bool(slot.holder.get("structured")),
+            )
+            try:
+                await controller.start(prompt, title=text)
+            except Exception as exc:  # noqa: BLE001 - one failed queued task must not wedge the queue
+                message = " ".join(str(exc).split())[:200] or type(exc).__name__
+                try:
+                    await session.emit("error", code="task_failed", message=message)
+                    await session.emit(
+                        "task.updated",
+                        task_id=0,
+                        state="stopped",
+                        title=text[:120],
+                        notes=[message],
+                        origin="user" if item.get("user") else "model",
+                    )
+                except Exception:  # noqa: BLE001 - session may be closing
+                    pass
+                continue
+            return
+
     def _install_stop_wrapper(self, slot: _RuntimeSlot, runtime, session) -> None:
         """Make the trusted local Stop/Esc path freeze the structured runtime.
 
@@ -822,6 +920,10 @@ class RuntimeHook:
             return
 
         async def freeze() -> None:
+            try:
+                slot.queued.clear()
+            except Exception:  # noqa: BLE001
+                pass
             cu = getattr(runtime, "computer_use", None)
             if cu is not None:
                 try:
@@ -1044,6 +1146,7 @@ class RuntimeHook:
                 ):
                     raise RuntimeError("the owner session ended during startup")
                 self._install_stop_wrapper(slot, runtime, session)
+                self._install_queue_drain(slot, runtime, session)
                 try:
                     computer_use = getattr(runtime, "computer_use", None)
                     if computer_use is not None:
