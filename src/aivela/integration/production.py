@@ -882,6 +882,53 @@ class RuntimeHook:
                         "intent": op,
                         "revision": result.get("revision") if isinstance(result, dict) else revision,
                     }
+            # V3: natural-language live collaboration while a task is active.
+            # Explicit fast-path controls/progress above stay authoritative; this
+            # adds broader status/revise/clarify handling without queueing it as
+            # a second task or waiting for OpenCode.
+            if active is not None and active_state is not None:
+                try:
+                    from .live_coordinator import LiveCoordinator, classify_intent
+
+                    active_list = []
+                    for tid, st in list(getattr(controller, "states", {}).items()):
+                        status = str(getattr(st, "status", "") or "")
+                        if status in _ACTIVE_CONTROL:
+                            active_list.append({
+                                "task_id": str(tid),
+                                "status": status,
+                                "revision": int(getattr(st, "revision", 0) or 0),
+                                "title": str(getattr(st, "title", "") or ""),
+                            })
+                    live_intent = classify_intent(text, active_list)
+                    if live_intent.kind in ("query_status", "revise_task", "pause", "resume", "cancel", "clarify", "answer"):
+                        task_control = getattr(runtime, "task_control", None)
+                        coordinator = LiveCoordinator(controller=controller, task_control=task_control)
+
+                        async def _say_reply(message: str) -> None:
+                            try:
+                                await sess.emit("say", text=message)
+                            except Exception:  # noqa: BLE001
+                                pass
+
+                        outcome = await coordinator.handle_intent(live_intent, sess, reply_cb=_say_reply)
+                        out_state = str(getattr(controller.states.get(active), "status", active_state.status))
+                        result = {
+                            "task_id": outcome.get("task_id") or active,
+                            "state": outcome.get("phase") or out_state,
+                            "title": text[:120],
+                            "origin": "user" if user else "model",
+                            "intent": live_intent.kind,
+                        }
+                        if outcome.get("reply"):
+                            result["progress"] = outcome["reply"]
+                        if outcome.get("revision") is not None:
+                            result["revision"] = outcome["revision"]
+                        if outcome.get("error"):
+                            result["error"] = outcome["error"]
+                        return result
+                except Exception:  # noqa: BLE001 - live routing must not break the queue path
+                    log.warning("v3 live intent routing failed", exc_info=True)
             # R2/R3: one serialized write queue per origin. A second real task
             # waits in a bounded FIFO and starts only when the active task
             # reaches a terminal state; progress queries above never queue.

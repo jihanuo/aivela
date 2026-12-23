@@ -1,0 +1,19 @@
+metric,value,unit,status,notes
+audio_first_partial,not_measured,ms,not_measured,Requires real local streaming ASR/model + microphone/replay benchmark; no estimate reported
+speech_end,not_measured,ms,not_measured,Real hardware/device timing not captured in this round
+intent_ready,not_measured,ms,not_measured,Deterministic rule classifier only; no model latency measurement
+task_submitted,not_measured,ms,not_measured,Real OpenCode/DeepSeek submission not run in this round
+first_observation,not_measured,ms,not_measured,Real Cua/Office observation not recorded this round
+first_dispatch,not_measured,ms,not_measured,Real native dispatch not recorded this round
+first_verified,not_measured,ms,not_measured,Real verification not recorded this round
+overlay_painted,not_measured,ms,not_measured,No new live overlay paint benchmark this round
+tts_first_audio,not_measured,ms,not_measured,No TTS synthesis/playback in this round
+stop_requested,not_measured,ms,not_measured,Real stop-to-dispatch-fence latency not measured; fence behavior covered by unit test
+dispatch_fenced,pass,status,verified_unit,V3 final dispatch fence test blocks driver.invoke after cancellation during presentation await
+model_calls,0,calls,measured,This round ran deterministic classifier/replay tests only; no paid model calls
+input_tokens,not_measured,tokens,not_measured,No model call made
+output_tokens,not_measured,tokens,not_measured,No model call made
+image_blocks,0,count,verified_unit,Structured gateway and V3 tests use structured fake data; no screenshot path invoked
+tool_calls,0,calls,measured,No real tool/model run; fake driver calls only in unit tests
+idle_working_set,not_measured,MB,not_measured,Need same-machine V2.2 vs V3 client measurement
+cpu_ram_gpu,not_measured,metric,not_measured,Not captured this round

@@ -1094,6 +1094,7 @@ class TaskControlServer:
                     label=request.get("label"),
                     follow=bool(request.get("follow", False)),
                     ttl_ms=request.get("ttl_ms"),
+                    response_id=request.get("response_id"),
                 )
             if op == "desktop_browser_open":
                 return await gateway.browser_open(ctx, url=request.get("url") or "")

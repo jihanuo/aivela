@@ -67,7 +67,7 @@ STRUCTURED_TOOL_KEYS = {
     "desktop_subscribe": frozenset({"entity_id", "fields", "ttl_ms"}),
     "desktop_batch": frozenset({"actions", "stop_on_failure"}),
     "desktop_annotate": frozenset(
-        {"op", "annotation_id", "entity_id", "kind", "style", "label", "follow", "ttl_ms"}
+        {"op", "annotation_id", "entity_id", "kind", "style", "label", "follow", "ttl_ms", "response_id"}
     ),
     "desktop_browser_open": frozenset({"url"}),
 }

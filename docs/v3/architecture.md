@@ -1,0 +1,55 @@
+# Aivela V3 — Real-time Desktop Collaboration architecture (implementation record)
+
+Baseline: Aivela v0.1.0-dev-preview (`dev` @ `bc67e33`) + this V3 development round (2026-12-24).
+This file maps the V3 guide onto the existing runtime. It is an implementation record, not a claim that every V3 scenario has passed real-device acceptance.
+
+## Mapping to the existing runtime
+
+| V3 layer | Implemented / reused | Status |
+|---|---|---|
+| Audio capture / VAD / STT protocol | Existing `freefall.audio.sources`, `EnergyVAD`, `STT` protocol, `clean_transcript`, `is_stop`; new `freefall.audio.streaming` wraps them for continuous sessions | Implemented |
+| Streaming voice events | `StreamingVoicePipeline` → `SpeechEvent` (versioned/sequenced) → `SpeechEventBus`; `BoundedAudioIngress`, `ReplayAsr`, `SttAdapter`, `PlaybackController`, `EchoGuard`, `ContinuousVoiceSession` | Implemented (WAV replay/unit; real mic + local streaming ASR not enabled) |
+| LiveAgent / OpenCode collaboration | Existing `TaskController`, `TaskControlServer`, production submitter, OpenCode backend; new `aivela.integration.live_coordinator` (`LiveIntent`, `parse_model_intent`, `classify_intent`, `LiveCoordinator`) | Implemented (deterministic + schema path; no model classifier/real DeepSeek run in this round) |
+| Task control / trust | Existing `ActiveWriteBindings`, `TaskControlServer` revisions, `TaskJournal`; new final dispatch fence in `ComputerUseGateway.act` and response-generation invalidation | Implemented + unit tested |
+| Context / Registry | Existing `DesktopRegistry`, `RefreshCoordinator`, `EntityFollow`, `PresentationHub`; new `freefall.computer_use.context.ContextProjection` + `Observation` + `project_bounds` | Implemented as a projection/resolver module (not yet fed from the live WinEvent/Office adapters) |
+| In-place feedback | Existing `desktop_annotate`, `PresentationHub`, overlay; new `response_id` on annotations and `PresentationHub.invalidate_response()` | Implemented (backend + presentation tests) |
+| Drivers | Existing Cua Driver adapter (external `cua-driver` 0.82.1), managed Playwright BrowserAdapter, `HybridDriver` | Reused; WP4 probe recorded in `docs/v3/reuse-probe.json`; real-domain browser policy and Office COM executors not implemented in this round |
+| Resource scheduling | New `freefall.computer_use.resources.ResourceScheduler` + `derive_action_resources` | Implemented as scheduler foundation + tests; production queue remains serialized (parallel multi-task execution not enabled) |
+| Client UI | Existing Rust/Wry floating UI with running+listening state (V2.2); no new live transcript/voice UI wiring in this round | Unchanged |
+| Website / marketing | No new V3 capability claims published | Unchanged |
+
+## Data flow (implemented core)
+
+```text
+WAV replay / capture callback
+  -> BoundedAudioIngress (bounded; overflow resets utterance + emits error)
+  -> StreamingVoicePipeline (EnergyVAD + ASR adapter)
+       -> SpeechEvent(speech_started / partial / stable / final / speech_ended / error)
+       -> SpeechEventBus (partial coalescing; final/ended never dropped)
+       -> IncrementalPolicy (partial=display only; stable=read-only prep; final=task, still gated)
+       -> LiveCoordinator.handle_speech_event
+            -> classify_intent (deterministic fast path, EN/zh-CN)
+            -> LiveCoordinator.handle_intent
+                 -> TaskControlServer._control("update"/"pause"/"resume"/"cancel") [trusted revision]
+                 -> submit callback -> existing production task queue / OpenCode
+       -> PlaybackController (cancel generation; EchoGuard half-duplex by default)
+```
+
+## Trust and safety boundaries retained
+
+- A `final` transcript is **not** authorization. Pause/resume/revise/cancel go through the existing `TaskControlServer` revision checks; writes still go through `authorize_write`, one-time confirmations and the machine lease.
+- The model-facing intent JSON is schema-validated (`parse_model_intent`); `task_id`/`expected_revision` only select among trusted active tasks. Unknown tasks, stale revisions and untrusted sessions are refused, never silently retargeted.
+- Multi-task references without an explicit target ask for clarification; they never default to the most recent task.
+- `ComputerUseGateway.act` now performs a **final dispatch fence** after journal preparation and presentation awaits, immediately before `driver.invoke`. If authorization/attempt/scope/stop state changed during those awaits, the action is refused and no native call is made; the journal records the refusal.
+- `ContextProjection` keeps source/version/validity per observation and refuses to resolve stale, invalidated, hidden or revision-mismatched targets; coordinate spaces are explicit and never mixed without a transform.
+- Half-duplex echo guard is the default because no real AEC is wired: microphone chunks during TTS playback are dropped instead of risking self-trigger. Full-duplex barge-in is supported when a capable audio path/AEC is provided.
+
+## Not done in this round (explicit gaps)
+
+- Real microphone capture, real local streaming ASR model (sherpa-onnx not installed), TTS synthesis/playback with AEC (SAPI existing push-to-talk path is separate).
+- Real OpenCode/DeepSeek end-to-end runs for V301–V305, V307–V313, V315; no paid API usage was forced.
+- Real authorized-domain browser policy, tab/document binding, download/upload gating; Office COM executors (probe shows Excel/Word ProgIDs exist, but no COM STA worker was added).
+- Wiring `ContextProjection` from live WinEvents/Office/browser adapters and live Agent annotations with `response_id` into the overlay UI.
+- Wiring `ResourceScheduler` into parallel independent OpenCode sessions (P1 Stage C); unknown resources remain conservatively serialized in the module's policy.
+- Freefall Windows sync: shared modules/tests synced in Freefall dev @ a3ac02d; Aivela-only live coordinator and production routing not synced (Freefall has no `aivela` package); full parity review remains.
+- New website claims for V3 features (intentionally withheld until real acceptance evidence exists; see `docs/v3/website-claims.md`).
