@@ -26,7 +26,7 @@
     en: {
       ask: 'Ask Aivie…',
       listening: 'Listening… release to speak',
-      live: 'Live',
+      live: 'Live', send: 'Send', holdToTalk: 'Hold to talk',
       liveListening: 'Live · listening',
       fullScreen: 'Full screen',
       app: 'App',
@@ -70,7 +70,7 @@
     'zh-CN': {
       ask: '问问 Aivie…',
       listening: '正在聆听… 松开快捷键结束',
-      live: '实时语音',
+      live: '实时语音', send: '发送', holdToTalk: '按住说话',
       liveListening: '实时语音 · 聆听中',
       fullScreen: '全屏',
       app: '应用',
@@ -207,7 +207,9 @@
     var form = $('inputForm');
     if (form) form.setAttribute('aria-label', tf('ask'));
     var sendBtn = $('q-send');
-    if (sendBtn) sendBtn.setAttribute('aria-label', tf('ask') ? 'Send' : 'Send');
+    if (sendBtn) sendBtn.setAttribute('aria-label', tf('send'));
+    var micBtn = $('q-mic');
+    if (micBtn) micBtn.setAttribute('aria-label', tf('holdToTalk'));
     ['tpClose', 'rcClose', 'ecClose'].forEach(function (id) {
       var el = $(id);
       if (el) el.textContent = tf('close');
@@ -669,6 +671,7 @@
 
   function render() {
     applyTheme();
+    translateChromeTexts();
     if (INPUT_WINDOW) renderInput();
     else renderPrimary();
   }

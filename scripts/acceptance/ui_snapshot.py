@@ -93,6 +93,25 @@ async def eval_js(ws, expr, ident):
             return res.get("value")
 
 
+async def ax_names_roles(ws, ident: int, roles: tuple[str, ...] = ("button", "textbox", "dialog", "status")):
+    """Read the real Chromium accessibility tree (the data OS screen readers use)."""
+    await ws.send(json.dumps({"id": ident, "method": "Accessibility.getFullAXTree"}))
+    while True:
+        m = json.loads(await ws.recv())
+        if m.get("id") == ident:
+            break
+    nodes = m.get("result", {}).get("nodes", [])
+    out = []
+    for n in nodes:
+        if n.get("ignored"):
+            continue
+        role = (n.get("role") or {}).get("value")
+        name = (n.get("name") or {}).get("value") or ""
+        if role in roles:
+            out.append((role, name))
+    return out
+
+
 async def shot(ws, name: str, ident: int):
     await ws.send(json.dumps({"id": ident, "method": "Page.captureScreenshot", "params": {"format": "png"}}))
     while True:
@@ -244,6 +263,8 @@ async def main_checks(tmp: pathlib.Path):
         # Brand mark on the manager window (used by setup/settings).
         m = json.loads(await eval_js(mgr, "JSON.stringify({mask:getComputedStyle(document.querySelector('.tb-brand .brand-mark'),'::after').webkitMaskImage})", 111))
         assert "M32.71 10.39" in m["mask"], m
+        ax = await ax_names_roles(prim, 113)
+        assert ("button", "Ask Aivie…") in ax, f"floating bar button missing accessible name: {ax}"
         await shot(prim, "v2-bar.png", 112)
 
         # 2. Synthetic Task Run states (synthetic UI state; the backend contract
@@ -258,6 +279,8 @@ async def main_checks(tmp: pathlib.Path):
           w: innerWidth, h: innerHeight
         })""", 121))
         assert run["title"] == "Type hello in Notepad" and not run["hidden"], run
+        ax_run = await ax_names_roles(prim, 1211)
+        assert ("button", "Pause") in ax_run and ("button", "Stop") in ax_run, f"task controls missing accessible names: {ax_run}"
         assert "2 / 3" in run["sub"], run
         assert run["w"] <= 420, run
         await shot(prim, "v2-running.png", 122)
@@ -306,6 +329,8 @@ async def main_checks(tmp: pathlib.Path):
           w: innerWidth, h: innerHeight
         })""", 141))
         assert q["ph"] == "Ask Aivie…" and q["disabled"] is True, q
+        ax_q = await ax_names_roles(quick, 1411, roles=("textbox", "button"))
+        assert any(role == "textbox" and name == q["ph"] for role, name in ax_q), f"quick input textbox accessible name does not match the visible language: {ax_q} vs {q['ph']}"
         assert q["w"] <= 580 and q["h"] <= 100, q
         await shot(quick, "v2-input.png", 142)
         await eval_js(quick, "document.getElementById('q-input').value='open Notepad'; document.getElementById('q-input').dispatchEvent(new Event('input')); true", 143)
@@ -346,6 +371,12 @@ async def main_checks(tmp: pathlib.Path):
         })""", 162))
         assert settings["tabs"] == ["general", "model", "voice", "apps", "history", "advanced"], settings
         assert settings["active"] == "general" and settings["entry"] == 3 and settings["entryOn"] == "bar", settings
+        autoq = json.loads(await eval_js(mgr, "JSON.stringify({has: !!document.getElementById('stAutoQuiet'), checked: document.getElementById('stAutoQuiet') && document.getElementById('stAutoQuiet').checked, label: (document.querySelector('#stAutoQuiet') && document.querySelector('#stAutoQuiet').closest('.switch-row') || {}).innerText || ''})", 1621))
+        assert autoq["has"] and autoq["checked"] is True and "full-screen" in autoq["label"], autoq
+        await eval_js(mgr, "document.getElementById('stAutoQuiet').click(); true", 1622)
+        assert await wait_js(mgr, "S.settings.auto_quiet_fullscreen === false", 5.0, 1623), "auto quiet toggle did not persist"
+        await eval_js(mgr, "document.getElementById('stAutoQuiet').click(); true", 1624)
+        assert await wait_js(mgr, "S.settings.auto_quiet_fullscreen === true", 5.0, 1625), "auto quiet toggle did not restore"
         await shot(mgr, "v2-settings.png", 163)
         # Entry style choice persists through Rust and switches the floating
         # window between the input bar and the compact icon.

@@ -1811,7 +1811,8 @@ fn main() {
                                     let is_action = value.get("category").and_then(Value::as_str) == Some("action");
                                     let quiet_action = is_action
                                         && (feedback_mode == "quiet"
-                                            || (state.settings.auto_quiet_fullscreen && foreground_fullscreen_other()));
+                                            || (state.settings.auto_quiet_fullscreen
+                                                && (foreground_fullscreen_other() || focus_or_presentation_quiet())));
                                     if !quiet_action {
                                         fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
                                         if let Some(obj) = value.as_object_mut() {
@@ -2565,6 +2566,25 @@ fn covers_monitor(window: (i32, i32, i32, i32), monitor: (i32, i32, i32, i32)) -
     wl <= ml + 2 && wt <= mt + 2 && wr >= mr - 2 && wb >= mb - 2
 }
 
+/// SHQueryUserNotificationState values that mean "do not interrupt": locked /
+/// not present, full-screen busy, D3D exclusive fullscreen, presentation mode
+/// or Windows Focus Assist / quiet hours. Pure for unit tests.
+fn notification_state_quiets(state: i32) -> bool {
+    matches!(state, 1 | 2 | 3 | 4 | 6)
+}
+
+#[cfg(windows)]
+fn focus_or_presentation_quiet() -> bool {
+    use windows::Win32::UI::Shell::SHQueryUserNotificationState;
+    // SAFETY: no arguments; the Shell API reports the current session state.
+    unsafe { SHQueryUserNotificationState().map(|s| notification_state_quiets(s.0)).unwrap_or(false) }
+}
+
+#[cfg(not(windows))]
+fn focus_or_presentation_quiet() -> bool {
+    false
+}
+
 /// Whether the foreground window belongs to another process and covers its
 /// monitor completely. Shell/desktop windows never count. Best-effort: if
 /// Win32 fails, return false (the user can also disable auto-quiet).
@@ -2927,6 +2947,13 @@ mod tests {
         assert!(covers_monitor((-1, 0, 1920, 1080), (0, 0, 1920, 1080)));
         assert!(!covers_monitor((0, 0, 1920, 1040), (0, 0, 1920, 1080)));
         assert!(!covers_monitor((0, 0, 1280, 720), (0, 0, 1920, 1080)));
+        assert!(notification_state_quiets(1)); // QUNS_NOT_PRESENT / locked
+        assert!(notification_state_quiets(2)); // QUNS_BUSY
+        assert!(notification_state_quiets(3)); // QUNS_RUNNING_D3D_FULL_SCREEN
+        assert!(notification_state_quiets(4)); // QUNS_PRESENTATION_MODE
+        assert!(notification_state_quiets(6)); // QUNS_QUIET_TIME (Focus Assist)
+        assert!(!notification_state_quiets(5)); // QUNS_ACCEPTS_NOTIFICATIONS
+        assert!(!notification_state_quiets(7)); // QUNS_APP
         let mut s = Settings::default();
         s.backend = "native".into();
         assert!(s.auto_quiet_fullscreen);
