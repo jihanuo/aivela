@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-23",
+  "promo": {
+    "file": "assets/promo/aivela-v22-promo.mp4",
+    "size_bytes": 16455080,
+    "poster": "assets/promo/aivela-v22-poster.jpg",
+    "poster_size_bytes": 388233,
+    "duration_s": 72.04,
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fps": 24,
+    "video": "H.264 High@4.1, yuv420p (tv, bt709)",
+    "audio": "AAC LC 44.1 kHz stereo",
+    "narration": "Chinese neural TTS (zh-CN-XiaoxiaoNeural), burned-in Chinese captions",
+    "music_sfx": "synthesized dark synth pad / arpeggio / sub pulse and interface tones",
+    "visual_sources": "Real Aivela V2.2 UI assets: dark floating bar, quick input, running, running+listening, panel, result; light Chinese confirmation card and settings baseline. Synthetic desktop/document/browser-fixture/queue backdrops; illustrative motion.",
+    "no_raw_desktop_recording": true
+  },
+  "website": {
+    "checked_with": "headless Microsoft Edge + Playwright 1.56.0 over local HTTP server",
+    "combos": [
+      "en 1440 dark",
+      "zh 1440 dark",
+      "en 768 dark",
+      "zh 768 dark",
+      "en 360 dark",
+      "zh 360 dark"
+    ],
+    "result": "PASS: 0 horizontal overflow, 0 broken images, 0 missing in-page anchors, 0 wide elements, 0 console warnings/errors, 0 page errors; all reveals visible after forced reveal/scroll",
+    "video_check": "poster and MP4 load; duration 72.041667s; videoWidth 1920; videoHeight 1080; muted play test advances currentTime; no media error",
+    "interactions": "theme toggle dark -> light -> dark; hero stage tab work; film anchor scroll lands at 78px below sticky header; mobile nav open/Escape close; light theme at 360px no overflow",
+    "screenshots": "temporary only: D:\tools\u0007ivela-v22-tech-shots (not committed)"
+  },
+  "scope": "Film and site follow docs/website-claims.md; partially concept-rendered; verified labels reference Aivela V2.2 real-device evidence only."
+}

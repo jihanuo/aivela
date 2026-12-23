@@ -4,7 +4,7 @@
 
 **Your computer, working with you.** Aivela is an advanced Computer Use Agent for Windows, open source under MIT. **Aivie** is the assistant inside Aivela: it understands your workspace, reads content, and takes action across supported apps.
 
-🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [中文 README](README.zh-CN.md) · [Website claims &amp; evidence](docs/website-claims.md)
+🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [Product film](https://jihanuo.github.io/aivela/#film) · [中文 README](README.zh-CN.md) · [Website claims &amp; evidence](docs/website-claims.md)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT License">

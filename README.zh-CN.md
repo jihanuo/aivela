@@ -4,7 +4,7 @@
 
 **让电脑，跟上你的想法。** Aivela 是面向 Windows 的开源高级 Computer Use Agent。**Aivie** 是 Aivela 里的助手：理解你正在使用的应用，读取内容、操作界面，帮你完成手头的工作。
 
-🌐 **官网：** <https://jihanuo.github.io/aivela/zh/> · [English](README.md) · [网站能力声明与证据](docs/website-claims.md)
+🌐 **官网：** <https://jihanuo.github.io/aivela/zh/> · [产品宣传片](https://jihanuo.github.io/aivela/zh/#film) · [English](README.md) · [网站能力声明与证据](docs/website-claims.md)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT 许可证">
