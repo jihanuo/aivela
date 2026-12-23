@@ -134,6 +134,7 @@ function generalPaneHtml(s, ds) {
         <option value="guided"${ds.feedback_mode === 'guided' ? ' selected' : ''}>${esc(t('set.feedbackGuided'))}</option>
       </select>
     </div>
+    ${switchRow('stAutoQuiet', t('set.autoQuiet'), t('set.autoQuietDesc'), ds.auto_quiet_fullscreen !== false)}
     ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
     <div class="hint-box">${esc(t('set.general.hintBox'))}</div>`;
 }
@@ -279,6 +280,7 @@ function wirePane(tab, mount) {
       renderActivePane();
     });
     $('stReduced').addEventListener('change', () => { saveSettings({ close: false }); });
+    $('stAutoQuiet').addEventListener('change', () => { saveSettings({ close: false }); });
     $('stHotkey').addEventListener('change', () => saveSettings({ close: false }));
     $('stAutoHide').addEventListener('change', () => saveSettings({ close: false }));
   } else if (tab === 'model') {
@@ -377,6 +379,7 @@ function collectSettings() {
     reduced_motion: chk('stReduced', ds.reduced_motion),
     material: val('stMaterial', ds.material || 'auto'),
     feedback_mode: val('stFeedback', ds.feedback_mode || 'collaborative'),
+    auto_quiet_fullscreen: chk('stAutoQuiet', ds.auto_quiet_fullscreen !== false),
     mode: modeChoice,
     private_app: privateChoice,
   };

@@ -64,6 +64,7 @@ DESKTOP_OPS = (
     "desktop_subscribe",
     "desktop_batch",
     "desktop_annotate",
+    "desktop_browser_open",
 )
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
@@ -1014,7 +1015,7 @@ class TaskControlServer:
         binding = self.bindings.binding(origin) if self.bindings is not None else None
         if binding is None:
             raise NoActiveTask("no active task is bound to this session")
-        if op in ("desktop_act", "desktop_batch") and binding.frozen:
+        if op in ("desktop_act", "desktop_batch", "desktop_browser_open") and binding.frozen:
             raise ActionRefused("this task attempt is frozen; writes are not permitted")
         from freefall.computer_use.contracts import ComputerUseError
         from freefall.computer_use.gateway import TaskContext
@@ -1094,6 +1095,8 @@ class TaskControlServer:
                     follow=bool(request.get("follow", False)),
                     ttl_ms=request.get("ttl_ms"),
                 )
+            if op == "desktop_browser_open":
+                return await gateway.browser_open(ctx, url=request.get("url") or "")
             raise PermissionDenied(f"unknown desktop op {op!r}")
         except ComputerUseError as exc:
             raise ActionRefused(str(exc)[:200]) from exc

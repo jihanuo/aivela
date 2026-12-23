@@ -84,6 +84,7 @@ Available tools (all on the `aivela-desktop` MCP server):
 - aivela-desktop_desktop_subscribe: keep an entity's state fresh for the task.
 - aivela-desktop_desktop_annotate: point at a real entity with a short plain-text note (outline, highlight, pointer, arrow, text, region; optional follow). Guidance only, never confirmation or action.
 - aivela-desktop_desktop_batch: up to 8 verified actions in order with optional requires preconditions.
+- aivela-desktop_desktop_browser_open: open a localhost/127.0.0.1 test page in a managed, isolated browser profile (never the personal browser). Then use desktop_list/desktop_observe/desktop_act on the Managed Browser window exactly like other windows; submit buttons require confirmation.
 - aivela-desktop_freefall_stop: stop the current task in an emergency.
 
 Rules:

@@ -211,6 +211,10 @@ pub struct Settings {
     pub material: String,
     /// V2-UI: action feedback density ("quiet", "collaborative", "guided").
     pub feedback_mode: String,
+    /// V2-UI: automatically reduce per-action overlay feedback while another
+    /// app is fullscreen (presentation/presentation/video). Risk confirmations
+    /// and Stop are never reduced. Can be turned off when detection is wrong.
+    pub auto_quiet_fullscreen: bool,
 }
 
 impl Default for Settings {
@@ -245,6 +249,7 @@ impl Default for Settings {
             reduced_motion: false,
             material: "auto".into(),
             feedback_mode: "collaborative".into(),
+            auto_quiet_fullscreen: true,
         }
     }
 }
@@ -833,6 +838,7 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "reduced_motion": s.reduced_motion,
         "material": normalize_material(&s.material),
         "feedback_mode": normalize_feedback_mode(&s.feedback_mode),
+        "auto_quiet_fullscreen": s.auto_quiet_fullscreen,
         "provider_name": p.name,
         "provider_key_env": p.key_env,
         "key_saved": p.key_env.map(|e| load_key(e).is_some()).unwrap_or(false),

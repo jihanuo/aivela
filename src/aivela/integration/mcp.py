@@ -52,6 +52,7 @@ STRUCTURED_TOOLS = (
     "desktop_subscribe",
     "desktop_batch",
     "desktop_annotate",
+    "desktop_browser_open",
 )
 STRUCTURED_TOOL_KEYS = {
     "desktop_list": frozenset(),
@@ -68,6 +69,7 @@ STRUCTURED_TOOL_KEYS = {
     "desktop_annotate": frozenset(
         {"op", "annotation_id", "entity_id", "kind", "style", "label", "follow", "ttl_ms"}
     ),
+    "desktop_browser_open": frozenset({"url"}),
 }
 # Safety-only: it reduces what the task can do, never more.
 SAFETY_TOOLS = ("freefall_stop",)
@@ -256,6 +258,10 @@ class ToolPolicy:
                 raise PermissionDenied("annotate upsert needs entity_id")
             if op == "remove" and not args.get("annotation_id"):
                 raise PermissionDenied("annotate remove needs annotation_id")
+        elif name == "desktop_browser_open":
+            url = args.get("url")
+            if not isinstance(url, str) or not url.strip() or len(url) > 500:
+                raise PermissionDenied("desktop_browser_open needs a short url string")
         elif name == "desktop_batch":
             actions = args.get("actions")
             if not isinstance(actions, list) or not 1 <= len(actions) <= 8:
@@ -463,6 +469,10 @@ def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
             args["ttl_ms"] = ttl_ms
         return await _structured_call(pipeline, "desktop_subscribe", args)
 
+    async def desktop_browser_open(url: str) -> dict:
+        """Open a localhost/127.0.0.1 test page in the managed, isolated browser profile (never your personal browser). After it opens, use desktop_list and desktop_observe on the Managed Browser window; form fields are set_value/click entities and submit buttons ask for confirmation."""
+        return await _structured_call(pipeline, "desktop_browser_open", {"url": url})
+
     async def desktop_batch(actions: list[dict], stop_on_failure: bool | None = None) -> dict:
         """Run up to 8 verified typed actions in order. Each item needs a typed action and expect; optional requires are checked before the step; stop_on_failure (default true) stops at the first failure or confirmation need."""
         args = {"actions": actions}
@@ -490,6 +500,7 @@ def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
     for fn in (
         desktop_list, desktop_observe, desktop_read, desktop_find, desktop_act,
         desktop_verify, desktop_wait, desktop_subscribe, desktop_batch, desktop_annotate,
+        desktop_browser_open,
     ):
         m.add_tool(fn)
 

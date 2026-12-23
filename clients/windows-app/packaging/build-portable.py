@@ -121,11 +121,11 @@ def install_brain(python: pathlib.Path, project: pathlib.Path, offline: bool) ->
         cmd = [uv, "pip", "install", "--python", str(python), "--system", "--break-system-packages"]
         if offline:
             cmd.append("--offline")
-        cmd.append(str(project))
+        cmd.append(f"{project}[browser]")
         run(cmd, cwd=project)
         return
     # Fallback: pip from the bundled interpreter (needs network or a wheelhouse).
-    cmd = [str(python), "-I", "-m", "pip", "install", "--break-system-packages", str(project)]
+    cmd = [str(python), "-I", "-m", "pip", "install", "--break-system-packages", f"{project}[browser]"]
     run(cmd, cwd=project)
 
 

@@ -579,7 +579,7 @@ async def bootstrap(
         # clear startup failure, never a silent switch back to the legacy path.
         if settings.computer_use == "structured":
             from freefall.computer_use import ComputerUseGateway, ScopePolicy
-            from freefall.computer_use.drivers import CuaDriver
+            from freefall.computer_use.drivers import BrowserAdapter, CuaDriver, HybridDriver
             from freefall.computer_use.presentation import PresentationHub
 
             # A unique session generation per runtime start: the overlay clears
@@ -591,10 +591,12 @@ async def bootstrap(
             policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
             driver = computer_use_driver
             if driver is None:
-                driver = CuaDriver(
+                primary = CuaDriver(
                     command=settings.cua_driver_bin or None,
                     session_label=expected_session or "aivela",
                 )
+                profile_root = (Path(data_dir) / "browser-profiles") if data_dir else None
+                driver = HybridDriver(primary, BrowserAdapter(profile_root=profile_root))
             gateway = ComputerUseGateway(
                 driver,
                 authorize=policy.authorize,

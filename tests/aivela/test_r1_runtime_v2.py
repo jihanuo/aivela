@@ -529,3 +529,15 @@ def test_stop_without_local_hop_and_production_stop_wrapper(tmp_path):
         assert controller.states["t1"].status == "stopped"
 
     asyncio.run(go())
+
+
+def test_mcp_policy_accepts_browser_open_and_rejects_bad_args():
+    from aivela.integration.mcp import PermissionDenied, ToolPolicy
+
+    policy = ToolPolicy(structured=True)
+    assert "desktop_browser_open" in STRUCTURED_TOOLS and "desktop_browser_open" in policy.registered()
+    policy.validate("desktop_browser_open", {"url": "http://127.0.0.1:8000/form.html"})
+    policy.validate("desktop_browser_open", {"url": "http://localhost:8000/"})
+    for bad in ({}, {"url": ""}, {"url": "x" * 501}, {"url": 123}, {"url": "http://127.0.0.1/", "task_id": "t1"}):
+        with pytest.raises(PermissionDenied):
+            policy.validate("desktop_browser_open", bad)

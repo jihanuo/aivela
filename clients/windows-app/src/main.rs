@@ -1808,8 +1808,10 @@ fn main() {
                                     && overlay_ready
                                     && overlay_safe
                                 {
-                                    let quiet_action = feedback_mode == "quiet"
-                                        && value.get("category").and_then(Value::as_str) == Some("action");
+                                    let is_action = value.get("category").and_then(Value::as_str) == Some("action");
+                                    let quiet_action = is_action
+                                        && (feedback_mode == "quiet"
+                                            || (state.settings.auto_quiet_fullscreen && foreground_fullscreen_other()));
                                     if !quiet_action {
                                         fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
                                         if let Some(obj) = value.as_object_mut() {
@@ -2551,6 +2553,82 @@ fn quit_now(
 
 /// Apply the settings dialog's fields. Returns whether the brain needs a
 /// restart (provider, model, voice settings or a newly stored key changed).
+/// Pure geometry for full-screen detection: the window covers the whole
+/// monitor (not just the work area), allowing a couple of pixels of border
+/// tolerance. Unit-tested without a desktop.
+fn covers_monitor(window: (i32, i32, i32, i32), monitor: (i32, i32, i32, i32)) -> bool {
+    let (wl, wt, wr, wb) = window;
+    let (ml, mt, mr, mb) = monitor;
+    if wr <= wl || wb <= wt || mr <= ml || mb <= mt {
+        return false;
+    }
+    wl <= ml + 2 && wt <= mt + 2 && wr >= mr - 2 && wb >= mb - 2
+}
+
+/// Whether the foreground window belongs to another process and covers its
+/// monitor completely. Shell/desktop windows never count. Best-effort: if
+/// Win32 fails, return false (the user can also disable auto-quiet).
+#[cfg(windows)]
+fn foreground_fullscreen_other() -> bool {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+        IsWindowVisible,
+    };
+    // SAFETY: all handles are fetched and queried on this UI thread; every
+    // out-parameter is initialized and checked.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == std::process::id() {
+            return false;
+        }
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return false;
+        }
+        let mut class_buf = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut class_buf);
+        let class = String::from_utf16_lossy(&class_buf[..n.max(0) as usize]);
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
+            return false;
+        }
+        let mut wr = RECT::default();
+        if GetWindowRect(hwnd, &mut wr).is_err() {
+            return false;
+        }
+        let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if mon.0.is_null() {
+            return false;
+        }
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(mon, &mut info).as_bool() {
+            return false;
+        }
+        covers_monitor(
+            (wr.left, wr.top, wr.right, wr.bottom),
+            (info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom),
+        )
+    }
+}
+
+#[cfg(not(windows))]
+fn foreground_fullscreen_other() -> bool {
+    false
+}
+
 fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     let before = (
         settings.provider.clone(),
@@ -2736,6 +2814,9 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         };
         settings.feedback_mode = normalized.as_str().into();
     }
+    if let Some(b) = v.get("auto_quiet_fullscreen").and_then(Value::as_bool) {
+        settings.auto_quiet_fullscreen = b;
+    }
     if let Some(style) = v.get("idle_visibility").and_then(Value::as_str) {
         settings.idle_visibility = normalize_entry_style(style).to_string();
     }
@@ -2838,6 +2919,20 @@ mod tests {
         let err = apply_settings(&mut s, &json!({"live_provider": "evil:x"})).unwrap_err();
         assert!(err.contains("unknown live provider"), "{err}");
         assert_eq!(s.live_provider, "off");
+    }
+
+    #[test]
+    fn fullscreen_geometry_and_auto_quiet_setting() {
+        assert!(covers_monitor((0, 0, 1920, 1080), (0, 0, 1920, 1080)));
+        assert!(covers_monitor((-1, 0, 1920, 1080), (0, 0, 1920, 1080)));
+        assert!(!covers_monitor((0, 0, 1920, 1040), (0, 0, 1920, 1080)));
+        assert!(!covers_monitor((0, 0, 1280, 720), (0, 0, 1920, 1080)));
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert!(s.auto_quiet_fullscreen);
+        assert!(!apply_settings(&mut s, &json!({"auto_quiet_fullscreen": false})).unwrap());
+        assert!(!s.auto_quiet_fullscreen);
+        assert_eq!(settings_for_ui(&s)["auto_quiet_fullscreen"], false);
     }
 
     #[test]
