@@ -89,3 +89,21 @@ Invalidation entry points: `update(invalidated=True)`, `remove`, `invalidate_win
 - Speech: `schema_version`, `event_id`, `session_id`, `utterance_id`, `seq`, `kind`, `text`, `start_ms`, `end_ms`, `generation`, `monotonic_ms`, `payload`.
 - Live coordinator: per-call `timeline` contains `intent_ready` and (where applicable) `replied`, `control_sent`, `revise_sent`, `task_submitted`, using `time.monotonic`; no estimated latency is reported as measured.
 - Existing task/presentation events (`task.phase`, `action.started`, `action.result`, `annotation.*`, `scope.reset`) are unchanged except the optional `response_id`.
+
+## 10. Local streaming ASR adapter (round 2)
+
+`SherpaOnnxStreamingASR(model_dir=None, num_threads=2, provider="cpu")` discovers the bilingual zh-en int8 model (explicit dir, `AIVELA_SHERPA_MODEL_DIR`, packaged `resources/asr/...`, then `D:\tools\sherpa-onnx\...`), maintains one online stream per utterance, accepts growing prefixes without reset, resets on a new utterance, and exposes `accept(pcm, rate)`/`transcribe(pcm, rate)` returning cleaned text. No raw audio is written to disk. Model is Apache-2.0 with provenance in `D:\tools\sherpa-onnx\PROVENANCE.json`.
+
+`feed_wav_replay(pipeline, pcm, rate, tail_silence_s=0.8, chunk_ms=30, realtime=False)` feeds PCM on the audio timeline for deterministic replay; returns emitted `SpeechEvent`s.
+
+## 11. Local TTS and reply cancellation (`freefall.audio.tts`)
+
+`SapiTts.synthesize(text)` returns `SynthesisResult(pcm, sample_rate, duration_s, voice, engine="sapi")`; text is sanitized/bounded to 500 chars; temporary WAV is deleted. `TtsPlaybackService.speak(response_id, text)` begins a `PlaybackController` generation, synthesizes, and emits PCM only if that response is still current; `barge_in()`/`stop()` cancel. `LiveTurnController` uses this service for spoken replies and cancels old TTS on a new turn or barge-in. A cancelled/in-flight synthesis never plays late audio.
+
+## 12. Live turn loop (`LiveTurnController`)
+
+`handle_speech_event(event, trusted_session, active_tasks=..., annotations=...)` ignores non-final events; for final it evaluates `IncrementalPolicy`, optionally resolves a context reference (`ContextProjection.resolve`), and either speaks a clarification (stale/missing deictic target) or runs `LiveCoordinator.handle_text` and speaks the reply. `barge_in()` cancels TTS and advances the response generation; `capture_context(env, ...)` projects registry state and captures the anchor.
+
+## 13. Browser authorized-domain policy (`BrowserUrlPolicy`)
+
+Default: loopback-only (localhost/127.0.0.1/::1), http/https. Explicit `authorized_domains` (exact hostnames; no wildcards/scheme/port) allow real sites; subdomains only with `include_subdomains=True`. Blocks embedded credentials, private/link-local/metadata IPs, non-http(s), invalid ports; file URLs only with `allow_file_urls`; downloads refused unless `allow_downloads`. `check_navigation` rechecks redirects/popups; `BrowserAdapter.open/observe_window` checks final page URL and closes on out-of-scope; popups closed and downloads cancelled by listeners. Gateway `browser_open` uses `driver.validate_browser_url` when present, otherwise legacy loopback validation.

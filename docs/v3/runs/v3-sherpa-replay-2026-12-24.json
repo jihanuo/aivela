@@ -1,0 +1,157 @@
+{
+  "date": "2026-12-24",
+  "kind": "deterministic-recorded-audio-replay",
+  "session_id": "v3-sherpa-replay-2026-12-24",
+  "commit_base": "9711931",
+  "model": {
+    "repo": "csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+    "license": "Apache-2.0 (HuggingFace model card)",
+    "encoder_sha256": "8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b",
+    "decoder_sha256": "1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa",
+    "joiner_sha256": "1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0",
+    "tokens_sha256": "a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3",
+    "runtime": "sherpa-onnx 2.0.4 CPU int8, 2 threads, greedy_search, 16 kHz mono"
+  },
+  "fixtures": [
+    {
+      "fixture": "test_wavs/1.wav",
+      "audio_duration_s": 5.1,
+      "replay_wall_s": 0.248,
+      "events": [
+        "speech_started",
+        "partial",
+        "partial",
+        "partial",
+        "stable",
+        "partial",
+        "stable",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "final",
+        "speech_ended"
+      ],
+      "partial_count": 9,
+      "stable_count": 2,
+      "finals": [
+        {
+          "utterance_id": "u0001",
+          "text": "这是第一种第第二种叫叫呃与 ALWAYS ALWAYS什么意思啊",
+          "start_ms": 900,
+          "end_ms": 5610
+        }
+      ],
+      "error_events": [],
+      "reset_calls": 1,
+      "decode_calls": 15
+    },
+    {
+      "fixture": "test_wavs/2.wav",
+      "audio_duration_s": 4.69,
+      "replay_wall_s": 0.248,
+      "events": [
+        "speech_started",
+        "partial",
+        "partial",
+        "stable",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "stable",
+        "final",
+        "speech_ended"
+      ],
+      "partial_count": 12,
+      "stable_count": 2,
+      "finals": [
+        {
+          "utterance_id": "u0001",
+          "text": "这是不是平凡的啊不认识你记下来 FREQUENTLY频繁的",
+          "start_ms": 120,
+          "end_ms": 5160
+        }
+      ],
+      "error_events": [],
+      "reset_calls": 1,
+      "decode_calls": 15
+    },
+    {
+      "fixture": "test_wavs/0.wav",
+      "audio_duration_s": 10.05,
+      "replay_wall_s": 0.45,
+      "events": [
+        "speech_started",
+        "partial",
+        "partial",
+        "stable",
+        "partial",
+        "final",
+        "speech_ended",
+        "speech_started",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "partial",
+        "final",
+        "speech_ended",
+        "speech_started",
+        "partial",
+        "partial",
+        "stable",
+        "partial",
+        "partial",
+        "partial",
+        "final",
+        "speech_ended"
+      ],
+      "partial_count": 13,
+      "stable_count": 2,
+      "finals": [
+        {
+          "utterance_id": "u0001",
+          "text": "昨天是 MONDAY",
+          "start_ms": 750,
+          "end_ms": 2850
+        },
+        {
+          "utterance_id": "u0002",
+          "text": "推的意思是礼拜吧",
+          "start_ms": 3870,
+          "end_ms": 6480
+        },
+        {
+          "utterance_id": "u0003",
+          "text": "AFTER TOMORROW是星期三",
+          "start_ms": 6630,
+          "end_ms": 10440
+        }
+      ],
+      "error_events": [],
+      "reset_calls": 3,
+      "decode_calls": 27
+    }
+  ],
+  "tts_smoke": {
+    "engine": "Windows SAPI via pywin32 (local)",
+    "sample_rate": 22050,
+    "duration_s": 4.823,
+    "pcm_bytes": 212690,
+    "synthesis_wall_s": 0.09,
+    "note": "Synthesis to memory/temp WAV only; no audio was played through a speaker and temporary WAV was deleted."
+  },
+  "notes": [
+    "Replay feeds the model repo public test_wavs through the real EnergyVAD + SherpaOnnxStreamingASR + StreamingVoicePipeline using the audio timeline as clock.",
+    "Wall times are local CPU replay decode times, NOT real-time microphone latency, first-partial P95 or human acceptance.",
+    "No raw audio or transcription of user data is stored; fixtures are the model repository public test WAVs."
+  ]
+}

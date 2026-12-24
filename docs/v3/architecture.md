@@ -51,5 +51,13 @@ WAV replay / capture callback
 - Real authorized-domain browser policy, tab/document binding, download/upload gating; Office COM executors (probe shows Excel/Word ProgIDs exist, but no COM STA worker was added).
 - Wiring `ContextProjection` from live WinEvents/Office/browser adapters and live Agent annotations with `response_id` into the overlay UI.
 - Wiring `ResourceScheduler` into parallel independent OpenCode sessions (P1 Stage C); unknown resources remain conservatively serialized in the module's policy.
-- Freefall Windows sync: shared modules/tests synced in Freefall dev @ a3ac02d; Aivela-only live coordinator and production routing not synced (Freefall has no `aivela` package); full parity review remains.
+- Freefall Windows sync: shared modules/tests synced in Freefall dev (V3 round 2: streaming/sherpa, TTS, context projection, browser policy, gateway validator, tests; 80 passed there); Aivela-only live coordinator/turn loop/production routing are not in Freefall (no `aivela` package); full parity review remains.
 - New website claims for V3 features (intentionally withheld until real acceptance evidence exists; see `docs/v3/website-claims.md`).
+
+## Round 2 update (2026-12-24)
+
+- `freefall.audio.streaming` now includes `SherpaOnnxStreamingASR` (sherpa-onnx 2.0.4, Apache-2.0 bilingual zh-en Zipformer int8) and `feed_wav_replay`; recorded-audio replay evidence in `docs/v3/runs/v3-sherpa-replay-2026-12-24.json`.
+- `freefall.audio.tts` adds local Windows SAPI synthesis (`SapiTts`) and cancellable `TtsPlaybackService`.
+- `aivela.integration.live_coordinator.LiveTurnController` wires context resolution → coordinator → TTS with barge-in generation cancelling.
+- `freefall.computer_use.context.ContextProjection.sync_registry()` projects DesktopRegistry state; `freefall.computer_use.drivers.browser.BrowserUrlPolicy` implements explicit authorized-domain policy with loopback default; `ComputerUseGateway.browser_open` asks the driver adapter validator first.
+- Remaining gaps are unchanged in kind: real microphone/TTS hardware/AEC, real OpenCode/DeepSeek E2E, real Office COM and external-site browser tests, UI wiring, production parallel scheduler, untested real-device acceptance, and release/packaging of ASR/TTS/model assets.

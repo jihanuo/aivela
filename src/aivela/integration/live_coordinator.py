@@ -27,7 +27,7 @@ import itertools
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Iterable
+from typing import Any, Awaitable, Callable, Iterable, Optional
 
 from ..tasks.controller import TERMINAL
 from ..tasks.actions import StaleRevision
@@ -643,12 +643,15 @@ class LiveCoordinator:
                           references: Iterable[dict] = (), active_tasks: Iterable[Any] | None = None,
                           reply_cb: Callable[[str], Any] | None = None,
                           allow_new_task: bool = True) -> dict:
-        self.response_generation = next(self._response_seq)
+        generation = next(self._response_seq)
+        self.response_generation = generation
         tasks = list(active_tasks) if active_tasks is not None else self.active_tasks()
         intent = classify_intent(text, tasks, references=references, allow_new_task=allow_new_task)
         self.last_intent = intent
         out = await self.handle_intent(intent, trusted_session, reply_cb=reply_cb)
-        out["response_generation"] = self.response_generation
+        # Keep the generation this turn started with; a barge-in/new turn may
+        # have advanced self.response_generation while we awaited.
+        out["response_generation"] = generation
         return out
 
     async def handle_model_output(self, payload: Any, trusted_session: Any, *,
@@ -711,6 +714,196 @@ class LiveCoordinator:
             await r
 
 
+_DEICTIC_REPLY = re.compile(r"(?:这个|那个|它|这条|this|that|it|selected|刚才标|标注|highlight)", re.IGNORECASE)
+
+
+class LiveTurnController:
+    """Connect voice transcripts / typed turns to LiveCoordinator, context
+    resolution and cancellable TTS replies.
+
+    This is the application-facing turn loop for V3: it captures the context
+    anchor, resolves references when a projection is attached, cancels an old
+    reply when a new turn/barge-in arrives, and speaks replies through the
+    injected TTS playback service. It does not bypass TaskControl/Gateway and
+    does not require a paid cloud voice API.
+    """
+
+    def __init__(
+        self,
+        coordinator: LiveCoordinator,
+        *,
+        tts: Any = None,
+        context: Any = None,
+        policy: Optional[IncrementalPolicy] = None,
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self.coordinator = coordinator
+        self.tts = tts
+        self.context = context
+        self.policy = policy or coordinator.policy
+        self.clock = clock
+        self.anchor: Any = None
+        self.last_reply: str = ""
+        self.last_result: dict | None = None
+        self.reply_sequence = itertools.count(1)
+        self.active_reply_id: str | None = None
+        self.replies: list[dict] = []
+
+    async def capture_context(self, env: Any, **kwargs: Any) -> int:
+        """Project fresh DesktopRegistry state and capture the interaction anchor."""
+        if self.context is None:
+            return 0
+        n = self.context.sync_registry(env, **kwargs)
+        self.anchor = self.context.capture_anchor(
+            window_id=kwargs.get("active_window"),
+            annotations=kwargs.get("annotations"),
+        )
+        return n
+
+    async def cancel_response(self, *, reason: str = "superseded") -> None:
+        """Cancel the in-flight reply/TTS; old answers must not overwrite new state."""
+        self.coordinator.cancel_response()
+        if self.tts is not None:
+            stop = getattr(self.tts, "stop", None)
+            if callable(stop):
+                try:
+                    r = stop()
+                    if hasattr(r, "__await__"):
+                        await r
+                except Exception:  # noqa: BLE001 - cancellation must not break the turn
+                    pass
+        self.active_reply_id = None
+
+    async def barge_in(self) -> bool:
+        """User started speaking/cancelled: stop old reply and invalidate its generation."""
+        cancelled = False
+        if self.tts is not None:
+            cancel = getattr(self.tts, "barge_in", None)
+            if callable(cancel):
+                try:
+                    r = cancel()
+                    cancelled = bool(await r) if hasattr(r, "__await__") else bool(r)
+                except Exception:  # noqa: BLE001
+                    cancelled = False
+        await self.cancel_response(reason="barge_in")
+        return cancelled
+
+    async def _speak(self, text: str, *, generation: int) -> dict:
+        cleaned = " ".join(str(text or "").split()).strip()
+        if not cleaned:
+            return {"status": "empty"}
+        # A newer turn/cancel may have landed while the coordinator was answering.
+        if generation != self.coordinator.response_generation:
+            return {"status": "superseded"}
+        rid = f"resp_{next(self.reply_sequence)}"
+        self.active_reply_id = rid
+        self.last_reply = cleaned
+        entry: dict[str, Any] = {"response_id": rid, "text": cleaned[:500], "generation": generation}
+        if self.tts is not None:
+            speak = getattr(self.tts, "speak", None)
+            if callable(speak):
+                try:
+                    out = speak(rid, cleaned)
+                    out = await out if hasattr(out, "__await__") else out
+                    entry["tts"] = out
+                except Exception as exc:  # noqa: BLE001 - reply text remains available without audio
+                    entry["tts"] = {"status": "error", "error": type(exc).__name__}
+        self.replies.append(entry)
+        return entry
+
+    async def handle_speech_event(self, event: SpeechEvent, trusted_session: Any, *,
+                                  active_tasks: Iterable[Any] | None = None,
+                                  annotations: Iterable[dict] = ()) -> dict:
+        t0 = self.clock()
+        if event.kind != "final":
+            return {"status": "ignored", "kind": event.kind, "reason": "only final transcripts can start or change work"}
+        decision = self.policy.decide(event.kind, event.text)
+        if not decision.allow_task and not decision.correction:
+            return {"status": "ignored", "kind": event.kind, "reason": decision.reason}
+
+        generation = self.coordinator.response_generation
+        # A new final turn supersedes any still-speaking old response.
+        if self.active_reply_id is not None or getattr(getattr(self, "tts", None), "playback", None) is not None:
+            if getattr(getattr(getattr(self, "tts", None), "playback", None), "speaking", False):
+                await self.cancel_response(reason="new turn")
+
+        references: list[dict] = []
+        if self.context is not None:
+            rr = self.context.resolve(
+                event.text,
+                anchor=self.anchor,
+                annotations=annotations or (self.anchor.annotations if self.anchor is not None else ()),
+            )
+            if rr.status == "resolved" and rr.chosen:
+                references.append(rr.chosen)
+            elif rr.status in ("clarify", "stale", "reobserve") and _DEICTIC_REPLY.search(event.text or ""):
+                gen = self.coordinator.response_generation
+                reply = {
+                    "clarify": "Which target do you mean? Please select it or name it.",
+                    "stale": "That target changed or expired. Please select it again or re-open it.",
+                    "reobserve": "I need a fresh observation of that target before I can use it.",
+                }[rr.status]
+                spoken = await self._speak(reply, generation=gen)
+                self.last_result = {
+                    "status": "clarify", "intent": "clarify", "reference_status": rr.status,
+                    "reply": reply, "response_id": spoken.get("response_id"),
+                    "timeline": {"intent_ready": t0, "replied": self.clock()},
+                }
+                return self.last_result
+
+        # The coordinator assigns its own generation on handle_text; any reply
+        # produced before a newer turn is checked against it inside _speak.
+        async def reply_cb(text: str) -> None:
+            gen = self.coordinator.response_generation
+            await self._speak(text, generation=gen)
+
+        out = await self.coordinator.handle_text(
+            event.text,
+            trusted_session,
+            references=references,
+            active_tasks=active_tasks,
+            reply_cb=reply_cb,
+            allow_new_task=decision.allow_task,
+        )
+        # Some paths (e.g. answer with reply field) return text without calling reply_cb.
+        if isinstance(out, dict) and out.get("reply") and not any(
+            r.get("generation") == out.get("response_generation") for r in self.replies
+        ):
+            await self._speak(out["reply"], generation=int(out.get("response_generation") or self.coordinator.response_generation))
+        if isinstance(out, dict):
+            out["timeline"] = {**(out.get("timeline") or {}), "turn_done": self.clock()}
+            if references and "references" not in out:
+                out["references"] = [r.get("entity_id") for r in references if isinstance(r, dict)]
+        self.last_result = out
+        return out
+
+    async def handle_text(self, text: str, trusted_session: Any, *, active_tasks: Iterable[Any] | None = None,
+                          annotations: Iterable[dict] = ()) -> dict:
+        """Typed turn through the same context/coordinator/TTS path."""
+        t0 = self.clock()
+        if getattr(getattr(getattr(self, "tts", None), "playback", None), "speaking", False):
+            await self.cancel_response(reason="new turn")
+        references: list[dict] = []
+        if self.context is not None:
+            rr = self.context.resolve(text, anchor=self.anchor, annotations=annotations)
+            if rr.status == "resolved" and rr.chosen:
+                references.append(rr.chosen)
+
+        async def reply_cb(message: str) -> None:
+            await self._speak(message, generation=self.coordinator.response_generation)
+
+        out = await self.coordinator.handle_text(text, trusted_session, references=references,
+                                                  active_tasks=active_tasks, reply_cb=reply_cb)
+        if isinstance(out, dict) and out.get("reply") and not any(
+            r.get("generation") == out.get("response_generation") for r in self.replies
+        ):
+            await self._speak(out["reply"], generation=int(out.get("response_generation") or self.coordinator.response_generation))
+        if isinstance(out, dict):
+            out["timeline"] = {**(out.get("timeline") or {}), "turn_done": self.clock()}
+        self.last_result = out
+        return out
+
+
 __all__ = [
     "INTENT_KINDS",
     "INTENT_SCHEMA_VERSION",
@@ -718,6 +911,7 @@ __all__ = [
     "LiveCoordinator",
     "LiveIntent",
     "LiveMetrics",
+    "LiveTurnController",
     "classify_intent",
     "parse_model_intent",
 ]

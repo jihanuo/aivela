@@ -1,0 +1,24 @@
+{
+  "run_id": "v3-unit-2026-12-24-r2",
+  "date": "2026-12-24",
+  "kind": "deterministic-unit-component-and-recorded-replay",
+  "base_commit": "9711931",
+  "paid_model_calls": 0,
+  "real_desktop_actions": 0,
+  "real_microphone": false,
+  "speaker_playback": false,
+  "result": "117 passed",
+  "new_round2_tests": {
+    "v3_sherpa_asr": 4,
+    "v3_tts": 5,
+    "v3_browser_policy": 5,
+    "v3_context_registry": 3,
+    "v3_live_live_turn": 5,
+    "note": "plus previous 32 V3 tests and 60 V2/version regression tests"
+  },
+  "replay_evidence": "docs/v3/runs/v3-sherpa-replay-2026-12-24.json",
+  "limitations": [
+    "Recorded public fixture WAV replay and local SAPI synthesis only; no real microphone, speaker playback/AEC, real OpenCode/DeepSeek run, real Office COM or external website test.",
+    "See docs/v3/acceptance-matrix.md for per-scenario status and gaps."
+  ]
+}

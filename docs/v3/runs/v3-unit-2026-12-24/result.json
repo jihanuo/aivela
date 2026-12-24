@@ -1,0 +1,25 @@
+{
+  "run_id": "v3-unit-2026-12-24",
+  "date": "2026-12-24",
+  "kind": "deterministic-unit-and-component",
+  "environment": "Windows 11 x64, Python 3.12.16, pytest via D:/freefall/.venv",
+  "base_commit": "bc67e33",
+  "paid_model_calls": 0,
+  "real_desktop_actions": 0,
+  "real_microphone": false,
+  "command": "PYTHONPATH=D:/aivela/src python -m pytest tests/test_version.py tests/test_v3_audio_streaming.py tests/aivela/test_v3_live_coordinator.py tests/test_v3_context_fence.py tests/test_v3_resources.py tests/aivela/test_task_queue_v2.py tests/aivela/test_r1_runtime_v2.py tests/test_computer_use_r1_v2.py tests/test_presentation_contract_v2.py tests/test_computer_use_v2.py -q",
+  "result": "92 passed",
+  "new_v3_tests": {
+    "audio_streaming": 8,
+    "live_coordinator": 10,
+    "context_and_dispatch_fence": 8,
+    "resource_scheduler": 6,
+    "total": 32
+  },
+  "existing_regression_tests": 60,
+  "capability_probe": "docs/v3/reuse-probe.json",
+  "limitations": [
+    "Unit/component evidence only; no real microphone, local streaming ASR model, TTS/AEC, real OpenCode/DeepSeek run, Office COM action, authorized-domain browser or parallel production tasks in this round.",
+    "See docs/v3/acceptance-matrix.md for per-scenario status and missing real-device evidence."
+  ]
+}

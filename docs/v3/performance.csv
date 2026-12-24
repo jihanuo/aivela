@@ -17,3 +17,6 @@ image_blocks,0,count,verified_unit,Structured gateway and V3 tests use structure
 tool_calls,0,calls,measured,No real tool/model run; fake driver calls only in unit tests
 idle_working_set,not_measured,MB,not_measured,Need same-machine V2.2 vs V3 client measurement
 cpu_ram_gpu,not_measured,metric,not_measured,Not captured this round
+sherpa_replay_decode_5s,250,ms,measured_replay,Public test_wavs/1.wav (5.10s) through real VAD+SherpaOnnxStreamingASR+pipeline on this CPU; fast replay wall time, NOT real-time microphone latency
+sherpa_replay_decode_11s,450,ms,measured_replay,Public test_wavs/0.wav (11.05s incl. 1s tail, 3 utterances); fast replay wall time, NOT real-time latency or P95
+sapi_tts_synthesis_4p8s,90,ms,measured_local,Windows SAPI synthesis of a 4.82s Chinese phrase to PCM (22 kHz) on this machine; no speaker playback or AEC test
