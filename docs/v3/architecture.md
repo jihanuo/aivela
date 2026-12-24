@@ -100,3 +100,9 @@ WAV replay / capture callback
 - Visual clicks use the same authorization/write gate/lease/journal/dispatch fence; journal stores only visual metadata keys; OCR text and raw pixels never enter the model context, journal or repo.
 - Real synthetic custom-drawn Tk Canvas smoke passed (`docs/v3/runs/v3-visual-fallback-2026-12-24.json`); coverage profile `custom-drawn-test` now C→C isolated-verified; Aivela regression 171 passed, Freefall shared suite 111 passed.
 - Honest gap: icon-only/no-text controls need MIT OmniParser v3 + Florence-2 (not installed), plus visual typing/scroll, real third-party app test and visual authorization UI.
+
+## Round 9 update (ResourceScheduler in Gateway)
+
+- Gateway write actions derive resource leases from the actual target and acquire them before the machine input lease; conflicts return a clean `resource_busy` refusal without journal/dispatch.
+- Default scheduling keeps prior global machine-lease behavior; opt-in `AIVELA_PARALLEL_SCHEDULING` limits the machine lease to physical-input actions (`parallel:input` still exclusive) for future independent tasks; production queue stays serialized.
+- Fixed re-entrant lease release matching; Aivela regression 176 passed, Freefall shared suite 116 passed. V311/V312 remain partial (no two real simultaneous tasks or cross-process per-resource mutex yet).

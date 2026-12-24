@@ -661,6 +661,8 @@ async def bootstrap(
                 context=context_projection,
                 visual=visual_fallback,
                 visual_authorized=visual_authorized,
+                parallel_scheduling=os.environ.get("AIVELA_PARALLEL_SCHEDULING", "").strip().lower()
+                in ("1", "true", "yes", "on"),
             )
             await gateway.start()
             gateway.start_refresh()

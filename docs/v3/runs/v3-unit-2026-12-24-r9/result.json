@@ -1,0 +1,16 @@
+{
+  "run_id": "v3-unit-2026-12-24-r9",
+  "date": "2026-12-24",
+  "kind": "resource-scheduler-gateway-wiring",
+  "result": "176 passed (Aivela V3/V2 regression)",
+  "freefall_shared_tests": "116 passed",
+  "new_tests": {
+    "v3_scheduler_wiring_shared": 5
+  },
+  "notes": [
+    "Gateway derives window/document/office/browser/physical resource leases from the resolved target and acquires them before the machine input lease.",
+    "Resource conflict returns refused error_kind=resource_busy without journal/dispatch; leases release in finally.",
+    "Default parallel_scheduling=False preserves previous machine-lease behavior; opt-in mode limits machine lease to physical-input actions; production queue still serialized.",
+    "Fixed ResourceScheduler re-entrant lease id release."
+  ]
+}
