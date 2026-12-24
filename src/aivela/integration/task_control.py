@@ -39,6 +39,7 @@ from ..tasks.actions import (
 )
 from ..tasks.controller import PAUSED, PAUSING, TERMINAL, UPDATING
 from ..tasks.recovery import EXECUTE, SKIP, Recovery
+from freefall.events import EventStream
 from .follow import EntityFollow
 from .mcp import PermissionDenied
 
@@ -50,6 +51,7 @@ MAX_LINES = 64
 CONTROL_OPS = ("pause", "resume", "update", "cancel", "stop_speaking")
 FOLLOW_OPS = ("subscribe", "unsubscribe", "resolve")
 UI_OPS = CONTROL_OPS + ("capabilities", "status", "watch") + FOLLOW_OPS
+EVENT_OPS = ("events_snapshot", "events_since")
 # V2 structured computer use (WP3): the model's structured desktop tools go
 # through this trusted entry; the task binding is taken from the authenticated
 # origin, never from the request.
@@ -111,8 +113,13 @@ class TaskControlServer:
         follow: EntityFollow | None = None,
         recovery: Recovery | None = None,
         computer_use=None,
+        events: EventStream | None = None,
     ):
         self.runtime = runtime
+        # V3 unified event stream (in-memory, sequenced) exposed to trusted
+        # callers via events_snapshot/events_since; presentation/watch remain
+        # backward compatible.
+        self.events = events if events is not None else EventStream(expected_session or "aivela-task-control")
         self.session = session
         self.bindings = bindings if bindings is not None else ActiveWriteBindings()
         self.expected_session = expected_session
@@ -253,6 +260,13 @@ class TaskControlServer:
                 value = await self._control(op, request, request_id)
             elif op == "watch":
                 value = self._watch_since(request)
+            elif op == "events_snapshot":
+                value = self.events.snapshot()
+            elif op == "events_since":
+                since = request.get("since", 0)
+                if not isinstance(since, int) or isinstance(since, bool) or since < 0:
+                    raise ValueError("since must be a non-negative integer")
+                value = self.events.consume(since)
             elif op in FOLLOW_OPS:
                 value = self._follow_op(op, request)
             elif op in DESKTOP_OPS:
@@ -600,6 +614,18 @@ class TaskControlServer:
         else:  # stop_speaking
             await controller.stop_speaking(task_id)
         self._record(op, task_id, state, previous)
+        try:
+            self.events.publish(
+                "task.updated", task_id=task_id, revision=int(state.revision),
+                payload={"phase": state.status, "op": op},
+            )
+            if op in ("pause", "update", "cancel"):
+                self.events.publish(
+                    "control.revoked", task_id=task_id, revision=int(state.revision),
+                    payload={"op": op, "phase": state.status, "reason": op},
+                )
+        except Exception:  # noqa: BLE001 - event observability must not break control
+            pass
         return {
             "request_id": request_id or secrets.token_hex(6),
             "task_id": task_id,
@@ -915,11 +941,13 @@ class TaskControlServer:
                 if seq > self._cu_presentation_seq:
                     self._cu_presentation_seq = seq
                 self._append_watch({"kind": str(event.get("kind") or "presentation"), "presentation": event})
+                self._mirror_presentation_event(event)
             for event in hub.expire():
                 seq = int(event.get("seq", 0) or 0)
                 if seq > self._cu_presentation_seq:
                     self._cu_presentation_seq = seq
                 self._append_watch({"kind": str(event.get("kind") or "presentation"), "presentation": event})
+                self._mirror_presentation_event(event)
             rev = int(getattr(gateway.env, "desktop_revision", 0) or 0)
             scope_gen = int(getattr(gateway.env, "scope_generation", 0) or 0)
             if rev != self._cu_desktop_rev or scope_gen != self._cu_scope_gen:
@@ -935,6 +963,44 @@ class TaskControlServer:
                 )
         except Exception:  # noqa: BLE001 - a bad gateway must not break watch
             return
+
+    def _mirror_presentation_event(self, event: dict) -> None:
+        """Publish sanitized presentation events into the unified EventStream."""
+        try:
+            kind = str(event.get("kind") or "")
+            if kind not in ("action.started", "action.result", "annotation.upsert", "annotation.remove",
+                            "annotation.clear", "needs_confirmation", "task.phase", "scope.reset"):
+                return
+            task_id = event.get("task_id")
+            revision = event.get("task_revision")
+            if kind in ("action.started", "action.result"):
+                attempt_id = event.get("attempt_id")
+                if not isinstance(attempt_id, str) or not attempt_id:
+                    return  # execution event without an attempt identity is not published
+                payload = {
+                    "action_id": event.get("action_id"), "action": event.get("action"),
+                    "outcome": event.get("outcome"),
+                    "label": (event.get("presentation") or {}).get("label"),
+                }
+                self.events.publish(kind, task_id=task_id, revision=revision if isinstance(revision, int) else None,
+                                    attempt_id=attempt_id, payload=payload)
+                return
+            if kind == "needs_confirmation":
+                payload = {"action_id": event.get("action_id"), "label": (event.get("presentation") or {}).get("label")}
+            elif kind == "annotation.upsert":
+                ann = event.get("annotation") or {}
+                payload = {"annotation_id": ann.get("annotation_id"), "entity_id": ann.get("entity_id"),
+                           "kind": ann.get("kind"), "label": ann.get("label")}
+            elif kind == "annotation.remove":
+                payload = {"annotation_id": event.get("annotation_id")}
+            elif kind == "task.phase":
+                payload = {"phase": event.get("phase")}
+            else:
+                payload = {"reason": event.get("reason")}
+            self.events.publish(kind, task_id=task_id, revision=revision if isinstance(revision, int) else None,
+                                payload=payload)
+        except Exception:  # noqa: BLE001 - event mirroring must not break watch
+            pass
 
     def _sync_watch(self) -> None:
         self._sync_desktop_watch()
@@ -1030,9 +1096,11 @@ class TaskControlServer:
         )
         try:
             if op == "desktop_list":
-                return await gateway.list_windows(ctx)
+                value = await gateway.list_windows(ctx)
+                self._publish_entity_event(ctx, "desktop_list", None)
+                return value
             if op == "desktop_observe":
-                return await gateway.observe(
+                value = await gateway.observe(
                     ctx,
                     window_id=request.get("window_id"),
                     query=request.get("query"),
@@ -1040,8 +1108,12 @@ class TaskControlServer:
                     cursor=request.get("cursor"),
                     limit=request.get("limit"),
                 )
+                self._publish_entity_event(ctx, "desktop_observe", request.get("window_id"))
+                return value
             if op == "desktop_read":
-                return await gateway.read(ctx, entity_id=request.get("entity_id") or "", fields=request.get("fields"))
+                value = await gateway.read(ctx, entity_id=request.get("entity_id") or "", fields=request.get("fields"))
+                self._publish_entity_event(ctx, "desktop_read", request.get("entity_id"))
+                return value
             if op == "desktop_find":
                 return await gateway.find(
                     ctx,
@@ -1101,6 +1173,16 @@ class TaskControlServer:
             raise PermissionDenied(f"unknown desktop op {op!r}")
         except ComputerUseError as exc:
             raise ActionRefused(str(exc)[:200]) from exc
+
+
+    def _publish_entity_event(self, ctx, op: str, target: str | None) -> None:
+        try:
+            self.events.publish(
+                "entity.updated", task_id=ctx.task_id, revision=int(ctx.task_revision),
+                payload={"op": op, "target": target},
+            )
+        except Exception:  # noqa: BLE001 - observability must not break reads
+            pass
 
 
 class TaskControlClient:
@@ -1186,6 +1268,12 @@ class TaskControlClient:
 
     async def resolve(self, task_id: str) -> Any:
         return await self._call("resolve", task_id=task_id)
+
+    async def events_snapshot(self) -> Any:
+        return await self._call("events_snapshot")
+
+    async def events_since(self, since: int = 0) -> Any:
+        return await self._call("events_since", since=int(since))
 
     async def _call(self, op: str, **payload) -> Any:
         try:

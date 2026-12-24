@@ -93,3 +93,16 @@ Implemented the Phase 0 foundation from `universal-app-coverage-development-plan
 - **Freefall sync**: shared `computer_use/apps`, tests and probe script synced; Office smoke evidence copied; Freefall shared suite now **98 passed**; `docs/v3/app-profiles.json`/`app-coverage.json` generated there too.
 
 Next Phase 1 work (not done in this round): wire Office adapters into Gateway/MCP/Journal/confirmation/UI tool surface; integrate EventStream into TaskControl watch/PresentationHub; build visual fallback (OmniParser v3 + OCR + Set-of-Marks + fusion/coords); real authorized-site browser E2E; V3 UI integration.
+
+## Round 5 addendum — EventStream wired into TaskControl + presentation attempt identity (2026-12-24)
+
+- `PresentationHub.action_started/action_result` now carry an optional `attempt_id`; `ComputerUseGateway` passes `record["attempt_id"]` into both events so execution events have immutable attempt identity.
+- `TaskControlServer` now owns an `EventStream` and publishes:
+  - `control.revoked` on pause/update/cancel with task_id, revision, payload {op, phase, reason}; `task.updated` on every control op;
+  - `entity.updated` after successful structured reads (`desktop_list/observe/read`);
+  - mirrors presentation events during watch sync: `action.started/action.result` (only when `attempt_id` is present), `annotation.upsert/remove/clear`, `needs_confirmation`, `task.phase`, `scope.reset`.
+- New authenticated loopback ops + client methods: `events_snapshot` → snapshot, `events_since(since)` → delta or `resync_required` + fresh snapshot; existing `watch` remains unchanged.
+- Tests: `tests/test_v3_event_wiring.py` (3 passed) covering gateway attempt_id propagation, TaskControl snapshot/delta/resync/control events, presentation mirroring with missing-attempt rejection and entity read events. Full regression after change: **138 passed**.
+- Freefall sync: shared `presentation.py`/`gateway.py` attempt_id propagation synced; existing presentation/gateway suites pass there (shared total 98).
+
+Next: Office adapter tool surface through Gateway/MCP/Journal/confirmation; visual fallback pipeline (OmniParser v3 + OCR); browser real-site E2E; V3 UI consumption of events_snapshot/events_since; ResourceScheduler production wiring.

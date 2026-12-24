@@ -133,3 +133,9 @@ Results always carry `identity`, `revision`, `saved`/`read_only`; Excel payloads
 ## 19. AdapterRegistry (`apps.registry`)
 
 `register(adapter)` (unique adapter_id), `get(id)`, `all()`, `adapters_for(profile, framework="")` (profile fallback order, framework filter, excludes unavailable adapters), `probe(signals|executable/process_name/app_id, cache_key=None)` with cache, `invalidate(cache_key=None, executable=None, window_id=None, reason="")` clearing matching cache keys and calling each adapter's `invalidate`. Planned adapters are never returned as executable.
+
+## 20. EventStream wired event types (round 5)
+
+TaskControlServer event stream ops (authenticated loopback): `events_snapshot()` returns `EventStream.snapshot()`; `events_since(since)` returns `consume(since)` with `resync_required` + snapshot on future/trimmed cursor. Published event kinds include: `task.updated` (payload phase/op), `control.revoked` (pause/update/cancel; payload op/phase/reason), `entity.updated` (desktop_list/observe/read; payload op/target), mirrored presentation kinds `action.started`/`action.result` (require `attempt_id`; events without it are not published), `annotation.upsert`/`annotation.remove`/`annotation.clear`, `needs_confirmation`, `task.phase`, `scope.reset`. Existing `watch` response stays backward compatible.
+
+`PresentationHub.action_started(..., attempt_id=None)` / `action_result(..., attempt_id=None)` include the attempt id in the event (gateway passes `record.attempt_id`); fixtures/existing tests without attempt_id remain valid.

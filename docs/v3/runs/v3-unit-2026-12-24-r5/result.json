@@ -1,0 +1,13 @@
+{
+  "run_id": "v3-unit-2026-12-24-r5",
+  "date": "2026-12-24",
+  "kind": "eventstream-taskcontrol-integration",
+  "result": "138 passed",
+  "new_tests": {
+    "v3_event_wiring": 3
+  },
+  "notes": [
+    "Gateway presentation action events include attempt_id from TaskContext records.",
+    "TaskControlServer exposes events_snapshot/events_since with snapshot/delta/resync and mirrors presentation events; action events without attempt_id are skipped in EventStream."
+  ]
+}

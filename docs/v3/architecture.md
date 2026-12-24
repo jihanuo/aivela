@@ -73,3 +73,9 @@ WAV replay / capture callback
 - Added `freefall.computer_use.apps`: AppProfile/AdapterBinding invariants, AppAdapter protocol and plain data models, CapabilityProbe, AdapterRegistry (fallback selection, probe cache, invalidation).
 - Generated read-only `docs/v3/app-profiles.json` and `docs/v3/app-coverage.json` via `scripts/acceptance/v3_app_probe.py`: 12 profiles (A3/B3/C5/D1) on this machine; grades A/B require verified adapter + evidence; C/D are planned/best-effort/blocked.
 - Adapter wiring into Gateway/MCP/Journal/confirmation and visual fallback/UI remain Phase 1 work.
+
+## Round 5 update (EventStream integration)
+
+- Presentation action events carry optional `attempt_id` from Gateway records.
+- TaskControlServer publishes control/task/entity events and mirrors presentation events into its `EventStream`; trusted clients can call `events_snapshot`/`events_since` for snapshot+delta/resync. Existing `watch` contract unchanged.
+- UI client consumption of the new event ops, Office tool surface, visual fallback, real-site browser E2E and production ResourceScheduler remain next.
