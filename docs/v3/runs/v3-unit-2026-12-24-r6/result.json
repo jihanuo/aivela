@@ -1,0 +1,25 @@
+{
+  "run_id": "v3-unit-2026-12-24-r6",
+  "date": "2026-12-24",
+  "kind": "office-tool-surface-gateway-mcp-journal-confirmation",
+  "result": "158 passed (Aivela V3/V2 regression)",
+  "freefall_shared_tests": "101 passed",
+  "new_tests": {
+    "v3_office_gateway_shared": 5,
+    "v3_office_wiring_aivela": 2
+  },
+  "real_smoke": {
+    "script": "scripts/acceptance/v3_office_gateway_smoke.py",
+    "evidence": "docs/v3/runs/v3-office-gateway-2026-12-24.json",
+    "excel": "pass: formula 27000 -> 45000, deictic selection resolved, save_as xlsx 9250 bytes, stale refused, declined save refused, journal 7/7",
+    "word": "pass: paragraph replace verified, 2x2 table, readback, save_as docx 10485 bytes, journal 3/3",
+    "isolation": "hidden DispatchEx instances + synthetic temp files only; no leftover Excel/Word PIDs"
+  },
+  "notes": [
+    "Closed Office tool contract shared by MCP validation and Gateway; no shell/arbitrary COM.",
+    "Office writes flow through authorization, write gate, lease, write-ahead journal, one-time save confirmation, final dispatch fence and read-back verification.",
+    "Journal records contain shapes/lengths only; document text and cell values are never journaled.",
+    "Fixed Excel/Word save_as revision reset (identity path change) found by the real smoke.",
+    "Fixed TaskControl loopback op-name collision by mapping tool argument op -> desktop_op."
+  ]
+}

@@ -446,7 +446,10 @@ def _journal_action_sink(journal):
                 )
             if status == "verified":
                 journal.mark_succeeded(action_id, {"result_count": 1})
-                journal.mark_verified(action_id, {"done": True, "source": "native_readback"})
+                verification = record.get("verification")
+                source = (str(verification.get("source") or "native_readback")
+                          if isinstance(verification, dict) else "native_readback")[:40]
+                journal.mark_verified(action_id, {"done": True, "source": source})
             elif status == "failed":
                 journal.mark_failed(action_id, {"error": reason or "verification unsatisfied"})
             elif status in ("refused", "stale", "ambiguous", "needs_confirmation"):
@@ -587,6 +590,9 @@ async def bootstrap(
             # restarted runtime's feedback is never blocked by an old clear and
             # old-generation upserts can never revive.
             presentation_hub = PresentationHub(session_generation=int(time.time() * 1000))
+            from freefall.computer_use.context import ContextProjection
+
+            context_projection = ContextProjection()
 
             policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
             driver = computer_use_driver
@@ -608,6 +614,7 @@ async def bootstrap(
                 session_label=expected_session or "aivela",
                 allow_batch=True,
                 request_confirmation=request_confirmation,
+                context=context_projection,
             )
             await gateway.start()
             gateway.start_refresh()

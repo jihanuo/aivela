@@ -53,6 +53,10 @@ STRUCTURED_TOOLS = (
     "desktop_batch",
     "desktop_annotate",
     "desktop_browser_open",
+    # V3 Phase 1 (WB-1): closed Excel/Word content tools. No shell, no
+    # arbitrary COM ProgID or method name; app/op/args are validated below.
+    "desktop_office_read",
+    "desktop_office_act",
 )
 STRUCTURED_TOOL_KEYS = {
     "desktop_list": frozenset(),
@@ -70,6 +74,8 @@ STRUCTURED_TOOL_KEYS = {
         {"op", "annotation_id", "entity_id", "kind", "style", "label", "follow", "ttl_ms", "response_id"}
     ),
     "desktop_browser_open": frozenset({"url"}),
+    "desktop_office_read": frozenset({"app", "op", "args"}),
+    "desktop_office_act": frozenset({"app", "op", "args", "expected_revision"}),
 }
 # Safety-only: it reduces what the task can do, never more.
 SAFETY_TOOLS = ("freefall_stop",)
@@ -262,6 +268,16 @@ class ToolPolicy:
             url = args.get("url")
             if not isinstance(url, str) or not url.strip() or len(url) > 500:
                 raise PermissionDenied("desktop_browser_open needs a short url string")
+        elif name in ("desktop_office_read", "desktop_office_act"):
+            from freefall.computer_use.office_tools import OfficeToolError, validate_office_request
+
+            write = name == "desktop_office_act"
+            try:
+                validate_office_request(args.get("app"), args.get("op"), args.get("args"), write=write)
+            except OfficeToolError as exc:
+                raise PermissionDenied(str(exc)) from exc
+            if write:
+                integer(args.get("expected_revision"), "expected_revision", 0)
         elif name == "desktop_batch":
             actions = args.get("actions")
             if not isinstance(actions, list) or not 1 <= len(actions) <= 8:
@@ -497,10 +513,31 @@ def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
         }.items() if v is not None}
         return await _structured_call(pipeline, "desktop_annotate", args)
 
+    async def desktop_office_read(app: str, op: str, args: dict | None = None) -> dict:
+        """Read the active Excel or Word document through a closed content API. Excel: summary, read_selection, read_range {sheet, address}; Word: read_document {limit_paragraphs, include_tables}, read_selection. Returns values AND formulas, headings/paragraphs/tables and the document revision to pass to desktop_office_act. Never starts Office; requires the document to already be open."""
+        payload: dict = {"app": app, "op": op}
+        if args is not None:
+            payload["args"] = args
+        return await _structured_call(pipeline, "desktop_office_read", payload)
+
+    async def desktop_office_act(
+        app: str,
+        op: str,
+        args: dict | None = None,
+        expected_revision: int | None = None,
+    ) -> dict:
+        """Edit the active Excel or Word document through a closed content API. Excel: write_range {sheet, address, values, formulas}, save, save_as {path}; Word: replace_paragraph {index, text}, insert_table {rows, cols, after_paragraph}, save, save_as {path}. Pass expected_revision from desktop_office_read; save/save_as ask the user for confirmation. The result is read back and verified; Aivela never closes your Office app."""
+        payload: dict = {"app": app, "op": op}
+        if args is not None:
+            payload["args"] = args
+        if expected_revision is not None:
+            payload["expected_revision"] = expected_revision
+        return await _structured_call(pipeline, "desktop_office_act", payload)
+
     for fn in (
         desktop_list, desktop_observe, desktop_read, desktop_find, desktop_act,
         desktop_verify, desktop_wait, desktop_subscribe, desktop_batch, desktop_annotate,
-        desktop_browser_open,
+        desktop_browser_open, desktop_office_read, desktop_office_act,
     ):
         m.add_tool(fn)
 

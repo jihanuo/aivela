@@ -79,3 +79,10 @@ WAV replay / capture callback
 - Presentation action events carry optional `attempt_id` from Gateway records.
 - TaskControlServer publishes control/task/entity events and mirrors presentation events into its `EventStream`; trusted clients can call `events_snapshot`/`events_since` for snapshot+delta/resync. Existing `watch` contract unchanged.
 - UI client consumption of the new event ops, Office tool surface, visual fallback, real-site browser E2E and production ResourceScheduler remain next.
+
+## Round 6 update (Office tool surface)
+
+- Added `office_tools.py` (closed app/op/arg contract), Gateway `office_read`/`office_act`, ContextProjection `sync_office`, TaskControl office ops, MCP `desktop_office_read`/`desktop_office_act`, and updated model prompt.
+- Office writes go through authorization/write gate/lease/journal/one-time save confirmation/dispatch fence/read-back verification; journal stores shapes/lengths only.
+- Real isolated hidden Office smoke through the Gateway path passes (`docs/v3/runs/v3-office-gateway-2026-12-24.json`); Aivela regression 158 passed, Freefall shared suite 101 passed.
+- Next: live model loop on a real Office document, visual fallback pipeline, real authorized-site browser E2E, V3 UI event consumption/settings.

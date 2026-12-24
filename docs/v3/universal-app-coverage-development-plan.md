@@ -380,3 +380,10 @@ Profile 持久化在 `docs/v3/app-profiles.json`（或用户本地 `%APPDATA%\Ai
 7. 网站/README 文案与证据一致，未验证能力保持 `best-effort / needs verification`。
 
 > 总结：把“操作所有软件”从宣传口号变成工程体系——**结构化优先、视觉兜底、Adapter 扩展、Gateway 统一治理、真实评测闭环**。任何单点模型或单库都不能替代这套体系。
+
+## 执行进度（2026-12-24 更新）
+
+- Phase 0 WP-A：已完成（AppProfile/Probe/Registry，`docs/v3/app-profiles.json`、`app-coverage.json`）。
+- Round 5：EventStream 接入 TaskControl（`events_snapshot`/`events_since`，presentation action attempt_id）。
+- Phase 1 WP-B1 Office 工具面：已完成——`office_tools.py` 封闭契约、Gateway `office_read`/`office_act`（授权/写门/租约/预写 Journal/保存一次性确认/派发栅栏/回读核验）、`ContextProjection.sync_office`（“这个公式”指代）、MCP `desktop_office_read`/`desktop_office_act`、TaskControl 入口、真实隔离 Gateway 冒烟证据（`docs/v3/runs/v3-office-gateway-2026-12-24.json`）；Aivela 回归 158 passed，Freefall 共享 101 passed。
+- 仍未完成：Office 真实用户打开文档与实时模型闭环、Excel 选区实时监听→LiveTurnController；WP-C 视觉兜底；WP-B2 真实授权站点浏览器 E2E；WP-E V3 UI/设置；WP-D 并行调度生产接线；WP-F 真实大模型 E2E/性能/发布。
