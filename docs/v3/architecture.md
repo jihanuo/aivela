@@ -61,3 +61,9 @@ WAV replay / capture callback
 - `aivela.integration.live_coordinator.LiveTurnController` wires context resolution → coordinator → TTS with barge-in generation cancelling.
 - `freefall.computer_use.context.ContextProjection.sync_registry()` projects DesktopRegistry state; `freefall.computer_use.drivers.browser.BrowserUrlPolicy` implements explicit authorized-domain policy with loopback default; `ComputerUseGateway.browser_open` asks the driver adapter validator first.
 - Remaining gaps are unchanged in kind: real microphone/TTS hardware/AEC, real OpenCode/DeepSeek E2E, real Office COM and external-site browser tests, UI wiring, production parallel scheduler, untested real-device acceptance, and release/packaging of ASR/TTS/model assets.
+
+## Round 3 update (2026-12-24)
+
+- `freefall.computer_use.drivers.office`: COM STA worker + Excel/Word content adapters + capability probe; isolated real Office smoke passed (Excel formulas/value/save; Word paragraph replace/table/save) using hidden `DispatchEx` instances only. Not yet wired to Gateway/MCP/journal/UI.
+- `freefall.events`: unified event envelope + bounded sequenced stream with snapshot/consume/seq-gap resync and attempt_id enforcement for action events; not yet wired into TaskControl watch/PresentationHub producers.
+- All user Office apps are never attached to/closed by the adapters unless an isolated instance is explicitly created and owned by the caller.

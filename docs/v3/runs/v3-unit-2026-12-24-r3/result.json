@@ -1,0 +1,21 @@
+{
+  "run_id": "v3-unit-2026-12-24-r3",
+  "date": "2026-12-24",
+  "kind": "deterministic-unit-component-and-isolated-office-smoke",
+  "base_commit": "4fc55d4",
+  "paid_model_calls": 0,
+  "real_desktop_actions": 0,
+  "real_microphone": false,
+  "real_office": "isolated hidden Excel/Word instances with synthetic temp files only",
+  "result": "129 passed",
+  "new_round3_tests": {
+    "v3_office": 7,
+    "v3_events": 5,
+    "total": 12
+  },
+  "office_smoke_evidence": "docs/v3/runs/v3-office-com-2026-12-24.json",
+  "limitations": [
+    "Office adapters not yet exposed via Gateway/MCP/journal tool surface or UI; real smoke uses synthetic isolated docs, not user documents.",
+    "EventStream not yet wired into TaskControl watch/PresentationHub producers."
+  ]
+}
