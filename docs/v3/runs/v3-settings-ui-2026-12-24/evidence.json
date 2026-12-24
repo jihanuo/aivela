@@ -1,0 +1,500 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-24",
+  "kind": "v3-settings-ui-desktop-e2e",
+  "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
+  "executable_sha256": "dc88430a82ef856cac9b97793301ae5d1e76a7c215bef0bf09f7524ea5eb9c10",
+  "executable_mtime": "2026-12-24T16:13:39",
+  "python": "3.12.16",
+  "command": "scripts/acceptance/v3_settings_ui_smoke.py",
+  "screenshots": [
+    "v3-settings-advanced-default-en.png",
+    "v3-settings-advanced-saved-en.png",
+    "v3-settings-advanced-zh.png",
+    "v3-settings-advanced-invalid-domain-en.png"
+  ],
+  "checks": [
+    {
+      "name": "advanced_pane_has_v3_controls",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "tab": "advanced",
+        "title": "Advanced",
+        "labels": {
+          "visual": "Visual fallback (local OCR)",
+          "domains": "Authorized browser domains",
+          "parallel": "Parallel resource scheduling (experimental)"
+        }
+      }
+    },
+    {
+      "name": "v3_defaults_off_and_empty",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "visual_checked": false,
+        "parallel_checked": false,
+        "domains_value": "",
+        "snapshot_settings": {
+          "visual_fallback": false,
+          "browser_authorized_domains": "",
+          "parallel_scheduling": false,
+          "language": "en"
+        }
+      }
+    },
+    {
+      "name": "en_labels_and_placeholder",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "visual_label": "Visual fallback (local OCR)",
+        "domains_label": "Authorized browser domains",
+        "parallel_label": "Parallel resource scheduling (experimental)",
+        "placeholder": "example.com, docs.example.org"
+      }
+    },
+    {
+      "name": "visual_fallback_toggle_persists_snapshot",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "snapshot_after_toggle": true
+      }
+    },
+    {
+      "name": "browser_domains_normalized_in_ui",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "sent": "Example.com, docs.example.org",
+        "snapshot": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": false,
+          "language": "en"
+        },
+        "input_value_after": "example.com,docs.example.org"
+      }
+    },
+    {
+      "name": "save_persists_all_v3_settings_to_settings_json",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "settings_json_v3": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true
+        },
+        "file": "settings.json"
+      }
+    },
+    {
+      "name": "ui_reflects_persisted_v3_values",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "visual_checked": true,
+        "domains_value": "example.com,docs.example.org",
+        "parallel_checked": true,
+        "snapshot_settings": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true,
+          "language": "en"
+        },
+        "snapshot_brain": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true
+        }
+      }
+    },
+    {
+      "name": "zh_labels_render_for_v3_rows",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "title": "高级",
+        "labels": {
+          "visual": "视觉兜底（本地 OCR）",
+          "domains": "浏览器授权域名",
+          "parallel": "并行资源调度（实验）"
+        },
+        "visual_checked": true,
+        "domains_value": "example.com,docs.example.org",
+        "parallel_checked": true,
+        "lang": "zh-CN"
+      }
+    },
+    {
+      "name": "invalid_domain_rejected_and_previous_settings_kept",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "sent": "*.example.com",
+        "immediate_ui": {
+          "savedIndicatorImmediatelyAfterChange": ""
+        },
+        "rust_error_in_snapshot_entries": null,
+        "file_before_v3": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true
+        },
+        "file_after_v3": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true
+        },
+        "ui_after": {
+          "domains_input_value": "*.example.com",
+          "visual_checked": true,
+          "parallel_checked": true,
+          "saved_indicator": "",
+          "toast": {
+            "text": "Invalid domains: use exact hostnames separated by commas (for example example.com, docs.example.org); no wildcards, scheme or port.",
+            "shown": false
+          },
+          "error_visible_in_page_text": false,
+          "snapshot_error_entries": []
+        },
+        "rejection_side": "client"
+      }
+    },
+    {
+      "name": "invalid_domain_feedback_visible_in_ui",
+      "status": "pass",
+      "required": false,
+      "details": {
+        "immediate_saved_indicator": "",
+        "error_visible_in_page_text": false,
+        "client_domain_error_visible": true,
+        "toast": {
+          "text": "Invalid domains: use exact hostnames separated by commas (for example example.com, docs.example.org); no wildcards, scheme or port.",
+          "shown": false
+        },
+        "rust_error_only_in_snapshot_entries": false
+      }
+    },
+    {
+      "name": "invalid_domain_save_is_atomic",
+      "status": "pass",
+      "required": false,
+      "details": {
+        "file_unchanged": true,
+        "snapshot_after_v3": {
+          "visual_fallback": true,
+          "browser_authorized_domains": "example.com,docs.example.org",
+          "parallel_scheduling": true,
+          "language": "en"
+        },
+        "dom_switch_after": false
+      }
+    },
+    {
+      "name": "restore_defaults_persisted_and_shown",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "file_v3": {
+          "visual_fallback": false,
+          "browser_authorized_domains": "",
+          "parallel_scheduling": false
+        },
+        "snapshot_settings": {
+          "visual_fallback": false,
+          "browser_authorized_domains": "",
+          "parallel_scheduling": false,
+          "language": "en"
+        },
+        "visual_checked": false,
+        "domains_value": "",
+        "parallel_checked": false
+      }
+    },
+    {
+      "name": "app_closed_cleanly_via_quit_ipc",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "clean_quit_ipc": true,
+        "exit_code": 0,
+        "forced_terminate": false
+      }
+    }
+  ],
+  "settings_snapshots": {
+    "initial_en_ui": {
+      "title": "Advanced",
+      "tab": "advanced",
+      "visual": {
+        "exists": true,
+        "checked": false,
+        "label": "Visual fallback (local OCR)",
+        "desc": "Let Aivela locate text on custom-drawn windows with a local OCR capture. Screenshots stay in memory, sensitive fields are redacted, and clicks still ask for confirmation when needed."
+      },
+      "domains": {
+        "exists": true,
+        "value": "",
+        "placeholder": "example.com, docs.example.org",
+        "label": "Authorized browser domains",
+        "desc": "Exact domains the managed browser may open, comma separated (no wildcards). Leave empty for localhost test pages only."
+      },
+      "parallel": {
+        "exists": true,
+        "checked": false,
+        "label": "Parallel resource scheduling (experimental)",
+        "desc": "Hold the global desktop input lock only for physical input actions. The task queue stays serialized for now."
+      },
+      "snapshot_settings": {
+        "visual_fallback": false,
+        "browser_authorized_domains": "",
+        "parallel_scheduling": false,
+        "language": "en"
+      },
+      "snapshot_brain": {
+        "visual_fallback": false,
+        "browser_authorized_domains": "",
+        "parallel_scheduling": false
+      },
+      "savedIndicator": "",
+      "toast": {
+        "text": "",
+        "shown": false
+      },
+      "error_entries": [],
+      "invalid_error_visible_in_page_text": false,
+      "client_domain_error_visible": false,
+      "lang": "en"
+    },
+    "initial_settings_json": {
+      "backend": "native",
+      "provider": "demo",
+      "model": "demo",
+      "stt": "off",
+      "mode": "dry-run",
+      "language": "en",
+      "theme": "light",
+      "onboarded": true,
+      "start_in_background": true
+    },
+    "en_default_viewport_rows": {
+      "ok": true,
+      "scrollTop": 73,
+      "innerHeight": 660,
+      "rows": [
+        {
+          "top": 227,
+          "bottom": 297
+        },
+        {
+          "top": 297,
+          "bottom": 371
+        },
+        {
+          "top": 371,
+          "bottom": 426
+        }
+      ],
+      "all_visible": true
+    },
+    "accessibility_names": {
+      "checkboxes": [
+        {
+          "role": "checkbox",
+          "name": "Task control and journal Pause, resume, revise or stop running tasks, with an action journal"
+        },
+        {
+          "role": "checkbox",
+          "name": "Visual fallback (local OCR) Let Aivela locate text on custom-drawn windows with a local OCR capture. Screenshots stay in memory, sensitive fields are redacted, and clicks still ask for confirmation when needed."
+        },
+        {
+          "role": "checkbox",
+          "name": "Parallel resource scheduling (experimental) Hold the global desktop input lock only for physical input actions. The task queue stays serialized for now."
+        }
+      ],
+      "textboxes": [
+        {
+          "role": "textbox",
+          "name": "Auto-detected, or C:\\path\\to\\opencode.exe"
+        },
+        {
+          "role": "textbox",
+          "name": "Authorized browser domains"
+        }
+      ]
+    },
+    "after_save_settings_json": {
+      "backend": "native",
+      "provider": "demo",
+      "model": "demo",
+      "stt": "off",
+      "mode": "dry-run",
+      "language": "en",
+      "theme": "light",
+      "onboarded": true,
+      "start_in_background": true,
+      "visual_fallback": true,
+      "browser_authorized_domains": "example.com,docs.example.org",
+      "parallel_scheduling": true
+    },
+    "after_save_v3": {
+      "visual_fallback": true,
+      "browser_authorized_domains": "example.com,docs.example.org",
+      "parallel_scheduling": true
+    },
+    "after_save_en_ui": {
+      "visual_checked": true,
+      "domains_value": "example.com,docs.example.org",
+      "parallel_checked": true,
+      "snapshot_settings": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true,
+        "language": "en"
+      },
+      "snapshot_brain": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true
+      }
+    },
+    "en_saved_viewport_rows": {
+      "ok": true,
+      "scrollTop": 73,
+      "innerHeight": 660,
+      "rows": [
+        {
+          "top": 227,
+          "bottom": 297
+        },
+        {
+          "top": 297,
+          "bottom": 371
+        },
+        {
+          "top": 371,
+          "bottom": 426
+        }
+      ],
+      "all_visible": true
+    },
+    "zh_ui": {
+      "title": "高级",
+      "labels": {
+        "visual": "视觉兜底（本地 OCR）",
+        "domains": "浏览器授权域名",
+        "parallel": "并行资源调度（实验）"
+      },
+      "visual_checked": true,
+      "domains_value": "example.com,docs.example.org",
+      "parallel_checked": true,
+      "lang": "zh-CN"
+    },
+    "invalid_domain": {
+      "sent": "*.example.com",
+      "immediate_ui": {
+        "savedIndicatorImmediatelyAfterChange": ""
+      },
+      "rust_error_in_snapshot_entries": null,
+      "file_before_v3": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true
+      },
+      "file_after_v3": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true
+      },
+      "ui_after": {
+        "domains_input_value": "*.example.com",
+        "visual_checked": true,
+        "parallel_checked": true,
+        "saved_indicator": "",
+        "toast": {
+          "text": "Invalid domains: use exact hostnames separated by commas (for example example.com, docs.example.org); no wildcards, scheme or port.",
+          "shown": false
+        },
+        "error_visible_in_page_text": false,
+        "snapshot_error_entries": []
+      },
+      "rejection_side": "client"
+    },
+    "invalid_domain_atomicity_probe": {
+      "file_before_v3": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true
+      },
+      "file_after_v3": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true
+      },
+      "snapshot_after_v3": {
+        "visual_fallback": true,
+        "browser_authorized_domains": "example.com,docs.example.org",
+        "parallel_scheduling": true,
+        "language": "en"
+      },
+      "dom_switch_after": false,
+      "domains_input_after": "*.example.com",
+      "file_unchanged": true,
+      "memory_diverged_from_file": false,
+      "error_entries_after": []
+    },
+    "restored_defaults": {
+      "file_v3": {
+        "visual_fallback": false,
+        "browser_authorized_domains": "",
+        "parallel_scheduling": false
+      },
+      "snapshot_settings": {
+        "visual_fallback": false,
+        "browser_authorized_domains": "",
+        "parallel_scheduling": false,
+        "language": "en"
+      },
+      "visual_checked": false,
+      "domains_value": "",
+      "parallel_checked": false
+    },
+    "close": {
+      "clean_quit_ipc": true,
+      "exit_code": 0,
+      "forced_terminate": false
+    }
+  },
+  "bugs": [],
+  "limitations": [
+    "The brain child was not spawned: FREEFALL_BRAIN_URL points at a dead loopback endpoint so the settings UI can be tested without Python brain/OpenCode or any paid API call. The AIVELA_* env wiring in clients/windows-app/src/brain.rs is therefore not observed at the child process level; the UI snapshot's brain slice and persisted settings are checked instead.",
+    "Screenshots are CDP Page.captureScreenshot of the app's own Settings page (not desktop captures), so no other windows or private desktop content are included. The Advanced pane is scrolled so the three V3 rows are in view; rows above/below may be outside the captured viewport.",
+    "The invalid-domain attempt covers the desktop settings save path (Rust apply_settings + settings.json); it does not exercise the Python managed-browser adapter."
+  ],
+  "environment": {
+    "isolated_appdata": true,
+    "isolated_localappdata": true,
+    "webview2_user_data_folder": "isolated temp dir",
+    "instance_mutex": "unique Local\\AivelaV3SettingsUi-<uuid>",
+    "brain_url": "ws://127.0.0.1:1/v1/session (dead; no brain spawn)",
+    "provider": "demo",
+    "backend": "native",
+    "network_paid_calls": "none"
+  },
+  "git_head": "b6ffc07",
+  "required_failures": [],
+  "bugs_found": 0,
+  "summary": {
+    "status": "pass",
+    "required_checks": 11,
+    "required_passed": 11,
+    "optional_checks": 2,
+    "optional_passed": 2,
+    "bugs_found": 0
+  },
+  "temp_dir_cleaned": true
+}

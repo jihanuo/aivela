@@ -2655,6 +2655,12 @@ fn foreground_fullscreen_other() -> bool {
 }
 
 fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
+    // Validate the V3 browser allowlist before mutating anything, so a
+    // rejected save never leaves in-memory settings half-updated.
+    let parsed_domains = match v.get("browser_authorized_domains").and_then(Value::as_str) {
+        Some(domains) => Some(settings::normalize_browser_domains(domains)?),
+        None => None,
+    };
     let before = (
         settings.provider.clone(),
         settings.model.clone(),
@@ -2802,8 +2808,8 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("visual_fallback").and_then(Value::as_bool) {
         settings.visual_fallback = b;
     }
-    if let Some(domains) = v.get("browser_authorized_domains").and_then(Value::as_str) {
-        settings.browser_authorized_domains = settings::normalize_browser_domains(domains)?;
+    if let Some(domains) = parsed_domains {
+        settings.browser_authorized_domains = domains;
     }
     if let Some(b) = v.get("parallel_scheduling").and_then(Value::as_bool) {
         settings.parallel_scheduling = b;
@@ -2930,6 +2936,16 @@ mod tests {
         assert!(!apply_settings(&mut s, &json!({"browser_authorized_domains": "example.com, docs.example.org"})).unwrap());
         let err = apply_settings(&mut s, &json!({"browser_authorized_domains": "*.example.com"})).unwrap_err();
         assert!(err.contains("invalid browser domain"), "{err}");
+        assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
+        // A rejected save is atomic: no other field from the same payload lands.
+        let err = apply_settings(
+            &mut s,
+            &json!({"visual_fallback": false, "parallel_scheduling": false,
+                    "browser_authorized_domains": "bad domain"}),
+        )
+        .unwrap_err();
+        assert!(err.contains("invalid browser domain"), "{err}");
+        assert!(s.visual_fallback && s.parallel_scheduling);
         assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
     }
 

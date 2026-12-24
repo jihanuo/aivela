@@ -121,11 +121,13 @@ def install_brain(python: pathlib.Path, project: pathlib.Path, offline: bool) ->
         cmd = [uv, "pip", "install", "--python", str(python), "--system", "--break-system-packages"]
         if offline:
             cmd.append("--offline")
-        cmd.append(f"{project}[browser]")
+        # browser: managed Playwright adapter; visual: optional local RapidOCR
+        # fallback (default-off in settings; small PP-OCRv4 ONNX models).
+        cmd.append(f"{project}[browser,visual]")
         run(cmd, cwd=project)
         return
     # Fallback: pip from the bundled interpreter (needs network or a wheelhouse).
-    cmd = [str(python), "-I", "-m", "pip", "install", "--break-system-packages", f"{project}[browser]"]
+    cmd = [str(python), "-I", "-m", "pip", "install", "--break-system-packages", f"{project}[browser,visual]"]
     run(cmd, cwd=project)
 
 
@@ -250,6 +252,9 @@ def main() -> int:
         "Credential Manager; they are not part of this folder.\n"
         "Live voice: Settings -> Voice -> Live voice provider (Gemini Live,\n"
         "OpenAI Realtime or Qwen Omni), plus the matching API key.\n"
+        "Visual fallback (local OCR): Settings -> Advanced -> Visual fallback,\n"
+        "off by default; bundled PP-OCRv4 models run locally, no image upload.\n"
+        "Browser domains: Settings -> Advanced -> Authorized browser domains.\n"
         "Uninstall: run Uninstall.cmd in the install folder, or Windows Settings -> Apps.\n"
         "Settings and credentials are kept on uninstall.\n"
         "License: MIT (see LICENSE); third-party notices in THIRD_PARTY_NOTICES.md.\n",

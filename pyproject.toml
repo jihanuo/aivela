@@ -81,6 +81,10 @@ voice = ["sounddevice==0.5.6"]
 # launch_persistent_context with a temporary profile and the local Edge/Chrome.
 # Optional at runtime: without it browser tools are unavailable and refuse cleanly.
 browser = ["playwright==1.56.0"]
+# V3 visual fallback (local OCR): RapidOCR (Apache-2.0) bundles small PP-OCRv4
+# ONNX models; no cloud upload, default-off and explicitly authorized. Optional
+# at runtime: without it visual tools are unavailable and refuse cleanly.
+visual = ["rapidocr-onnxruntime==1.4.4"]
 # On-device speech-to-text (audio/local_speech.py), about 121 MB. Not in the
 # default dependencies: Freefall.dmg's brain ships with these pins (hashed in
 # scripts/brain-lock.txt) and install.sh adds them on Python 3.12 or 3.13.

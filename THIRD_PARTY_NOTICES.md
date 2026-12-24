@@ -45,3 +45,46 @@
 - Machine-readable record (artifact hashes, runtime verification, update
   policy): `third_party/manifest.json`. Acceptance evidence:
   `docs/v2/v2-driver-contract.json`, `docs/v2/v2-wp0-results.json`.
+
+## RapidOCR / PP-OCRv4 (local OCR visual fallback, V3)
+
+- Package: `rapidocr-onnxruntime` 1.4.4, Apache-2.0
+  (<https://github.com/RapidAI/RapidOCR>). Optional Python extra `visual`;
+  bundled in the V3 portable developer preview, default-off in Settings
+  ("Visual fallback (local OCR)") and only used after explicit user
+  authorization. No image is uploaded to any cloud service.
+- Bundled ONNX models (inside the wheel): `ch_PP-OCRv4_det_infer.onnx`,
+  `ch_PP-OCRv4_rec_infer.onnx`, `ch_ppocr_mobile_v2.0_cls_infer.onnx`, derived
+  from PaddleOCR (Apache-2.0, <https://github.com/PaddlePaddle/PaddleOCR>).
+  Verify upstream model notices before any redistribution beyond this
+  developer preview.
+- Transitive runtime packages installed with the `visual` extra:
+  `onnxruntime` 1.32.0 (MIT), `numpy` 2.5.5 (BSD-3-Clause and bundled
+  permissive licenses), `opencv-python` 5.1.0.95 (Apache-2.0), `PyYAML` 6.0.5
+  (MIT), `pyclipper` 1.4.0 (MIT), `shapely` 2.2.0 (BSD-3-Clause), `six` 1.17.0
+  (MIT), `tqdm` 4.70.2 (MPL-2.0 AND MIT), `packaging` 26.4
+  (Apache-2.0 OR BSD-2-Clause), `Pillow` 13.0.0 (MIT-CMU).
+- The planned OmniParser v3 icon detector is NOT included: only the
+  MIT-licensed `icon_detect_v3` + Florence-2 captioner may be adopted later;
+  the older AGPL `icon_detect` must never be bundled or used.
+
+## OmniParser v3 `icon_detect_v3` (optional external visual detector, V3)
+
+- Source: `microsoft/OmniParser-v2.0`, folder `icon_detect_v3`
+  (<https://huggingface.co/microsoft/OmniParser-v2.0>), YOLOv9-E icon detector.
+- License: MIT (Copyright Microsoft Corporation); upstream folder `LICENSE`
+  size 1073 bytes, SHA-256
+  `646f8936b8ddcd14e13e578ff6857e368780b0d1a4f6066bee89211923a373e2`.
+  The model card lists the older `icon_detect` (YOLOv8) as AGPL-3.0; that
+  detector is never used, downloaded or bundled by Aivela.
+- Weights: `icon_detect_v3/model.pt`, 281,182,680 bytes, SHA-256
+  `11c6cbb77f22569fab22d86c76407a83ec81ab89dbfe28279854822d6e3fb00c`
+  (verified size + SHA-256 at load time). NOT bundled in the repository or
+  portable package; only read from an explicit path or
+  `~/.cache/aivela/omniparser/icon_detect_v3/model.pt` when the user opts in
+  with `AIVELA_OMNIPARSER_V3=1` for the local visual fallback. Inference runs
+  locally on CPU via optional PyTorch (installed in development venvs only,
+  not bundled in the portable package); no cloud upload.
+- Florence-2 `icon_caption` (MIT) is not downloaded or bundled (about 1.09 GB
+  plus transformers); without a captioner, icon regions carry the generic
+  label `icon`. Model card license table checked 2026-12-24.

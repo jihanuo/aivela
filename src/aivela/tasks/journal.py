@@ -62,6 +62,7 @@ EVIDENCE_KEYS = frozenset(
         "visual_capture_revision",
         "visual_coordinate_space",
         "visual_bbox",
+        "visual_text_length",
     }
 )
 EVIDENCE_MAX_CHARS = 200

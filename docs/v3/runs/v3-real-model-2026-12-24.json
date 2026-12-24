@@ -1,0 +1,255 @@
+{
+  "date": "2026-12-24",
+  "kind": "v3-real-model-e2e",
+  "status": "pass",
+  "model": {
+    "provider": "deepseek",
+    "model": "deepseek-flash",
+    "route": "OpenCode 1.19.6 v1 tool-capable session route",
+    "opencode_bin": "D:\\tools\\opencode-1.19.6\\opencode.exe",
+    "opencode_version": "1.19.6"
+  },
+  "credential": {
+    "source": "authorized local key file read in-process (value never logged or stored)",
+    "loaded": true
+  },
+  "task": {
+    "name": "excel_office_read_write_readback",
+    "prompt_summary": "Read Sheet1!B2 in the synthetic open Excel workbook, write 4242 to B2 via desktop_office_act with the revision returned by desktop_office_read, then read B2 back to verify; do not save.",
+    "expected_value": 4242,
+    "tool_budget": 5,
+    "task_timeout_s": 210.0,
+    "single_task": true,
+    "submit_result": {
+      "task_id": "oc_1",
+      "state": "active",
+      "title": "In the already-open synthetic Excel workbook, Sheet1!B2 currently holds a test number. Do not call desktop_list or deskt",
+      "origin": "user"
+    },
+    "task_id": "oc_1",
+    "opencode_session_id": "ses_d58e488d6ffeWVKIWH9VuoAsYi",
+    "controller_state": "done",
+    "duration_s": 7.085,
+    "total_duration_s": 23.91,
+    "aborted_reason": null,
+    "tool_calls": [
+      {
+        "call_id": "[redacted]",
+        "name": "aivela-desktop_desktop_office_read",
+        "status": "completed",
+        "input_summary": {
+          "app": "excel",
+          "op": "read_range",
+          "args": {
+            "sheet": "Sheet1",
+            "address": "B2"
+          }
+        },
+        "output_preview": "{ \"status\": \"ok\", \"sheet\": \"Sheet1\", \"address\": \"$B$2\", \"values\": [ [ 100 ] ], \"formulas\": [ [ \"100\" ] ], \"has_formula\": [ [ false ] ], \"coordinate_space\": \"excel_a1\", \"identity\": \"工作簿1\", \"revision\": 0, \"read_only\": false }"
+      },
+      {
+        "call_id": "[redacted]",
+        "name": "aivela-desktop_desktop_office_act",
+        "status": "completed",
+        "input_summary": {
+          "app": "excel",
+          "op": "write_range",
+          "expected_revision": 0,
+          "args": {
+            "sheet": "Sheet1",
+            "address": "B2",
+            "formulas": false,
+            "values": [
+              4242
+            ]
+          }
+        },
+        "output_preview": "{ \"action_id\": \"off_001_d4c379\", \"status\": \"verified\", \"effect\": \"confirmed\", \"state_revision\": 1, \"verification\": { \"status\": \"satisfied\", \"source\": \"office_com\", \"op\": \"write_range\", \"revision\": 1 }, \"state\": null, \"next\": \"continue\", \"office\": { \"sheet\": \"Sheet1\", \"address\": \"$B$2\", \"values\": [ [ 4242 ] ], \"formulas\": [ [ \"4242\" ] ], \"has_formula\": [ [ false ] ], \"coordinate_space\": \"excel_a1\", \"identity\": \"工作簿1\", \"revision\": 1, \"read_only\": false, \"written\": true } }"
+      },
+      {
+        "call_id": "[redacted]",
+        "name": "aivela-desktop_desktop_office_read",
+        "status": "completed",
+        "input_summary": {
+          "app": "excel",
+          "op": "read_range",
+          "args": {
+            "sheet": "Sheet1",
+            "address": "B2"
+          }
+        },
+        "output_preview": "{ \"status\": \"ok\", \"sheet\": \"Sheet1\", \"address\": \"$B$2\", \"values\": [ [ 4242 ] ], \"formulas\": [ [ \"4242\" ] ], \"has_formula\": [ [ false ] ], \"coordinate_space\": \"excel_a1\", \"identity\": \"工作簿1\", \"revision\": 1, \"read_only\": false }"
+      }
+    ],
+    "tool_call_count": 3,
+    "journal_actions": [
+      {
+        "action_id": "off_001_d4c379",
+        "operation": "desktop:office_write_range",
+        "status": "verified",
+        "revision": 0
+      }
+    ],
+    "model_final_reply": "Verified: Sheet1!B2 now reads 4242 (was 100), revision 1. Workbook not saved.",
+    "result_summary": "Verified: Sheet1!B2 now reads 4242 (was 100), revision 1. Workbook not saved.",
+    "tool_names_seen": [
+      "aivela-desktop_desktop_office_read",
+      "aivela-desktop_desktop_office_act",
+      "aivela-desktop_desktop_office_read"
+    ],
+    "model_errors": [],
+    "controller_errors": [],
+    "controller_last_error": null,
+    "session_event_kinds": [],
+    "confirmations": [],
+    "usage": {
+      "available": true,
+      "tokens": {
+        "assistant/tokens/cache/read": 23936,
+        "assistant/tokens/cache/write": 0,
+        "assistant/tokens/input": 6060,
+        "assistant/tokens/output": 339,
+        "assistant/tokens/reasoning": 18,
+        "assistant/tokens/total": 30353
+      },
+      "cost": 0.00119501,
+      "model_ids_seen": [
+        "deepseek-flash"
+      ],
+      "provider_ids_seen": [
+        "deepseek"
+      ]
+    }
+  },
+  "limitations": [
+    "Synthetic isolated hidden Excel DispatchEx workbook only; no user document or user Office process is read, edited or closed.",
+    "The hidden Excel adapter is injected through the gateway's existing office_adapters wiring (same pattern as v3_office_gateway_smoke) because GetActiveObject is not reliable for hidden DispatchEx instances; all model calls still traverse OpenCode -> restricted MCP -> TaskControl -> Gateway -> Office adapter.",
+    "This is one short task on one provider/model, not the full V3 acceptance matrix (no UI, voice, browser, multi-task or save-to-file flow).",
+    "No network diagnostics beyond the provider call; no external website/account is used.",
+    "On this machine the Excel.Application COM ProgID is serviced by WPS Office (et.exe; COM reports Microsoft Excel 12.0), not Microsoft Excel; the content API is the same closed Excel-compatible COM surface exercised by the earlier v3 Office smoke."
+  ],
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.16",
+    "isolated_dirs": true,
+    "temp_root_is_instance_local": true,
+    "real_user_profile_used": false,
+    "cua_driver_bin": "D:\\tools\\cua-driver-0.82.1\\cua-driver.exe"
+  },
+  "office_capabilities": {
+    "pywin32": true,
+    "excel": true,
+    "word": true
+  },
+  "office_initial": {
+    "app": "excel",
+    "synthetic_unsaved_hidden": true,
+    "com_name": "Microsoft Excel",
+    "com_version": "12.0",
+    "identity": "工作簿1",
+    "sheets": [
+      "Sheet1"
+    ],
+    "cell": "B2",
+    "value": 100,
+    "formula": "100",
+    "revision": 0,
+    "new_office_pids_after_start": [
+      {
+        "image": "et.exe",
+        "pid": 30072
+      },
+      {
+        "image": "wps.exe",
+        "pid": 27924
+      }
+    ],
+    "user_excel_pids_before": []
+  },
+  "startup": {
+    "runtime_ready": true,
+    "duration_s": 1.555,
+    "generation": 1,
+    "backend": "opencode",
+    "capabilities": {
+      "pause": true,
+      "resume": true,
+      "revise": true,
+      "cancel": true,
+      "stop_speaking": true,
+      "target_tracking": false,
+      "follow": false
+    },
+    "control_endpoint": {
+      "host": "127.0.0.1",
+      "port": 59246,
+      "origin": "v3realmodel_dd7dd8063305aa9d",
+      "token_recorded": false
+    },
+    "opencode_version": "1.19.6",
+    "mcp_config_written": true
+  },
+  "mcp": {
+    "ready": true,
+    "status": {
+      "aivela-desktop": {
+        "status": "connected"
+      }
+    }
+  },
+  "verification": {
+    "source": "independent COM read-back from the same live hidden workbook after the model task",
+    "readback_error": null,
+    "app": "excel",
+    "sheet": "Sheet1",
+    "address": "$B$2",
+    "initial_value": 100,
+    "expected_value": 4242,
+    "actual_value": 4242,
+    "actual_formula": "4242",
+    "revision": 1,
+    "matched": true,
+    "model_readback_output_preview": "{ \"status\": \"ok\", \"sheet\": \"Sheet1\", \"address\": \"$B$2\", \"values\": [ [ 4242 ] ], \"formulas\": [ [ \"4242\" ] ], \"has_formula\": [ [ false ] ], \"coordinate_space\": \"excel_a1\", \"identity\": \"工作簿1\", \"revision\": 1, \"read_only\": false }",
+    "checks": {
+      "controller_done": true,
+      "no_abort": true,
+      "tool_budget_respected": true,
+      "called_desktop_office_read": true,
+      "called_desktop_office_act": true,
+      "write_tool_completed": true,
+      "journal_write_verified": true,
+      "actual_document_value_4242": true,
+      "model_reply_states_4242": true,
+      "confirmations_requested": 0
+    }
+  },
+  "stage": "completed",
+  "total_duration_s": 23.912,
+  "cleanup": {
+    "runtime_closed": true,
+    "adapter_closed": true,
+    "new_processes_killed_after_grace": [
+      {
+        "image": "wps.exe",
+        "pid": 27924
+      }
+    ],
+    "new_processes_left": [],
+    "unexpected_new_processes_not_killed": [
+      {
+        "image": "dllhost.exe",
+        "pid": 14736
+      }
+    ],
+    "user_processes_before": {
+      "wps.exe": [
+        8932,
+        10904,
+        12984,
+        17048
+      ]
+    },
+    "user_processes_touched": false,
+    "temp_dir_removed": true
+  }
+}

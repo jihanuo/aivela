@@ -254,7 +254,7 @@ function advancedPaneHtml(s, ds) {
     ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control !== false)}
     ${switchRow('stVisualFallback', t('set.visualFallback'), t('set.visualFallbackDesc'), s.visual_fallback === true)}
     <div class="setting-row"><div class="copy"><b>${esc(t('set.browserDomains'))}</b><small>${esc(t('set.browserDomainsDesc'))}</small></div>
-      <div class="setting-field" style="width:280px"><input id="stBrowserDomains" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" autocomplete="off" spellcheck="false"></div></div>
+      <div class="setting-field" style="width:280px"><input id="stBrowserDomains" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" aria-label="${esc(t('set.browserDomains'))}" autocomplete="off" spellcheck="false"><small id="stBrowserDomainsError" class="field-error" style="display:none;color:#dc2626;margin-top:4px"></small></div></div>
     ${switchRow('stParallelScheduling', t('set.parallelScheduling'), t('set.parallelSchedulingDesc'), s.parallel_scheduling === true)}
     ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
     <div class="sec-label">${esc(t('set.startup'))}</div>
@@ -339,6 +339,8 @@ function wirePane(tab, mount) {
       const el = $(id);
       if (el) el.addEventListener('change', () => saveSettings({ close: false }));
     });
+    const domainEl = $('stBrowserDomains');
+    if (domainEl) domainEl.addEventListener('input', () => setBrowserDomainsError(''));
   }
   const saveBtn = $('stSave');
   if (saveBtn) saveBtn.addEventListener('click', () => saveSettings({ close: false }));
@@ -395,8 +397,46 @@ function collectSettings() {
   };
 }
 
+function normalizeBrowserDomainsInput(raw) {
+  const out = [];
+  const parts = String(raw || '').split(',');
+  for (const part of parts) {
+    const d = part.trim().replace(/\.+$/, '').toLowerCase();
+    if (!d) continue;
+    if (/[*\/:\s]/.test(d) || /[\x00-\x1f\x7f]/.test(d)) return { ok: false, value: '' };
+    if (!d.includes('.') && d !== 'localhost') return { ok: false, value: '' };
+    if (!out.includes(d)) out.push(d);
+  }
+  return { ok: true, value: out.join(',') };
+}
+
+function setBrowserDomainsError(msg) {
+  const el = $('stBrowserDomainsError');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.style.display = msg ? 'block' : 'none';
+  const input = $('stBrowserDomains');
+  if (input) input.setAttribute('aria-invalid', msg ? 'true' : 'false');
+}
+
 function saveSettings(opts) {
   const payload = collectSettings();
+  const domains = normalizeBrowserDomainsInput(payload.browser_authorized_domains);
+  if (!domains.ok) {
+    const msg = t('set.browserDomainsInvalid');
+    setBrowserDomainsError(msg);
+    toast(msg);
+    const bad = $('stSaved');
+    if (bad) {
+      bad.textContent = '';
+      bad.classList.remove('saved-ok');
+    }
+    return;
+  }
+  setBrowserDomainsError('');
+  payload.browser_authorized_domains = domains.value;
+  const domainInput = $('stBrowserDomains');
+  if (domainInput) domainInput.value = domains.value;
   sendIpc(payload);
   if (payload.theme) setThemeMode(payload.theme);
   if (payload.language) setLanguageSetting(payload.language);

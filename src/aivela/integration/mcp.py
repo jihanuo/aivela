@@ -57,9 +57,10 @@ STRUCTURED_TOOLS = (
     # arbitrary COM ProgID or method name; app/op/args are validated below.
     "desktop_office_read",
     "desktop_office_act",
-    # V3 Phase 1 (WB-C): authorized visual fallback (OCR marks + click).
+    # V3 Phase 1 (WB-C): authorized visual fallback (OCR marks + click/type).
     "desktop_visual_locate",
     "desktop_visual_act",
+    "desktop_visual_type",
 )
 STRUCTURED_TOOL_KEYS = {
     "desktop_list": frozenset(),
@@ -81,6 +82,9 @@ STRUCTURED_TOOL_KEYS = {
     "desktop_office_act": frozenset({"app", "op", "args", "expected_revision"}),
     "desktop_visual_locate": frozenset({"window_id", "query"}),
     "desktop_visual_act": frozenset({"window_id", "mark_id", "expected_capture_revision", "verify"}),
+    "desktop_visual_type": frozenset(
+        {"window_id", "mark_id", "expected_capture_revision", "text", "verify"}
+    ),
 }
 # Safety-only: it reduces what the task can do, never more.
 SAFETY_TOOLS = ("freefall_stop",)
@@ -288,16 +292,16 @@ class ToolPolicy:
             query = args.get("query")
             if query is not None and (not isinstance(query, str) or len(query) > 80):
                 raise PermissionDenied("query must be a string of at most 80 characters")
-        elif name == "desktop_visual_act":
+        elif name in ("desktop_visual_act", "desktop_visual_type"):
             if not isinstance(args.get("window_id"), str) or not args["window_id"].strip():
-                raise PermissionDenied("desktop_visual_act needs window_id")
+                raise PermissionDenied(f"{name} needs window_id")
             short(args.get("window_id"), "window_id")
             mark_id = args.get("mark_id")
             if not isinstance(mark_id, str) or not mark_id.strip() or len(mark_id) > 32:
-                raise PermissionDenied("desktop_visual_act needs a short mark_id from desktop_visual_locate")
+                raise PermissionDenied(f"{name} needs a short mark_id from desktop_visual_locate")
             integer(args.get("expected_capture_revision"), "expected_capture_revision", 0, 10**9)
             if args.get("expected_capture_revision") is None:
-                raise PermissionDenied("desktop_visual_act needs expected_capture_revision")
+                raise PermissionDenied(f"{name} needs expected_capture_revision")
             v = args.get("verify")
             if v is not None:
                 if not isinstance(v, dict) or set(v) - {"text_contains"}:
@@ -305,6 +309,12 @@ class ToolPolicy:
                 text = v.get("text_contains")
                 if not isinstance(text, str) or not text.strip() or len(text) > 120:
                     raise PermissionDenied("verify.text_contains must be a short non-empty string")
+            if name == "desktop_visual_type":
+                typed = args.get("text")
+                if not isinstance(typed, str) or not typed or len(typed) > 200:
+                    raise PermissionDenied("desktop_visual_type needs text of 1 to 200 characters")
+                if any(ord(ch) < 32 or ord(ch) == 127 for ch in typed):
+                    raise PermissionDenied("desktop_visual_type text must not contain control characters")
         elif name == "desktop_batch":
             actions = args.get("actions")
             if not isinstance(actions, list) or not 1 <= len(actions) <= 8:
@@ -586,11 +596,29 @@ def _register_structured_tools(m, pipeline: RestrictedBridge) -> None:
             payload["verify"] = verify
         return await _structured_call(pipeline, "desktop_visual_act", payload)
 
+    async def desktop_visual_type(
+        window_id: str,
+        mark_id: str,
+        expected_capture_revision: int,
+        text: str,
+        verify: dict | None = None,
+    ) -> dict:
+        """Focus one visual mark from desktop_visual_locate and type Unicode text into it (1-200 characters, no control characters/newlines). Goes through the trusted write path (journal metadata only, dispatch fence, hit-test focus click, Unicode input) and optional verify {'text_contains': '...'} reads the window again with local OCR. Sensitive targets are refused pending confirmation; never type passwords/payment/verification-code fields."""
+        payload: dict = {
+            "window_id": window_id,
+            "mark_id": mark_id,
+            "expected_capture_revision": expected_capture_revision,
+            "text": text,
+        }
+        if verify is not None:
+            payload["verify"] = verify
+        return await _structured_call(pipeline, "desktop_visual_type", payload)
+
     for fn in (
         desktop_list, desktop_observe, desktop_read, desktop_find, desktop_act,
         desktop_verify, desktop_wait, desktop_subscribe, desktop_batch, desktop_annotate,
         desktop_browser_open, desktop_office_read, desktop_office_act,
-        desktop_visual_locate, desktop_visual_act,
+        desktop_visual_locate, desktop_visual_act, desktop_visual_type,
     ):
         m.add_tool(fn)
 

@@ -417,6 +417,7 @@ def _journal_prepare(journal):
                     ("confidence", "visual_confidence"),
                     ("capture_revision", "visual_capture_revision"),
                     ("coordinate_space", "visual_coordinate_space"),
+                    ("text_length", "visual_text_length"),
                 ):
                     value = visual.get(src)
                     if isinstance(value, (str, int, float, bool)):
@@ -619,15 +620,29 @@ async def bootstrap(
                     RapidOcrEngine, ScreenCapture, VisualFallback, Win32VisualExecutor,
                 )
 
+                omni_detector = None
+                if os.environ.get("AIVELA_OMNIPARSER_V3", "").strip().lower() in ("1", "true", "yes", "on"):
+                    try:
+                        from freefall.computer_use.visual.icon_detector import OmniParserV3Detector
+
+                        omni_detector = OmniParserV3Detector()
+                        if not omni_detector.available():
+                            rt.note("OmniParser v3 requested but unavailable (weights/runtime missing)")
+                            omni_detector = None
+                    except Exception as exc:  # noqa: BLE001 - optional detector
+                        rt.note(f"OmniParser v3 unavailable: {str(exc)[:120]}")
+                        omni_detector = None
                 visual_fallback = VisualFallback(
                     capture=ScreenCapture(),
                     ocr=RapidOcrEngine(),
                     executor=Win32VisualExecutor(),
+                    icon_detector=omni_detector,
                 )
                 if not visual_fallback.available():
                     rt.note("visual fallback requested but local OCR/capture is unavailable")
                 else:
-                    rt.note("visual fallback enabled (explicit local authorization)")
+                    rt.note("visual fallback enabled (explicit local authorization)"
+                            + (" + OmniParser v3 icon detector" if omni_detector is not None else ""))
 
             policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
             driver = computer_use_driver

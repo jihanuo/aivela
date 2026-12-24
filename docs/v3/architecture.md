@@ -112,3 +112,11 @@ WAV replay / capture callback
 - Desktop Settings (Rust + WebView UI, EN/zh) now exposes visual fallback opt-in, managed-browser authorized domains and the experimental parallel scheduling switch; values are validated in Rust, passed to the brain via `AIVELA_VISUAL_FALLBACK` / `AIVELA_BROWSER_AUTHORIZED_DOMAINS` / `AIVELA_PARALLEL_SCHEDULING`, and trigger a brain restart when changed.
 - Python browser policy consumes the env domain list with present-empty override semantics.
 - Rust app tests 133 passed; release exe rebuilt; Python regression 176/116. Portable bundle rebuild and UI screenshot E2E remain pending.
+
+## Round 11 update (parallel subagent round)
+
+- Visual fallback gained `visual_type` (Unicode SendInput, OCR read-back, metadata-only journal) and optional MIT OmniParser v3 `icon_detect_v3` (verified external weights, lazy torch, generic icon labels, default-off env opt-in); real Tk Canvas typing smoke and synthetic OmniParser probe passed.
+- Browser adapter now binds tokens to tab/document/frame revisions, supports same-origin iframes, refuses cross-origin frames/uploads, confines/denies downloads by policy, closes popups/new tabs; real local fixture smoke passed.
+- Desktop settings UI screenshot E2E passed 11/11 required + 2/2 optional; two bugs found and fixed (atomic Rust validation; client-side domain validation with persistent inline error/aria-label); release rebuilt.
+- Real DeepSeek `deepseek-flash` via OpenCode 1.19.6 completed a hidden synthetic Excel read→write→read-back task via restricted MCP/Gateway/Office tools (3 calls, verified + independent COM readback).
+- Portable bundle rebuilt with `[browser,visual]` extras and updated notices; Aivela 189 / Freefall 129 / Rust 133 tests passed. Remaining: task queue parallel/cross-process resource mutex, icon-only end-to-end click/Florence-2 captions, V3 voice/event UI, release asset re-upload.

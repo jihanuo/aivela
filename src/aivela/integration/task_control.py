@@ -70,9 +70,10 @@ DESKTOP_OPS = (
     # V3 Phase 1 (WB-1): closed Excel/Word content tools through the gateway.
     "desktop_office_read",
     "desktop_office_act",
-    # V3 Phase 1 (WB-C): authorized visual fallback (OCR marks + click).
+    # V3 Phase 1 (WB-C): authorized visual fallback (OCR marks + click/type).
     "desktop_visual_locate",
     "desktop_visual_act",
+    "desktop_visual_type",
 )
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
@@ -1087,7 +1088,7 @@ class TaskControlServer:
         binding = self.bindings.binding(origin) if self.bindings is not None else None
         if binding is None:
             raise NoActiveTask("no active task is bound to this session")
-        if op in ("desktop_act", "desktop_batch", "desktop_browser_open", "desktop_office_act", "desktop_visual_act") and binding.frozen:
+        if op in ("desktop_act", "desktop_batch", "desktop_browser_open", "desktop_office_act", "desktop_visual_act", "desktop_visual_type") and binding.frozen:
             raise ActionRefused("this task attempt is frozen; writes are not permitted")
         from freefall.computer_use.contracts import ComputerUseError
         from freefall.computer_use.gateway import TaskContext
@@ -1207,6 +1208,15 @@ class TaskControlServer:
                     window_id=request.get("window_id") if isinstance(request.get("window_id"), str) else "",
                     mark_id=request.get("mark_id") if isinstance(request.get("mark_id"), str) else "",
                     expected_capture_revision=request.get("expected_capture_revision"),
+                    verify=request.get("verify"),
+                )
+            if op == "desktop_visual_type":
+                return await gateway.visual_type(
+                    ctx,
+                    window_id=request.get("window_id") if isinstance(request.get("window_id"), str) else "",
+                    mark_id=request.get("mark_id") if isinstance(request.get("mark_id"), str) else "",
+                    expected_capture_revision=request.get("expected_capture_revision"),
+                    text=request.get("text") if isinstance(request.get("text"), str) else "",
                     verify=request.get("verify"),
                 )
             raise PermissionDenied(f"unknown desktop op {op!r}")

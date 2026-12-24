@@ -20,9 +20,11 @@ from aivela.tasks.journal import sanitize_evidence
 def test_mcp_policy_registers_visual_tools_with_closed_args():
     assert "desktop_visual_locate" in STRUCTURED_TOOLS
     assert "desktop_visual_act" in STRUCTURED_TOOLS
+    assert "desktop_visual_type" in STRUCTURED_TOOLS
     policy = ToolPolicy(structured=True)
     assert "desktop_visual_locate" in policy.registered()
     assert "desktop_visual_act" in policy.registered()
+    assert "desktop_visual_type" in policy.registered()
     policy.validate("desktop_visual_locate", {"window_id": "win_1", "query": "Run"})
     policy.validate("desktop_visual_locate", {})
     policy.validate("desktop_visual_act", {
@@ -31,6 +33,10 @@ def test_mcp_policy_registers_visual_tools_with_closed_args():
     })
     policy.validate("desktop_visual_act", {
         "window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 0,
+    })
+    policy.validate("desktop_visual_type", {
+        "window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 2,
+        "text": "hello 你好", "verify": {"text_contains": "hello"},
     })
     for tool, payload in (
         ("desktop_visual_locate", {"window_id": "win_1", "query": "x" * 81}),
@@ -46,6 +52,16 @@ def test_mcp_policy_registers_visual_tools_with_closed_args():
         ("desktop_visual_act", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1,
                                 "_allow_sensitive": True}),
         ("desktop_visual_act", {"window_id": "", "mark_id": "m1", "expected_capture_revision": 1}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1, "text": ""}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1,
+                                 "text": "x" * 201}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1,
+                                 "text": "a\nb"}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1,
+                                 "text": "ok", "verify": {"equals": "ok"}}),
+        ("desktop_visual_type", {"window_id": "win_1", "mark_id": "m1", "expected_capture_revision": 1,
+                                 "text": "ok", "_allow_sensitive": True}),
     ):
         with pytest.raises(PermissionDenied):
             policy.validate(tool, payload)
@@ -62,6 +78,11 @@ class FakeVisualGateway:
     async def visual_act(self, ctx, *, window_id, mark_id, expected_capture_revision, verify=None):
         self.calls.append(("act", ctx.task_id, ctx.attempt_id, window_id, mark_id,
                            expected_capture_revision, verify))
+        return {"status": "verified", "verification": {"source": "visual_ocr", "status": "satisfied"}}
+
+    async def visual_type(self, ctx, *, window_id, mark_id, expected_capture_revision, text, verify=None):
+        self.calls.append(("type", ctx.task_id, ctx.attempt_id, window_id, mark_id,
+                           expected_capture_revision, len(text), verify))
         return {"status": "verified", "verification": {"source": "visual_ocr", "status": "satisfied"}}
 
 
@@ -84,16 +105,27 @@ def test_taskcontrol_visual_ops_binding_events_and_frozen_guard():
             })
             assert act["status"] == "verified"
             assert fake.calls[-1] == ("act", "t1", b.attempt_id, "win_1", "m2", 3, {"text_contains": "Done"})
+            typed = await client.desktop_call("desktop_visual_type", {
+                "window_id": "win_1", "mark_id": "m3", "expected_capture_revision": 4,
+                "text": "hello", "verify": {"text_contains": "hello"},
+            })
+            assert typed["status"] == "verified"
+            assert fake.calls[-1] == ("type", "t1", b.attempt_id, "win_1", "m3", 4, 5, {"text_contains": "hello"})
             events = await client.events_since(0)
             assert any(e["kind"] == "entity.updated" and e["payload"]["op"] == "desktop_visual_locate"
                        for e in events["events"])
-            # Frozen attempt: visual locate (read) still works, visual click is refused.
+            # Frozen attempt: visual locate (read) still works, visual click/type are refused.
             bindings.freeze("t1")
             rd2 = await client.desktop_call("desktop_visual_locate", {"window_id": "win_1"})
             assert rd2["status"] == "ok"
             with pytest.raises(Exception):
                 await client.desktop_call("desktop_visual_act", {
                     "window_id": "win_1", "mark_id": "m2", "expected_capture_revision": 4,
+                })
+            with pytest.raises(Exception):
+                await client.desktop_call("desktop_visual_type", {
+                    "window_id": "win_1", "mark_id": "m3", "expected_capture_revision": 4,
+                    "text": "hello",
                 })
         finally:
             await server.stop()
@@ -138,6 +170,7 @@ def test_journal_prepare_flattens_visual_evidence_without_text_or_pixels():
             "coordinate_space": "global_physical_px",
             "bbox": {"x": 130, "y": 140, "w": 60, "h": 20},
             "window_bounds": [100, 100, 240, 120], "sensitive": False, "label_length": 3,
+            "text_length": 8,
         },
         "verification": {"status": "satisfied", "source": "visual_ocr", "matched_text": "Done"},
     }
@@ -150,6 +183,7 @@ def test_journal_prepare_flattens_visual_evidence_without_text_or_pixels():
     assert ev["visual_confidence"] == 0.95 and ev["visual_capture_revision"] == 3
     assert ev["visual_coordinate_space"] == "global_physical_px"
     assert ev["visual_bbox"] == [130, 140, 60, 20]
+    assert ev["visual_text_length"] == 8
     assert "label" not in ev and "image" not in ev and "Run" not in json.dumps(ev)
     # The real journal sanitizer keeps the visual metadata keys.
     sanitized = json.loads(sanitize_evidence(ev))
