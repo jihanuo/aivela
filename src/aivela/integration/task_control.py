@@ -70,6 +70,9 @@ DESKTOP_OPS = (
     # V3 Phase 1 (WB-1): closed Excel/Word content tools through the gateway.
     "desktop_office_read",
     "desktop_office_act",
+    # V3 Phase 1 (WB-C): authorized visual fallback (OCR marks + click).
+    "desktop_visual_locate",
+    "desktop_visual_act",
 )
 # Bounded: a client that stops polling must not make this grow without end.
 WATCH_MAX = 64
@@ -1084,7 +1087,7 @@ class TaskControlServer:
         binding = self.bindings.binding(origin) if self.bindings is not None else None
         if binding is None:
             raise NoActiveTask("no active task is bound to this session")
-        if op in ("desktop_act", "desktop_batch", "desktop_browser_open", "desktop_office_act") and binding.frozen:
+        if op in ("desktop_act", "desktop_batch", "desktop_browser_open", "desktop_office_act", "desktop_visual_act") and binding.frozen:
             raise ActionRefused("this task attempt is frozen; writes are not permitted")
         from freefall.computer_use.contracts import ComputerUseError
         from freefall.computer_use.gateway import TaskContext
@@ -1189,6 +1192,22 @@ class TaskControlServer:
                     op=request.get("desktop_op") if isinstance(request.get("desktop_op"), str) else "",
                     args=request.get("args") if isinstance(request.get("args"), dict) else {},
                     expected_revision=request.get("expected_revision"),
+                )
+            if op == "desktop_visual_locate":
+                value = await gateway.visual_locate(
+                    ctx,
+                    window_id=request.get("window_id") if isinstance(request.get("window_id"), str) else None,
+                    query=request.get("query") if isinstance(request.get("query"), str) else None,
+                )
+                self._publish_entity_event(ctx, "desktop_visual_locate", request.get("window_id"))
+                return value
+            if op == "desktop_visual_act":
+                return await gateway.visual_act(
+                    ctx,
+                    window_id=request.get("window_id") if isinstance(request.get("window_id"), str) else "",
+                    mark_id=request.get("mark_id") if isinstance(request.get("mark_id"), str) else "",
+                    expected_capture_revision=request.get("expected_capture_revision"),
+                    verify=request.get("verify"),
                 )
             raise PermissionDenied(f"unknown desktop op {op!r}")
         except ComputerUseError as exc:

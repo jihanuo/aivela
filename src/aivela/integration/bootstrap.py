@@ -407,13 +407,30 @@ def _journal_prepare(journal):
         revision = int(record.get("task_revision") or 0)
         # Duplicate delivery of the same action id must not insert twice.
         if journal.action(action_id) is None:
+            evidence: dict = {"count": 1}
+            visual = record.get("visual")
+            if isinstance(visual, dict):
+                for src, dst in (
+                    ("mark_id", "visual_mark_id"),
+                    ("mark_source", "visual_source"),
+                    ("mark_kind", "visual_kind"),
+                    ("confidence", "visual_confidence"),
+                    ("capture_revision", "visual_capture_revision"),
+                    ("coordinate_space", "visual_coordinate_space"),
+                ):
+                    value = visual.get(src)
+                    if isinstance(value, (str, int, float, bool)):
+                        evidence[dst] = value
+                bbox = visual.get("bbox")
+                if isinstance(bbox, dict):
+                    evidence["visual_bbox"] = [bbox.get(k) for k in ("x", "y", "w", "h") if isinstance(bbox.get(k), int)]
             journal.record_prepared(
                 action_id,
                 task_id,
                 revision,
                 f"desktop:{record.get('action')}",
                 record.get("entity_id"),
-                {"count": 1},
+                evidence,
             )
         journal.mark_executing(action_id)
 
@@ -593,6 +610,24 @@ async def bootstrap(
             from freefall.computer_use.context import ContextProjection
 
             context_projection = ContextProjection()
+            visual_authorized = os.environ.get("AIVELA_VISUAL_FALLBACK", "").strip().lower() in (
+                "1", "true", "yes", "on",
+            )
+            visual_fallback = None
+            if visual_authorized:
+                from freefall.computer_use.visual import (
+                    RapidOcrEngine, ScreenCapture, VisualFallback, Win32VisualExecutor,
+                )
+
+                visual_fallback = VisualFallback(
+                    capture=ScreenCapture(),
+                    ocr=RapidOcrEngine(),
+                    executor=Win32VisualExecutor(),
+                )
+                if not visual_fallback.available():
+                    rt.note("visual fallback requested but local OCR/capture is unavailable")
+                else:
+                    rt.note("visual fallback enabled (explicit local authorization)")
 
             policy = ScopePolicy(authorize=authorize, window_allowed=computer_use_window_allowed)
             driver = computer_use_driver
@@ -624,6 +659,8 @@ async def bootstrap(
                 allow_batch=True,
                 request_confirmation=request_confirmation,
                 context=context_projection,
+                visual=visual_fallback,
+                visual_authorized=visual_authorized,
             )
             await gateway.start()
             gateway.start_refresh()

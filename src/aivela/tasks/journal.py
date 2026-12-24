@@ -54,6 +54,14 @@ EVIDENCE_KEYS = frozenset(
         "timeout_s",
         "window",
         "written",
+        # V3 visual fallback evidence: metadata only, never raw pixels/text.
+        "visual_mark_id",
+        "visual_source",
+        "visual_kind",
+        "visual_confidence",
+        "visual_capture_revision",
+        "visual_coordinate_space",
+        "visual_bbox",
     }
 )
 EVIDENCE_MAX_CHARS = 200

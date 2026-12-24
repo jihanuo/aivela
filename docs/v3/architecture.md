@@ -93,3 +93,10 @@ WAV replay / capture callback
 - Navigation after click/key actions is rechecked; out-of-scope navigation drops the temporary browser session and returns a refusal. Real example.com smoke via Gateway passed (`docs/v3/runs/v3-browser-authorized-2026-12-24.json`).
 - Aivela regression 160 passed; Freefall shared suite 103 passed.
 - Next: authenticated real-site form flows, real download/upload guards, frame/tab revision binding; then visual fallback, ResourceScheduler production wiring, V3 UI.
+
+## Round 8 update (visual fallback MVP)
+
+- Added `freefall.computer_use.visual` (coords, authorized region capture, local RapidOCR + sensitive redaction, OCR regions/OmniParser status, Set-of-Marks, structured fusion, Win32 hit-test executor, session/TTL fallback) and Gateway `visual_locate`/`visual_act` behind a trusted default-off authorization flag.
+- Visual clicks use the same authorization/write gate/lease/journal/dispatch fence; journal stores only visual metadata keys; OCR text and raw pixels never enter the model context, journal or repo.
+- Real synthetic custom-drawn Tk Canvas smoke passed (`docs/v3/runs/v3-visual-fallback-2026-12-24.json`); coverage profile `custom-drawn-test` now C→C isolated-verified; Aivela regression 171 passed, Freefall shared suite 111 passed.
+- Honest gap: icon-only/no-text controls need MIT OmniParser v3 + Florence-2 (not installed), plus visual typing/scroll, real third-party app test and visual authorization UI.

@@ -21,7 +21,7 @@ Status values: `pass`, `partial`, `fail`, `blocked`, `not_run`. "pass (component
 | V313 | Restart recovery | partial | Existing V2 journal/recovery tests; dispatch fence records refused terminal; existing unknown-not-replayed behavior unaffected | New V3 live/voice state recovery E2E |
 | V314 | UI state & privacy | partial | Existing V2.2 running+listening UI unchanged; voice lifecycle tests; `TtsPlaybackService` + `LiveTurnController` tests; `EventStream` envelope/snapshot/seq-gap tests (no raw audio persisted) | New V3 live transcript/voice UI in Rust/WebView, event stream wired into TaskControl watch/UI, real mic mute capture check, device/DPI UI checks |
 | V315 | Clean-environment install | partial | Existing v0.1.0-dev-preview release bundle; model default remains unchanged in this round | Structured-mode default switch after safety regression; fresh Windows install E2E for V3 |
-| V316 | Dual-repo consistency | partial | Freefall dev syncs shared round-1/2/3 modules, round-4 app coverage, round-5 event attempt identity, round-6 Office tool contract/Gateway/office adapter fix and round-7 browser policy config/navigation guard + tests; shared suite passes there (103 tests) | Aivela-only MCP policy/TaskControl/bootstrap config/live coordinator/turn loop/production routing not in Freefall; full parity review not done |
+| V316 | Dual-repo consistency | partial | Freefall dev syncs shared round-1/2/3 modules, round-4 app coverage, round-5 event attempt identity, round-6 Office tool contract/Gateway/office adapter fix, round-7 browser policy config/navigation guard and round-8 visual fallback package/Gateway/tests; shared suite passes there (111 tests) | Aivela-only MCP policy/TaskControl/bootstrap wiring/journal allowlist/live coordinator/turn loop/production routing not in Freefall; full parity review not done |
 | V317 | Website claims consistency | pass (no new claims) | `docs/v3/website-claims.md`: no V3 marketing copy published; existing site/claims unchanged | Only add WP7 copy after real acceptance evidence |
 
 ## Negative cases covered by deterministic tests
@@ -52,7 +52,7 @@ python scripts/acceptance/v3_capability_probe.py
 
 ## Phase 0 app coverage baseline (2026-12-24)
 
-Read-only probe output: `docs/v3/app-coverage.json` / `docs/v3/app-profiles.json` (12 profiles; no user windows, screenshots or documents inspected). Office evidence now includes the round-6 Gateway smoke (`docs/v3/runs/v3-office-gateway-2026-12-24.json`).
+Read-only probe output: `docs/v3/app-coverage.json` / `docs/v3/app-profiles.json` (12 profiles: A3/B3/C6/D0; no user windows, screenshots or documents inspected). Office evidence includes the round-6 Gateway smoke (`docs/v3/runs/v3-office-gateway-2026-12-24.json`); custom-drawn test evidence is the round-8 visual smoke (`docs/v3/runs/v3-visual-fallback-2026-12-24.json`).
 
 | Profile | Grade → Target | Status | Usable adapters | Evidence / limits |
 |---|---|---|---|---|
@@ -66,6 +66,7 @@ Read-only probe output: `docs/v3/app-coverage.json` / `docs/v3/app-profiles.json
 | vscode | C → B | planned | — | electron-cdp/cua-uia/visual planned |
 | windows-settings | C → B | planned | — | not verified |
 | vlc / paint | C → C | planned | — | not verified; canvas needs visual fallback |
-| custom-drawn-test | D → C | planned | — (visual planned) | visual fallback pipeline not built |
+| custom-drawn-test | C → C | isolated-verified | visual-ocr | real synthetic Tk Canvas (zero UIA): RapidOCR mark → Gateway click → OCR read-back verified; icon-only/no-text controls need OmniParser v3 (not installed); default off / explicit authorization |
 
 Invariant enforced by `AppProfile`: A/B must have at least one available+verified adapter and evidence; planned/disabled adapters cannot be marked verified; target grade cannot be worse than current grade.
+| V318 | Visual fallback (custom-drawn) | partial (OCR text-bearing closed loop) | `freefall.computer_use.visual` (authorized region capture, local RapidOCR 1.4.4 PP-OCRv4 ONNX Apache-2.0, sensitive redaction, Set-of-Marks, structured fusion, Win32 hit-test click) + Gateway `visual_locate`/`visual_act` (default-off authorization, journal metadata keys, dispatch fence, OCR read-back); real synthetic borderless Tk Canvas window with zero UIA controls (`docs/v3/runs/v3-visual-fallback-2026-12-24.json`): OCR mark `Start Calc` (0.992) → click (611,428) → canvas text `Status: Done 42` → OCR read-back verified; journal 1/1 metadata only; 171 Aivela / 111 Freefall tests | Icon-only/no-text controls need MIT OmniParser v3 + Florence-2 (weights/adapter not installed); visual typing/scroll, local VLM grounding, real third-party custom app and visual authorization UI/settings not done |

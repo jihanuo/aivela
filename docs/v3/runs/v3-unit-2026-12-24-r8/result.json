@@ -1,0 +1,33 @@
+{
+  "run_id": "v3-unit-2026-12-24-r8",
+  "date": "2026-12-24",
+  "kind": "visual-fallback-ocr-mvp",
+  "result": "171 passed (Aivela V3/V2 regression)",
+  "freefall_shared_tests": "111 passed",
+  "new_tests": {
+    "v3_visual_fallback_shared": 8,
+    "v3_visual_wiring_aivela": 3
+  },
+  "real_smoke": {
+    "script": "scripts/acceptance/v3_visual_fallback_smoke.py",
+    "evidence": "docs/v3/runs/v3-visual-fallback-2026-12-24.json",
+    "status": "pass",
+    "window": "synthetic borderless Tk Canvas (custom-drawn, zero UIA controls)",
+    "ocr": "RapidOCR 1.4.4 (PP-OCRv4 ONNX, Apache-2.0), confidence 0.992, local only",
+    "flow": "authorized region capture -> OCR mark Start Calc -> Gateway journal/fence -> Win32 click (611,428) -> canvas Status: Done 42 -> OCR read-back verified",
+    "journal": "1 prepared / 1 terminal desktop:visual_click, metadata only, prepared_has_label_or_image=false",
+    "omniparser_v3": "not installed (icon-only controls out of scope)"
+  },
+  "dependencies_added_dev_only": [
+    "rapidocr-onnxruntime==1.4.4",
+    "onnxruntime==1.32.0",
+    "numpy==2.5.5",
+    "opencv-python==5.1.0.95"
+  ],
+  "notes": [
+    "Visual fallback default off; trusted visual_authorized authorization required.",
+    "Sensitive OCR labels redacted at OCR boundary; sensitive marks need confirmation and are refused without it.",
+    "Raw pixels never leave the visual module, never enter journal/model/evidence; journal keeps metadata keys only.",
+    "OmniParser v3 MIT detector/Florence-2 weights not installed; only text-bearing custom-drawn controls verified."
+  ]
+}
