@@ -1,0 +1,129 @@
+{
+  "date": "2026-12-24",
+  "kind": "github-release-asset-reupload",
+  "repo": "jihanuo/aivela",
+  "tag": "v0.1.0-dev-preview",
+  "assets": [
+    {
+      "name": "aivela-v0.1.0-dev-preview-manifest.json",
+      "size_bytes": 4269,
+      "sha256": "45b850828ff0ca36b9a86a70e6b6be52827f3a2a60799da145e5dc410f61d236",
+      "state": "uploaded",
+      "size": 4269,
+      "id": 935396013,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/aivela-v0.1.0-dev-preview-manifest.json"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size_bytes": 221,
+      "sha256": "0ac5050972374d38443d398ea4f598d096b386b215594952b2d8dcc23d47f295",
+      "state": "uploaded",
+      "size": 221,
+      "id": 935396096,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/SHA256SUMS.txt"
+    },
+    {
+      "name": "Aivela-v0.1.0-dev-preview-win-x64-portable.zip",
+      "size_bytes": 256962041,
+      "sha256": "2807629a5e449cd8976e3b05398c85b8180df1d4cf044ffe129ad98876dac609",
+      "state": "uploaded",
+      "size": 256962041,
+      "id": 935396191,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/Aivela-v0.1.0-dev-preview-win-x64-portable.zip"
+    }
+  ],
+  "steps": [
+    {
+      "step": "release_found",
+      "assets_before": [
+        "Aivela-v0.1.0-dev-preview-win-x64-portable.zip",
+        "SHA256SUMS.txt",
+        "aivela-v0.1.0-dev-preview-manifest.json"
+      ]
+    },
+    {
+      "step": "delete_old_asset",
+      "name": "aivela-v0.1.0-dev-preview-manifest.json",
+      "ok": true
+    },
+    {
+      "step": "delete_old_asset",
+      "name": "SHA256SUMS.txt",
+      "ok": true
+    },
+    {
+      "step": "delete_old_asset",
+      "name": "Aivela-v0.1.0-dev-preview-win-x64-portable.zip",
+      "ok": true
+    },
+    {
+      "step": "upload_asset",
+      "name": "aivela-v0.1.0-dev-preview-manifest.json",
+      "ok": true,
+      "proxy": null,
+      "seconds": 1.2,
+      "state": "uploaded",
+      "size": 4269,
+      "id": 935396013,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/aivela-v0.1.0-dev-preview-manifest.json"
+    },
+    {
+      "step": "upload_asset",
+      "name": "SHA256SUMS.txt",
+      "ok": true,
+      "proxy": null,
+      "seconds": 1.2,
+      "state": "uploaded",
+      "size": 221,
+      "id": 935396096,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/SHA256SUMS.txt"
+    },
+    {
+      "step": "upload_asset",
+      "name": "Aivela-v0.1.0-dev-preview-win-x64-portable.zip",
+      "ok": true,
+      "proxy": null,
+      "seconds": 91.7,
+      "state": "uploaded",
+      "size": 256962041,
+      "id": 935396191,
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/Aivela-v0.1.0-dev-preview-win-x64-portable.zip"
+    },
+    {
+      "step": "update_release_body",
+      "ok": true
+    }
+  ],
+  "release_id": 494840235,
+  "release_url": "https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview",
+  "verified_assets": [
+    {
+      "name": "aivela-v0.1.0-dev-preview-manifest.json",
+      "remote_present": true,
+      "remote_size": 4269,
+      "remote_state": "uploaded",
+      "size_matches": true,
+      "url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/aivela-v0.1.0-dev-preview-manifest.json"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "remote_present": true,
+      "remote_size": 221,
+      "remote_state": "uploaded",
+      "size_matches": true,
+      "url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/SHA256SUMS.txt"
+    },
+    {
+      "name": "Aivela-v0.1.0-dev-preview-win-x64-portable.zip",
+      "remote_present": true,
+      "remote_size": 256962041,
+      "remote_state": "uploaded",
+      "size_matches": true,
+      "url": "https://github.com/jihanuo/aivela/releases/download/v0.1.0-dev-preview/Aivela-v0.1.0-dev-preview-win-x64-portable.zip"
+    }
+  ],
+  "release_updated_at": "2026-12-24T15:59:35Z",
+  "published_at": "2026-12-23T15:55:22Z",
+  "duration_s": 99.7,
+  "status": "pass"
+}

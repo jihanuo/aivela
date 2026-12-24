@@ -265,6 +265,6 @@ Honest remaining gaps: task queue remains serialized (no two simultaneous OpenCo
 
 - Aivela Python V3/V2 (+ mcp/parallel) regression: **288 passed**; Freefall shared suite: **162 passed**; Rust `freefall-app`: **138 passed, 0 failed, 1 ignored**; release exe rebuilt (3,042,816 bytes sha256 `f3d4aea2a8f2be66b5d810ebd057e002b9ee4b765127af6a50846ba314784076`).
 - UI smokes: settings 11/11 + 2/2; styles 18/18 required (1 optional skipped); voice/events 16/16; evidence dirs `v3-settings-ui-2026-12-24/`, `v3-ui-styles-2026-12-24/`, `v3-voice-events-ui-2026-12-24/`.
-- Portable bundle rebuilt locally with `[browser,visual]`; release notes updated for the rebuilt preview asset.
+- Portable bundle rebuilt locally with `[browser,visual]`; release notes updated and GitHub release `v0.1.0-dev-preview` assets replaced/re-uploaded (zip 256,962,041 bytes, manifest 4,269 bytes, SHA256SUMS 221 bytes; all three remote assets present/uploaded with matching size; release body updated; evidence `docs/v3/runs/v3-release-upload-2026-12-24.json`, duration 99.7 s, direct uploads succeeded).
 
-Honest remaining gaps: real microphone/AEC and local streaming ASR backend-to-UI wiring; production parallel task execution blocked by OpenCode MCP attribution; icon-only end-to-end click on a normal-input desktop; cross-origin iframe reading; real personal-site accounts; signed MSI/auto-update/macOS/Linux; release asset replacement tracked separately after commit.
+Honest remaining gaps: real microphone/AEC and local streaming ASR backend-to-UI wiring; production parallel task execution blocked by OpenCode MCP attribution; icon-only end-to-end click on a normal-input desktop; cross-origin iframe reading; real personal-site accounts; signed MSI/auto-update/macOS/Linux.
