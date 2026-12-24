@@ -63,13 +63,14 @@ function saveTheme(mode) {
 })();
 
 /* ---------------- interface style ----------------
-   `S.settings.ui_style` is the source of truth: "apple-glass" (default) or
-   "google-material". The same root attribute drives theme.css and is read by
-   the floating/confirmation windows through their own snapshots. */
-const UI_STYLES = ['apple-glass', 'google-material'];
-let uiStyle = 'apple-glass';
+   `S.settings.ui_style` is the source of truth: "google-material" (default,
+   strict Material 3) or "apple-glass" (opt-in). The same root attribute drives
+   theme.css/material.css and is read by the floating/confirmation windows
+   through their own snapshots. */
+const UI_STYLES = ['google-material', 'apple-glass'];
+let uiStyle = 'google-material';
 function normalizeUiStyle(raw) {
-  return raw === 'google-material' ? 'google-material' : 'apple-glass';
+  return raw === 'apple-glass' ? 'apple-glass' : 'google-material';
 }
 function applyUiStyle(style) {
   uiStyle = normalizeUiStyle(style);
@@ -78,8 +79,8 @@ function applyUiStyle(style) {
 }
 function setUiStyle(style) { applyUiStyle(style); }
 (function initUiStyle() {
-  let saved = 'apple-glass';
-  try { saved = localStorage.getItem('ff-ui-style') || 'apple-glass'; } catch (e) {}
+  let saved = 'google-material';
+  try { saved = localStorage.getItem('ff-ui-style') || 'google-material'; } catch (e) {}
   applyUiStyle(normalizeUiStyle(saved));
 })();
 
@@ -95,7 +96,7 @@ function desktopSettings() {
     material: (s.material === 'acrylic' || s.material === 'mica' || s.material === 'tint' || s.material === 'solid') ? s.material : 'auto',
     feedback_mode: (s.feedback_mode === 'quiet' || s.feedback_mode === 'guided') ? s.feedback_mode : 'collaborative',
     auto_quiet_fullscreen: s.auto_quiet_fullscreen !== false,
-    ui_style: UI_STYLES.includes(s.ui_style) ? s.ui_style : 'apple-glass',
+    ui_style: UI_STYLES.includes(s.ui_style) ? s.ui_style : 'google-material',
   };
 }
 

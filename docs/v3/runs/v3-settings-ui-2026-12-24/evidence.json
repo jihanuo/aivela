@@ -3,8 +3,8 @@
   "date": "2026-12-24",
   "kind": "v3-settings-ui-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "f3d4aea2a8f2be66b5d810ebd057e002b9ee4b765127af6a50846ba314784076",
-  "executable_mtime": "2026-12-24T23:51:33",
+  "executable_sha256": "ec1b46db87ceee528609f4685fccdc82df44209f30692040552dda1a02b9cf11",
+  "executable_mtime": "2026-12-25T00:11:08",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_settings_ui_smoke.py",
   "screenshots": [
@@ -283,20 +283,20 @@
     },
     "en_default_viewport_rows": {
       "ok": true,
-      "scrollTop": 108,
+      "scrollTop": 233,
       "innerHeight": 660,
       "rows": [
         {
-          "top": 191,
-          "bottom": 262
+          "top": 154,
+          "bottom": 240
         },
         {
-          "top": 332,
-          "bottom": 406
+          "top": 327,
+          "bottom": 430
         },
         {
-          "top": 406,
-          "bottom": 461
+          "top": 430,
+          "bottom": 517
         }
       ],
       "all_visible": true
@@ -364,20 +364,20 @@
     },
     "en_saved_viewport_rows": {
       "ok": true,
-      "scrollTop": 108,
+      "scrollTop": 233,
       "innerHeight": 660,
       "rows": [
         {
-          "top": 191,
-          "bottom": 262
+          "top": 154,
+          "bottom": 240
         },
         {
-          "top": 332,
-          "bottom": 406
+          "top": 327,
+          "bottom": 430
         },
         {
-          "top": 406,
-          "bottom": 461
+          "top": 430,
+          "bottom": 517
         }
       ],
       "all_visible": true
@@ -485,7 +485,7 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "10976b0",
+  "git_head": "5597f0e",
   "required_failures": [],
   "bugs_found": 0,
   "summary": {

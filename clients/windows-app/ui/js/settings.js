@@ -77,7 +77,7 @@ function generalPaneHtml(s, ds) {
   const entry = ds.idle_visibility;
   const lang = currentLanguageSetting();
   const theme = ds.theme;
-  const uiStyleChoice = ds.ui_style || 'apple-glass';
+  const uiStyleChoice = ds.ui_style || 'google-material';
   const card = (key, title, desc, visual) => `
     <button class="choice-card${entry === key ? ' on' : ''}" type="button" data-entry="${key}">
       <div class="choice-visual">${visual}</div>
@@ -102,8 +102,8 @@ function generalPaneHtml(s, ds) {
     <div class="sec-label">${esc(t('set.appearanceStyle'))}</div>
     <p class="hint" style="margin:-2px 0 8px">${esc(t('set.uiStyleHint'))}</p>
     <div class="style-choice" id="stUiStyle" role="radiogroup" aria-label="${esc(t('set.uiStyle'))}">
-      ${styleCard('apple-glass', 'set.uiStyleApple', 'set.uiStyleAppleDesc')}
       ${styleCard('google-material', 'set.uiStyleMaterial', 'set.uiStyleMaterialDesc')}
+      ${styleCard('apple-glass', 'set.uiStyleApple', 'set.uiStyleAppleDesc')}
     </div>
     <div class="sec-label">${esc(t('set.entryStyle'))}</div>
     <div class="pill-choice" id="stEntryChoice">
@@ -424,7 +424,7 @@ function collectSettings() {
     material: val('stMaterial', ds.material || 'auto'),
     ui_style: (() => {
       const choice = $('stUiStyle') && $('stUiStyle').querySelector('.style-card.on');
-      return choice && choice.dataset.uiStyleOption ? choice.dataset.uiStyleOption : (ds.ui_style || 'apple-glass');
+      return choice && choice.dataset.uiStyleOption ? choice.dataset.uiStyleOption : (ds.ui_style || 'google-material');
     })(),
     feedback_mode: val('stFeedback', ds.feedback_mode || 'collaborative'),
     auto_quiet_fullscreen: chk('stAutoQuiet', ds.auto_quiet_fullscreen !== false),

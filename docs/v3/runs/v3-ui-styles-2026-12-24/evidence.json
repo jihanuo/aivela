@@ -3,14 +3,15 @@
   "date": "2026-12-24",
   "kind": "v3-ui-styles-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "f3d4aea2a8f2be66b5d810ebd057e002b9ee4b765127af6a50846ba314784076",
-  "executable_mtime": "2026-12-24T23:51:33",
+  "executable_sha256": "ec1b46db87ceee528609f4685fccdc82df44209f30692040552dda1a02b9cf11",
+  "executable_mtime": "2026-12-25T00:11:08",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_ui_styles_smoke.py",
   "research_references": "D:\\aivela\\docs\\v3\\runs\\v3-ui-styles-2026-12-24\\research-references.json",
   "screenshots": [
-    "settings-appearance-apple-en.png",
     "settings-appearance-material-en.png",
+    "settings-appearance-apple-en.png",
+    "settings-appearance-material-returned-en.png",
     "settings-appearance-material-zh.png",
     "settings-advanced-material-en.png",
     "settings-appearance-material-dark-en.png",
@@ -35,37 +36,37 @@
       "status": "pass",
       "required": true,
       "details": {
-        "rootStyle": "apple-glass",
+        "rootStyle": "google-material",
         "section": "Interface style",
         "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
         "cards": [
           {
-            "option": "apple-glass",
+            "option": "google-material",
             "on": true,
             "ariaChecked": "true",
-            "label": "Apple Glass",
-            "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-            "radius": "18px",
-            "bg": "rgba(29, 106, 120, 0.11)"
+            "label": "Google Material",
+            "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+            "radius": "12px",
+            "bg": "rgb(204, 232, 231)"
           },
           {
-            "option": "google-material",
+            "option": "apple-glass",
             "on": false,
             "ariaChecked": "false",
-            "label": "Google Material",
-            "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-            "radius": "18px",
-            "bg": "rgba(255, 255, 255, 0.44)"
+            "label": "Apple Glass",
+            "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
+            "radius": "12px",
+            "bg": "rgb(244, 249, 248)"
           }
         ]
       }
     },
     {
-      "name": "default_style_is_apple_glass_for_old_settings_file",
+      "name": "default_style_is_google_material_for_old_settings_file",
       "status": "pass",
       "required": true,
       "details": {
-        "snapshotStyle": "apple-glass",
+        "snapshotStyle": "google-material",
         "settings_json": {
           "ui_style": null,
           "omniparser_v3": null,
@@ -75,30 +76,43 @@
       }
     },
     {
+      "name": "material_3_is_flat_without_background_gradients",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "app": "none",
+        "titlebar": "none",
+        "button": "none",
+        "card": "none",
+        "grad": "#006A6A",
+        "canvas": "#FAFDFC"
+      }
+    },
+    {
       "name": "click_switches_dom_attr_and_snapshot",
       "status": "pass",
       "required": true,
       "details": {
-        "rootStyle": "google-material",
-        "snapshotStyle": "google-material",
+        "rootStyle": "apple-glass",
+        "snapshotStyle": "apple-glass",
         "cards": [
           {
-            "option": "apple-glass",
+            "option": "google-material",
             "on": false,
             "ariaChecked": "false",
+            "label": "Google Material",
+            "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+            "radius": "18px",
+            "bg": "rgba(255, 255, 255, 0.44)"
+          },
+          {
+            "option": "apple-glass",
+            "on": true,
+            "ariaChecked": "true",
             "label": "Apple Glass",
             "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
             "radius": "18px",
-            "bg": "rgb(234, 243, 239)"
-          },
-          {
-            "option": "google-material",
-            "on": true,
-            "ariaChecked": "true",
-            "label": "Google Material",
-            "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-            "radius": "18px",
-            "bg": "rgb(216, 244, 238)"
+            "bg": "rgba(29, 106, 120, 0.11)"
           }
         ]
       }
@@ -109,12 +123,21 @@
       "required": true,
       "details": {
         "settings_json": {
-          "ui_style": "google-material",
+          "ui_style": "apple-glass",
           "omniparser_v3": false,
           "theme": "light",
           "language": "en"
         },
         "file": "settings.json"
+      }
+    },
+    {
+      "name": "material_flat_surface_after_return",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "rootStyle": "google-material",
+        "snapshotStyle": "google-material"
       }
     },
     {
@@ -145,23 +168,23 @@
         },
         "material": {
           "tokens": {
-            "panel": "#fbfdfc",
-            "accent": "#006a63",
-            "text": "#131f1d",
-            "radiusCard": "20px",
-            "blur": "14px",
-            "stroke": "transparent",
-            "shadowSm": "0 2px 8px rgba(24, 48, 42, .10)",
-            "canvas": "linear-gradient(rgb(242, 250, 247) 0%, rgb(236, 245, 241) 100%)|rgba(0, 0, 0, 0)"
+            "panel": "#FAFDFC",
+            "accent": "#006A6A",
+            "text": "#191C1C",
+            "radiusCard": "12px",
+            "blur": "0px",
+            "stroke": "#BEC8C8",
+            "shadowSm": "0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15)",
+            "canvas": "none|rgb(250, 253, 252)"
           },
           "computed": {
-            "titlebarBg": "rgb(234, 243, 239)",
+            "titlebarBg": "rgb(250, 253, 252)",
             "titlebarBackdrop": "none",
             "titlebarRadius": "0px",
-            "activeCardRadius": "20px",
-            "activeCardBg": "rgb(216, 244, 238)",
+            "activeCardRadius": "12px",
+            "activeCardBg": "rgb(204, 232, 231)",
             "activeTabRadius": "999px",
-            "activeTabBg": "rgb(196, 237, 229)"
+            "activeTabBg": "rgb(204, 232, 231)"
           }
         }
       }
@@ -183,22 +206,22 @@
         "section": "界面风格",
         "cards": [
           {
+            "option": "google-material",
+            "on": true,
+            "ariaChecked": "true",
+            "label": "Google Material",
+            "desc": "严格 Material 3：纯色色调表面、无背景渐变、清晰字体层级与统一圆角。",
+            "radius": "12px",
+            "bg": "rgb(204, 232, 231)"
+          },
+          {
             "option": "apple-glass",
             "on": false,
             "ariaChecked": "false",
             "label": "Apple 玻璃",
             "desc": "半透明分层玻璃质感、柔和景深、大圆角卡片与细腻高光边缘。",
-            "radius": "18px",
-            "bg": "rgb(234, 243, 239)"
-          },
-          {
-            "option": "google-material",
-            "on": true,
-            "ariaChecked": "true",
-            "label": "Google Material",
-            "desc": "Material 3 色调表面、圆润造型、清晰层级与利落字体。",
-            "radius": "18px",
-            "bg": "rgb(216, 244, 238)"
+            "radius": "12px",
+            "bg": "rgb(244, 249, 248)"
           }
         ],
         "hint": "选择主窗口、悬浮条、卡片与确认框的视觉风格。切换立即生效，并随设置一起保存。"
@@ -266,11 +289,11 @@
           "panel": "#17211e",
           "accent": "#7fd6c9",
           "text": "#e1ece8",
-          "radiusCard": "20px",
-          "blur": "14px",
-          "stroke": "transparent",
+          "radiusCard": "12px",
+          "blur": "0px",
+          "stroke": "#3F4949",
           "shadowSm": "0 3px 10px rgba(0, 0, 0, .34)",
-          "canvas": "linear-gradient(rgb(13, 21, 19) 0%, rgb(16, 26, 23) 100%)|rgba(0, 0, 0, 0)"
+          "canvas": "none|rgb(16, 20, 20)"
         },
         "apple_dark": {
           "panel": "rgba(26, 36, 46, .64)",
@@ -380,71 +403,71 @@
           "rootTheme": "light",
           "bar": {
             "shown": true,
-            "bg": "rgb(251, 253, 252)",
-            "border": "rgb(212, 228, 222) 0.8px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
             "radius": "999px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "task": {
             "shown": false,
-            "bg": "rgb(251, 253, 252)",
-            "border": "rgb(212, 228, 222) 0.8px",
-            "radius": "999px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "16px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "panel": {
             "shown": false,
-            "bg": "rgb(251, 253, 252)",
-            "border": "rgb(212, 228, 222) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "16px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "result": {
             "shown": false,
-            "bg": "rgb(251, 253, 252)",
-            "border": "rgb(212, 228, 222) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "16px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "error": {
             "shown": false,
-            "bg": "rgb(251, 253, 252)",
-            "border": "color(srgb 0.701961 0.14902 0.117647 / 0.34) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "16px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "inputForm": {
             "shown": false,
-            "bg": "rgb(251, 253, 252)",
-            "border": "rgb(212, 228, 222) 0.8px",
+            "bg": "rgb(232, 239, 238)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
             "radius": "999px",
-            "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+            "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "icon": {
             "shown": false,
             "bg": "rgba(0, 0, 0, 0)",
-            "border": "rgb(19, 31, 29) 0px",
+            "border": "rgb(25, 28, 28) 0px",
             "radius": "50%",
             "shadow": "none",
             "backdrop": "none",
-            "color": "rgb(19, 31, 29)"
+            "color": "rgb(25, 28, 28)"
           },
           "tokens": {
-            "panel": "#fbfdfc",
-            "accent": "#006a63",
-            "blur": "14px",
+            "panel": "#FAFDFC",
+            "accent": "#006A6A",
+            "blur": "0px",
             "stroke": "transparent"
           }
         },
@@ -459,12 +482,12 @@
         },
         "material_result": {
           "shown": true,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "16px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "states": {
           "apple_states": {
@@ -496,12 +519,12 @@
         },
         "material": {
           "shown": true,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
           "radius": "999px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         }
       }
     },
@@ -592,10 +615,10 @@
         "material": {
           "rootStyle": "google-material",
           "shown": true,
-          "sideBg": "linear-gradient(150deg, rgb(227, 244, 239) 0%, rgb(228, 241, 242) 55%, rgb(228, 238, 245) 100%)|rgba(0, 0, 0, 0)",
-          "mainBg": "rgb(251, 253, 252)",
-          "scenRadius": "20px",
-          "scenShadow": "rgb(0, 106, 99) 0px 0px 0px 1px, rgba(16, 32, 28, 0.12) 0px 1px 2px 0px, rgba(16, 32, 28, 0.06) 0px 1px 3px 1px",
+          "sideBg": "none|rgb(244, 249, 248)",
+          "mainBg": "rgb(250, 253, 252)",
+          "scenRadius": "12px",
+          "scenShadow": "none",
           "title": "Pick your most common scene",
           "ok": true
         }
@@ -604,6 +627,70 @@
   ],
   "settings_snapshots": {
     "initial_probe_en": {
+      "rootStyle": "google-material",
+      "rootTheme": null,
+      "bodyTheme": "light",
+      "lang": "en",
+      "snapshotStyle": "google-material",
+      "snapshotTheme": "light",
+      "snapshotOmni": false,
+      "section": "Interface style",
+      "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
+      "cards": [
+        {
+          "option": "google-material",
+          "on": true,
+          "ariaChecked": "true",
+          "label": "Google Material",
+          "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+          "radius": "12px",
+          "bg": "rgb(204, 232, 231)"
+        },
+        {
+          "option": "apple-glass",
+          "on": false,
+          "ariaChecked": "false",
+          "label": "Apple Glass",
+          "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
+          "radius": "12px",
+          "bg": "rgb(244, 249, 248)"
+        }
+      ],
+      "tokens": {
+        "panel": "#FAFDFC",
+        "accent": "#006A6A",
+        "text": "#191C1C",
+        "radiusCard": "12px",
+        "blur": "0px",
+        "stroke": "#BEC8C8",
+        "shadowSm": "0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15)",
+        "canvas": "none|rgb(250, 253, 252)"
+      },
+      "computed": {
+        "titlebarBg": "rgb(250, 253, 252)",
+        "titlebarBackdrop": "none",
+        "titlebarRadius": "0px",
+        "activeCardRadius": "12px",
+        "activeCardBg": "rgb(204, 232, 231)",
+        "activeTabRadius": "999px",
+        "activeTabBg": "rgb(204, 232, 231)"
+      }
+    },
+    "initial_settings_json": {
+      "ui_style": null,
+      "omniparser_v3": null,
+      "theme": "light",
+      "language": "en"
+    },
+    "material_flat_surface": {
+      "app": "none",
+      "titlebar": "none",
+      "button": "none",
+      "card": "none",
+      "grad": "#006A6A",
+      "canvas": "#FAFDFC"
+    },
+    "after_click_apple_en": {
       "rootStyle": "apple-glass",
       "rootTheme": null,
       "bodyTheme": "light",
@@ -615,6 +702,15 @@
       "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
       "cards": [
         {
+          "option": "google-material",
+          "on": false,
+          "ariaChecked": "false",
+          "label": "Google Material",
+          "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+          "radius": "18px",
+          "bg": "rgba(255, 255, 255, 0.44)"
+        },
+        {
           "option": "apple-glass",
           "on": true,
           "ariaChecked": "true",
@@ -622,15 +718,6 @@
           "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
           "radius": "18px",
           "bg": "rgba(29, 106, 120, 0.11)"
-        },
-        {
-          "option": "google-material",
-          "on": false,
-          "ariaChecked": "false",
-          "label": "Google Material",
-          "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-          "radius": "18px",
-          "bg": "rgba(255, 255, 255, 0.44)"
         }
       ],
       "tokens": {
@@ -653,13 +740,13 @@
         "activeTabBg": "rgba(255, 255, 255, 0.82)"
       }
     },
-    "initial_settings_json": {
-      "ui_style": null,
-      "omniparser_v3": null,
+    "after_click_apple_settings_json": {
+      "ui_style": "apple-glass",
+      "omniparser_v3": false,
       "theme": "light",
       "language": "en"
     },
-    "after_click_material_en": {
+    "after_return_material_en": {
       "rootStyle": "google-material",
       "rootTheme": null,
       "bodyTheme": "light",
@@ -671,49 +758,43 @@
       "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
       "cards": [
         {
+          "option": "google-material",
+          "on": true,
+          "ariaChecked": "true",
+          "label": "Google Material",
+          "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+          "radius": "12px",
+          "bg": "rgb(204, 232, 231)"
+        },
+        {
           "option": "apple-glass",
           "on": false,
           "ariaChecked": "false",
           "label": "Apple Glass",
           "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-          "radius": "18px",
-          "bg": "rgb(234, 243, 239)"
-        },
-        {
-          "option": "google-material",
-          "on": true,
-          "ariaChecked": "true",
-          "label": "Google Material",
-          "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-          "radius": "18px",
-          "bg": "rgb(216, 244, 238)"
+          "radius": "12px",
+          "bg": "rgb(244, 249, 248)"
         }
       ],
       "tokens": {
-        "panel": "#fbfdfc",
-        "accent": "#006a63",
-        "text": "#131f1d",
-        "radiusCard": "20px",
-        "blur": "14px",
-        "stroke": "transparent",
-        "shadowSm": "0 2px 8px rgba(24, 48, 42, .10)",
-        "canvas": "linear-gradient(rgb(242, 250, 247) 0%, rgb(236, 245, 241) 100%)|rgba(0, 0, 0, 0)"
+        "panel": "#FAFDFC",
+        "accent": "#006A6A",
+        "text": "#191C1C",
+        "radiusCard": "12px",
+        "blur": "0px",
+        "stroke": "#BEC8C8",
+        "shadowSm": "0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15)",
+        "canvas": "none|rgb(250, 253, 252)"
       },
       "computed": {
-        "titlebarBg": "rgb(234, 243, 239)",
+        "titlebarBg": "rgb(250, 253, 252)",
         "titlebarBackdrop": "none",
         "titlebarRadius": "0px",
-        "activeCardRadius": "20px",
-        "activeCardBg": "rgb(216, 244, 238)",
+        "activeCardRadius": "12px",
+        "activeCardBg": "rgb(204, 232, 231)",
         "activeTabRadius": "999px",
-        "activeTabBg": "rgb(196, 237, 229)"
+        "activeTabBg": "rgb(204, 232, 231)"
       }
-    },
-    "after_click_material_settings_json": {
-      "ui_style": "google-material",
-      "omniparser_v3": false,
-      "theme": "light",
-      "language": "en"
     },
     "style_selector_zh": {
       "rootStyle": "google-material",
@@ -727,42 +808,42 @@
       "hint": "选择主窗口、悬浮条、卡片与确认框的视觉风格。切换立即生效，并随设置一起保存。",
       "cards": [
         {
+          "option": "google-material",
+          "on": true,
+          "ariaChecked": "true",
+          "label": "Google Material",
+          "desc": "严格 Material 3：纯色色调表面、无背景渐变、清晰字体层级与统一圆角。",
+          "radius": "12px",
+          "bg": "rgb(204, 232, 231)"
+        },
+        {
           "option": "apple-glass",
           "on": false,
           "ariaChecked": "false",
           "label": "Apple 玻璃",
           "desc": "半透明分层玻璃质感、柔和景深、大圆角卡片与细腻高光边缘。",
-          "radius": "18px",
-          "bg": "rgb(234, 243, 239)"
-        },
-        {
-          "option": "google-material",
-          "on": true,
-          "ariaChecked": "true",
-          "label": "Google Material",
-          "desc": "Material 3 色调表面、圆润造型、清晰层级与利落字体。",
-          "radius": "18px",
-          "bg": "rgb(216, 244, 238)"
+          "radius": "12px",
+          "bg": "rgb(244, 249, 248)"
         }
       ],
       "tokens": {
-        "panel": "#fbfdfc",
-        "accent": "#006a63",
-        "text": "#131f1d",
-        "radiusCard": "20px",
-        "blur": "14px",
-        "stroke": "transparent",
-        "shadowSm": "0 2px 8px rgba(24, 48, 42, .10)",
-        "canvas": "linear-gradient(rgb(242, 250, 247) 0%, rgb(236, 245, 241) 100%)|rgba(0, 0, 0, 0)"
+        "panel": "#FAFDFC",
+        "accent": "#006A6A",
+        "text": "#191C1C",
+        "radiusCard": "12px",
+        "blur": "0px",
+        "stroke": "#BEC8C8",
+        "shadowSm": "0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15)",
+        "canvas": "none|rgb(250, 253, 252)"
       },
       "computed": {
-        "titlebarBg": "rgb(234, 243, 239)",
+        "titlebarBg": "rgb(250, 253, 252)",
         "titlebarBackdrop": "none",
         "titlebarRadius": "0px",
-        "activeCardRadius": "20px",
-        "activeCardBg": "rgb(216, 244, 238)",
+        "activeCardRadius": "12px",
+        "activeCardBg": "rgb(204, 232, 231)",
         "activeTabRadius": "999px",
-        "activeTabBg": "rgb(196, 237, 229)"
+        "activeTabBg": "rgb(204, 232, 231)"
       }
     },
     "advanced_omni_initial": {
@@ -808,42 +889,42 @@
         "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
         "cards": [
           {
+            "option": "google-material",
+            "on": true,
+            "ariaChecked": "true",
+            "label": "Google Material",
+            "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+            "radius": "12px",
+            "bg": "rgb(50, 75, 75)"
+          },
+          {
             "option": "apple-glass",
             "on": false,
             "ariaChecked": "false",
             "label": "Apple Glass",
             "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-            "radius": "18px",
-            "bg": "rgb(30, 43, 39)"
-          },
-          {
-            "option": "google-material",
-            "on": true,
-            "ariaChecked": "true",
-            "label": "Google Material",
-            "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-            "radius": "18px",
-            "bg": "rgba(127, 214, 201, 0.16)"
+            "radius": "12px",
+            "bg": "rgb(24, 28, 28)"
           }
         ],
         "tokens": {
           "panel": "#17211e",
           "accent": "#7fd6c9",
           "text": "#e1ece8",
-          "radiusCard": "20px",
-          "blur": "14px",
-          "stroke": "transparent",
+          "radiusCard": "12px",
+          "blur": "0px",
+          "stroke": "#3F4949",
           "shadowSm": "0 3px 10px rgba(0, 0, 0, .34)",
-          "canvas": "linear-gradient(rgb(13, 21, 19) 0%, rgb(16, 26, 23) 100%)|rgba(0, 0, 0, 0)"
+          "canvas": "none|rgb(16, 20, 20)"
         },
         "computed": {
-          "titlebarBg": "rgb(30, 43, 39)",
+          "titlebarBg": "rgb(16, 20, 20)",
           "titlebarBackdrop": "none",
           "titlebarRadius": "0px",
-          "activeCardRadius": "20px",
-          "activeCardBg": "rgba(127, 214, 201, 0.16)",
+          "activeCardRadius": "12px",
+          "activeCardBg": "rgb(50, 75, 75)",
           "activeTabRadius": "999px",
-          "activeTabBg": "rgba(127, 214, 201, 0.22)"
+          "activeTabBg": "rgb(50, 75, 75)"
         }
       },
       "apple": {
@@ -858,6 +939,15 @@
         "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
         "cards": [
           {
+            "option": "google-material",
+            "on": false,
+            "ariaChecked": "false",
+            "label": "Google Material",
+            "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+            "radius": "18px",
+            "bg": "rgba(38, 50, 62, 0.42)"
+          },
+          {
             "option": "apple-glass",
             "on": true,
             "ariaChecked": "true",
@@ -865,15 +955,6 @@
             "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
             "radius": "18px",
             "bg": "rgba(143, 211, 221, 0.15)"
-          },
-          {
-            "option": "google-material",
-            "on": false,
-            "ariaChecked": "false",
-            "label": "Google Material",
-            "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-            "radius": "18px",
-            "bg": "rgba(38, 50, 62, 0.42)"
           }
         ],
         "tokens": {
@@ -976,71 +1057,71 @@
         "rootTheme": "light",
         "bar": {
           "shown": false,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
           "radius": "999px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "task": {
           "shown": false,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
-          "radius": "999px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "16px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "panel": {
           "shown": false,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "16px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "result": {
           "shown": false,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "16px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "error": {
           "shown": false,
-          "bg": "rgb(251, 253, 252)",
-          "border": "color(srgb 0.701961 0.14902 0.117647 / 0.34) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "16px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "inputForm": {
           "shown": true,
-          "bg": "rgb(251, 253, 252)",
-          "border": "rgb(212, 228, 222) 0.8px",
+          "bg": "rgb(232, 239, 238)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
           "radius": "999px",
-          "shadow": "rgba(16, 32, 28, 0.12) 0px 2px 4px 0px, rgba(16, 32, 28, 0.1) 0px 4px 10px 2px",
+          "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "icon": {
           "shown": false,
           "bg": "rgba(0, 0, 0, 0)",
-          "border": "rgb(19, 31, 29) 0px",
+          "border": "rgb(25, 28, 28) 0px",
           "radius": "50%",
           "shadow": "none",
           "backdrop": "none",
-          "color": "rgb(19, 31, 29)"
+          "color": "rgb(25, 28, 28)"
         },
         "tokens": {
-          "panel": "#fbfdfc",
-          "accent": "#006a63",
-          "blur": "14px",
+          "panel": "#FAFDFC",
+          "accent": "#006A6A",
+          "blur": "0px",
           "stroke": "transparent"
         }
       }
@@ -1081,42 +1162,42 @@
       "hint": "Choose the look of the window, floating bar, cards and confirmations. Changes apply immediately and are saved with your settings.",
       "cards": [
         {
+          "option": "google-material",
+          "on": true,
+          "ariaChecked": "true",
+          "label": "Google Material",
+          "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
+          "radius": "12px",
+          "bg": "rgb(204, 232, 231)"
+        },
+        {
           "option": "apple-glass",
           "on": false,
           "ariaChecked": "false",
           "label": "Apple Glass",
           "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-          "radius": "18px",
-          "bg": "rgb(234, 243, 239)"
-        },
-        {
-          "option": "google-material",
-          "on": true,
-          "ariaChecked": "true",
-          "label": "Google Material",
-          "desc": "Tonal Material 3 surfaces, expressive rounded shapes, clear elevation and crisp typography.",
-          "radius": "18px",
-          "bg": "rgb(216, 244, 238)"
+          "radius": "12px",
+          "bg": "rgb(244, 249, 248)"
         }
       ],
       "tokens": {
-        "panel": "#fbfdfc",
-        "accent": "#006a63",
-        "text": "#131f1d",
-        "radiusCard": "20px",
-        "blur": "14px",
-        "stroke": "transparent",
-        "shadowSm": "0 2px 8px rgba(24, 48, 42, .10)",
-        "canvas": "linear-gradient(rgb(242, 250, 247) 0%, rgb(236, 245, 241) 100%)|rgba(0, 0, 0, 0)"
+        "panel": "#FAFDFC",
+        "accent": "#006A6A",
+        "text": "#191C1C",
+        "radiusCard": "12px",
+        "blur": "0px",
+        "stroke": "#BEC8C8",
+        "shadowSm": "0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15)",
+        "canvas": "none|rgb(250, 253, 252)"
       },
       "computed": {
-        "titlebarBg": "rgb(234, 243, 239)",
+        "titlebarBg": "rgb(250, 253, 252)",
         "titlebarBackdrop": "none",
         "titlebarRadius": "0px",
-        "activeCardRadius": "20px",
-        "activeCardBg": "rgb(216, 244, 238)",
+        "activeCardRadius": "12px",
+        "activeCardBg": "rgb(204, 232, 231)",
         "activeTabRadius": "999px",
-        "activeTabBg": "rgb(196, 237, 229)"
+        "activeTabBg": "rgb(204, 232, 231)"
       }
     },
     "onboarding_probes": {
@@ -1133,10 +1214,10 @@
       "material": {
         "rootStyle": "google-material",
         "shown": true,
-        "sideBg": "linear-gradient(150deg, rgb(227, 244, 239) 0%, rgb(228, 241, 242) 55%, rgb(228, 238, 245) 100%)|rgba(0, 0, 0, 0)",
-        "mainBg": "rgb(251, 253, 252)",
-        "scenRadius": "20px",
-        "scenShadow": "rgb(0, 106, 99) 0px 0px 0px 1px, rgba(16, 32, 28, 0.12) 0px 1px 2px 0px, rgba(16, 32, 28, 0.06) 0px 1px 3px 1px",
+        "sideBg": "none|rgb(244, 249, 248)",
+        "mainBg": "rgb(250, 253, 252)",
+        "scenRadius": "12px",
+        "scenShadow": "none",
         "title": "Pick your most common scene",
         "ok": true
       }
@@ -1160,16 +1241,16 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "10976b0",
+  "git_head": "5597f0e",
   "required_failures": [],
   "bugs_found": 0,
   "summary": {
     "status": "pass",
-    "required_checks": 18,
-    "required_passed": 18,
+    "required_checks": 20,
+    "required_passed": 20,
     "optional_checks": 2,
     "optional_passed": 1,
-    "screenshots": 19,
+    "screenshots": 20,
     "bugs_found": 0
   },
   "temp_dir_cleaned": true

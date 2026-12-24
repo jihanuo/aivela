@@ -649,56 +649,88 @@ async def run() -> dict:
         mat_card = next((c for c in p0["cards"] if c["option"] == MATERIAL), {})
         check(
             "style_selector_present_with_two_cards_en",
-            p0["rootStyle"] == APPLE
+            p0["rootStyle"] == MATERIAL
             and apple_card.get("label") == "Apple Glass"
             and mat_card.get("label") == "Google Material"
             and bool(apple_card.get("desc")) and bool(mat_card.get("desc"))
-            and apple_card.get("on") is True and apple_card.get("ariaChecked") == "true"
-            and mat_card.get("on") is False and mat_card.get("ariaChecked") == "false",
+            and mat_card.get("on") is True and mat_card.get("ariaChecked") == "true"
+            and apple_card.get("on") is False and apple_card.get("ariaChecked") == "false",
             {
                 "rootStyle": p0["rootStyle"], "section": p0["section"], "hint": p0["hint"],
                 "cards": p0["cards"],
             },
         )
         check(
-            "default_style_is_apple_glass_for_old_settings_file",
-            p0["snapshotStyle"] == APPLE
-            and p0["rootStyle"] == APPLE
-            and read_settings(sess.settings_path).get("ui_style") in (None, APPLE),
+            "default_style_is_google_material_for_old_settings_file",
+            p0["snapshotStyle"] == MATERIAL
+            and p0["rootStyle"] == MATERIAL
+            and read_settings(sess.settings_path).get("ui_style") in (None, MATERIAL),
             {"snapshotStyle": p0["snapshotStyle"], "settings_json": snaps["initial_settings_json"]},
         )
-        screenshots.append((await shot(sess.mgr, "settings-appearance-apple-en.png")).name)
+        # Strict Material 3 must be flat: no gradient background or gradient buttons.
+        material_flat = json.loads(await eval_js(
+            sess.mgr,
+            "(() => { const g = (el) => el ? getComputedStyle(el).backgroundImage : null; "
+            "const app = document.getElementById('app'); const tb = document.getElementById('titlebar'); "
+            "const btn = document.querySelector('.btn.primary'); const card = document.querySelector('.style-card'); "
+            "return JSON.stringify({app: g(app), titlebar: g(tb), button: g(btn), card: g(card), "
+            "grad: getComputedStyle(document.body).getPropertyValue('--grad').trim(), "
+            "canvas: getComputedStyle(document.body).getPropertyValue('--ui-canvas').trim()}); })()",
+        ))
+        snaps["material_flat_surface"] = material_flat
+        check(
+            "material_3_is_flat_without_background_gradients",
+            material_flat["app"] in ("none", "") and material_flat["titlebar"] in ("none", "")
+            and material_flat["button"] in ("none", "") and material_flat["card"] in ("none", "")
+            and "gradient" not in material_flat["grad"] and "gradient" not in material_flat["canvas"],
+            material_flat,
+        )
+        screenshots.append((await shot(sess.mgr, "settings-appearance-material-en.png")).name)
 
-        # 2. Click Google Material -> immediate DOM + snapshot + settings.json.
-        ok_click = await click_style(sess, MATERIAL)
-        saved_mat = await wait_file(sess.settings_path, lambda s: s.get("ui_style") == MATERIAL, 6.0)
-        p_mat = await collect_style_probe(sess.mgr)
-        snaps["after_click_material_en"] = p_mat
-        snaps["after_click_material_settings_json"] = style_fields(saved_mat)
+        # 2. Click Apple Glass -> immediate DOM + snapshot + settings.json, then
+        # switch back to Material and verify persistence.
+        ok_click = await click_style(sess, APPLE)
+        saved_apple = await wait_file(sess.settings_path, lambda s: s.get("ui_style") == APPLE, 6.0)
+        p_apple = await collect_style_probe(sess.mgr)
+        snaps["after_click_apple_en"] = p_apple
+        snaps["after_click_apple_settings_json"] = style_fields(saved_apple)
         check(
             "click_switches_dom_attr_and_snapshot",
             ok_click
-            and p_mat["rootStyle"] == MATERIAL
-            and p_mat["snapshotStyle"] == MATERIAL
-            and next((c for c in p_mat["cards"] if c["option"] == MATERIAL), {}).get("on") is True
-            and next((c for c in p_mat["cards"] if c["option"] == APPLE), {}).get("on") is False,
-            {"rootStyle": p_mat["rootStyle"], "snapshotStyle": p_mat["snapshotStyle"], "cards": p_mat["cards"]},
+            and p_apple["rootStyle"] == APPLE
+            and p_apple["snapshotStyle"] == APPLE
+            and next((c for c in p_apple["cards"] if c["option"] == APPLE), {}).get("on") is True
+            and next((c for c in p_apple["cards"] if c["option"] == MATERIAL), {}).get("on") is False,
+            {"rootStyle": p_apple["rootStyle"], "snapshotStyle": p_apple["snapshotStyle"], "cards": p_apple["cards"]},
         )
+        screenshots.append((await shot(sess.mgr, "settings-appearance-apple-en.png")).name)
         check(
             "style_switch_persists_settings_json_ui_style",
-            saved_mat.get("ui_style") == MATERIAL,
-            {"settings_json": snaps["after_click_material_settings_json"], "file": sess.settings_path.name},
+            saved_apple.get("ui_style") == APPLE,
+            {"settings_json": snaps["after_click_apple_settings_json"], "file": sess.settings_path.name},
+        )
+        ok_back = await click_style(sess, MATERIAL)
+        saved_mat = await wait_file(sess.settings_path, lambda s: s.get("ui_style") == MATERIAL, 6.0)
+        p_mat = await collect_style_probe(sess.mgr)
+        snaps["after_return_material_en"] = p_mat
+        check(
+            "material_flat_surface_after_return",
+            ok_back
+            and p_mat["rootStyle"] == MATERIAL
+            and p_mat["snapshotStyle"] == MATERIAL
+            and saved_mat.get("ui_style") == MATERIAL,
+            {"rootStyle": p_mat["rootStyle"], "snapshotStyle": p_mat["snapshotStyle"]},
         )
         check(
             "computed_tokens_and_surfaces_differ_between_styles",
-            p0["tokens"]["panel"] != p_mat["tokens"]["panel"]
-            and p0["tokens"]["accent"] != p_mat["tokens"]["accent"]
-            and p0["tokens"]["radiusCard"] != p_mat["tokens"]["radiusCard"]
-            and "blur" in p0["computed"]["titlebarBackdrop"].lower()
+            p_apple["tokens"]["panel"] != p_mat["tokens"]["panel"]
+            and p_apple["tokens"]["accent"] != p_mat["tokens"]["accent"]
+            and p_apple["tokens"]["radiusCard"] != p_mat["tokens"]["radiusCard"]
+            and "blur" in p_apple["computed"]["titlebarBackdrop"].lower()
             and (p_mat["computed"]["titlebarBackdrop"] in ("", "none"))
-            and p0["computed"]["activeCardRadius"] != p_mat["computed"]["activeCardRadius"]
-            and p0["tokens"]["canvas"] != p_mat["tokens"]["canvas"],
-            {"apple": {"tokens": p0["tokens"], "computed": p0["computed"]},
+            and p_apple["computed"]["activeCardRadius"] != p_mat["computed"]["activeCardRadius"]
+            and p_apple["tokens"]["canvas"] != p_mat["tokens"]["canvas"],
+            {"apple": {"tokens": p_apple["tokens"], "computed": p_apple["computed"]},
              "material": {"tokens": p_mat["tokens"], "computed": p_mat["computed"]}},
         )
         # Host pushes the new snapshot to the floating window through floating_snapshot().
@@ -708,7 +740,7 @@ async def run() -> dict:
             float_attr_ok,
             {"floating_root_style": (await eval_js(sess.prim, "document.documentElement.getAttribute('data-ui-style')")) if sess.prim else None},
         )
-        screenshots.append((await shot(sess.mgr, "settings-appearance-material-en.png")).name)
+        screenshots.append((await shot(sess.mgr, "settings-appearance-material-returned-en.png")).name)
 
         # 3. zh-CN style selector labels, then back to EN.
         await set_language(sess, "zh-CN")
@@ -784,8 +816,8 @@ async def run() -> dict:
             and p_mat_dark["rootStyle"] == MATERIAL and p_apple_dark["rootStyle"] == APPLE
             and p_mat_dark["tokens"]["panel"] != p_apple_dark["tokens"]["panel"]
             and p_mat_dark["tokens"]["canvas"] != p_mat["tokens"]["canvas"]
-            and p_apple_dark["tokens"]["canvas"] != p0["tokens"]["canvas"]
-            and p_mat_dark["tokens"]["text"] != p0["tokens"]["text"],
+            and p_apple_dark["tokens"]["canvas"] != p_apple["tokens"]["canvas"]
+            and p_mat_dark["tokens"]["text"] != p_mat["tokens"]["text"],
             {"material_dark": p_mat_dark["tokens"], "apple_dark": p_apple_dark["tokens"]},
         )
         await set_theme(sess, "light")

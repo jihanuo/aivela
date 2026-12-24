@@ -69,6 +69,15 @@ fn build_main_html(out: &Path) {
         }
         Err(e) => println!("cargo:warning=cannot read ui/theme.css: {e}"),
     }
+    // Strict Material 3 overrides load last so the google-material style is
+    // flat/tonal even where theme.css keeps shared fallbacks.
+    match fs::read_to_string(ui.join("material.css")) {
+        Ok(part) => {
+            css.push_str("\n");
+            css.push_str(&part);
+        }
+        Err(e) => println!("cargo:warning=cannot read ui/material.css: {e}"),
+    }
     let mut js = String::new();
     for name in [
         "i18n.js", "core.js", "history.js", "settings.js", "onboarding.js", "modals.js", "events.js",
@@ -93,6 +102,7 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/index.html");
     println!("cargo:rerun-if-changed=ui/app.css");
     println!("cargo:rerun-if-changed=ui/theme.css");
+    println!("cargo:rerun-if-changed=ui/material.css");
     println!("cargo:rerun-if-changed=ui/js/i18n.js");
     println!("cargo:rerun-if-changed=ui/js/core.js");
     println!("cargo:rerun-if-changed=ui/js/history.js");

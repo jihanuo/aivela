@@ -21,10 +21,10 @@
   // Early style default so no flash can occur before the first snapshot.
   try {
     var earlyStyle = localStorage.getItem('ff-ui-style');
-    if (earlyStyle !== 'google-material' && earlyStyle !== 'apple-glass') earlyStyle = 'apple-glass';
+    if (earlyStyle !== 'google-material' && earlyStyle !== 'apple-glass') earlyStyle = 'google-material';
     document.documentElement.setAttribute('data-ui-style', earlyStyle);
   } catch (e) {
-    document.documentElement.setAttribute('data-ui-style', 'apple-glass');
+    document.documentElement.setAttribute('data-ui-style', 'google-material');
   }
   var ACTIVE_PHASES = {
     planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1,
@@ -190,7 +190,7 @@
     if (uiStyle !== 'apple-glass' && uiStyle !== 'google-material') {
       try { uiStyle = localStorage.getItem('ff-ui-style') || ''; } catch (e) { uiStyle = ''; }
     }
-    if (uiStyle !== 'apple-glass' && uiStyle !== 'google-material') uiStyle = 'apple-glass';
+    if (uiStyle !== 'apple-glass' && uiStyle !== 'google-material') uiStyle = 'google-material';
     document.documentElement.setAttribute('data-ui-style', uiStyle);
     if (str(snap.ui_style)) { try { localStorage.setItem('ff-ui-style', uiStyle); } catch (e) {} }
     if (snap.reduced_motion === true) document.documentElement.setAttribute('data-reduced-motion', '1');
@@ -1058,7 +1058,7 @@
   if (!HOST) {
     var off = $('offline');
     if (off) { off.hidden = false; off.textContent = tf('offline'); }
-    snap = { language: 'en', entry_style: 'bar', theme: 'light', ui_style: 'apple-glass', mic: 'off', screen: { state: 'off' }, capabilities: {} };
+    snap = { language: 'en', entry_style: 'bar', theme: 'light', ui_style: 'google-material', mic: 'off', screen: { state: 'off' }, capabilities: {} };
     render();
   } else {
     if (INPUT_WINDOW) renderInput();

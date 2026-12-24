@@ -617,3 +617,471 @@ html[data-reduced-motion="1"] .status-chip { transition: none !important; animat
   .subtitle-strip,
   .status-chip { background: Canvas; border: 1px solid CanvasText; box-shadow: none; }
 }
+
+/* ============================================================================
+   Strict Google Material 3 for the floating shell (loads last; overrides the
+   earlier Material fallback tokens/rules). Flat tonal surfaces, no gradients,
+   no blur/translucency, M3 shape/state/elevation roles.
+   ============================================================================ */
+html[data-ui-style="google-material"] {
+  color-scheme: light;
+  --md-primary: #006A6A;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #6FF7F6;
+  --md-on-primary-container: #002020;
+  --md-secondary: #4A6363;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #CCE8E7;
+  --md-on-secondary-container: #051F1F;
+  --md-tertiary: #4B607C;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #D3E4FF;
+  --md-on-tertiary-container: #041C35;
+  --md-error: #BA1A1A;
+  --md-on-error: #FFFFFF;
+  --md-error-container: #FFDAD6;
+  --md-on-error-container: #410002;
+  --md-surface: #FAFDFC;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F4F9F8;
+  --md-surface-container: #EEF4F3;
+  --md-surface-container-high: #E8EFEE;
+  --md-surface-container-highest: #E2E9E8;
+  --md-on-surface: #191C1C;
+  --md-on-surface-variant: #3F4949;
+  --md-outline: #6F7979;
+  --md-outline-variant: #BEC8C8;
+  --md-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15);
+  --md-elevation-2: 0 1px 2px rgba(0, 0, 0, .30), 0 2px 6px 2px rgba(0, 0, 0, .15);
+  --md-elevation-3: 0 1px 3px rgba(0, 0, 0, .30), 0 4px 8px 3px rgba(0, 0, 0, .15);
+  --md-shape-xs: 4px;
+  --md-shape-s: 8px;
+  --md-shape-m: 12px;
+  --md-shape-l: 16px;
+  --md-shape-xl: 28px;
+  --md-shape-full: 999px;
+
+  --panel: var(--md-surface);
+  --panel-2: var(--md-surface-container-low);
+  --panel-glass: var(--md-surface);
+  --border: var(--md-outline-variant);
+  --border-strong: var(--md-outline);
+  --text: var(--md-on-surface);
+  --text-2: var(--md-on-surface-variant);
+  --muted: var(--md-on-surface-variant);
+  --dim: var(--md-outline);
+  --accent: var(--md-primary);
+  --accent-2: var(--md-secondary);
+  --soft: var(--md-secondary-container);
+  --soft-2: var(--md-primary-container);
+  --grad: var(--md-primary);
+  --brand-grad: var(--md-primary);
+  --green: #146B5E;
+  --red: var(--md-error);
+  --amber: #7A5900;
+  --ring: var(--md-primary);
+  --shadow: var(--md-elevation-2);
+  --shadow-pill: var(--md-elevation-2);
+  --ui-fl-blur: 0px;
+  --ui-fl-stroke: transparent;
+  --ui-fl-spec: none;
+  --ui-fl-radius-card: 16px;
+  --ui-fl-on-accent: var(--md-on-primary);
+  --ui-fl-card-strong: var(--md-surface-container-high);
+  --ui-fl-hover: var(--md-hover);
+  --ui-fl-chip: var(--md-surface);
+  --ui-fl-elev-1: var(--md-elevation-1);
+  --ui-fl-elev-2: var(--md-elevation-2);
+  background: transparent;
+}
+html[data-ui-style="google-material"][data-theme="dark"] {
+  color-scheme: dark;
+  --md-primary: #4FD8D7;
+  --md-on-primary: #003737;
+  --md-primary-container: #004F4F;
+  --md-on-primary-container: #6FF7F6;
+  --md-secondary: #B0CCCB;
+  --md-on-secondary: #1B3534;
+  --md-secondary-container: #324B4B;
+  --md-on-secondary-container: #CCE8E7;
+  --md-tertiary: #B3C7E6;
+  --md-on-tertiary: #1C314B;
+  --md-tertiary-container: #334863;
+  --md-on-tertiary-container: #D3E4FF;
+  --md-error: #FFB4AB;
+  --md-on-error: #690005;
+  --md-error-container: #93000A;
+  --md-on-error-container: #FFDAD6;
+  --md-surface: #101414;
+  --md-surface-container-lowest: #0B0F0F;
+  --md-surface-container-low: #181C1C;
+  --md-surface-container: #1C2020;
+  --md-surface-container-high: #262B2B;
+  --md-surface-container-highest: #313636;
+  --md-on-surface: #E0E3E2;
+  --md-on-surface-variant: #BEC8C8;
+  --md-outline: #889392;
+  --md-outline-variant: #3F4949;
+  --md-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+  --md-elevation-1: 0 1px 2px rgba(0, 0, 0, .45), 0 1px 3px 1px rgba(0, 0, 0, .30);
+  --md-elevation-2: 0 1px 2px rgba(0, 0, 0, .45), 0 2px 6px 2px rgba(0, 0, 0, .30);
+  --md-elevation-3: 0 1px 3px rgba(0, 0, 0, .45), 0 4px 8px 3px rgba(0, 0, 0, .30);
+  --green: #7AD8C2;
+  --red: var(--md-error);
+  --amber: #EAC16A;
+  --ui-fl-on-accent: var(--md-on-primary);
+  --ui-fl-card-strong: var(--md-surface-container-high);
+  --ui-fl-hover: var(--md-hover);
+  --ui-fl-chip: var(--md-surface);
+}
+
+html[data-ui-style="google-material"] body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-size: 14px; line-height: 20px; color: var(--md-on-surface);
+}
+html[data-ui-style="google-material"] *,
+html[data-ui-style="google-material"] *::before,
+html[data-ui-style="google-material"] *::after { background-image: none; }
+
+/* Search bar / input pill: M3 search bar (56dp, full radius, surfaceContainerHigh, no outline) */
+html[data-ui-style="google-material"] .pill {
+  background: var(--md-surface-container-high) !important;
+  border: 1px solid transparent !important;
+  box-shadow: var(--md-elevation-1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--md-on-surface);
+}
+html[data-ui-style="google-material"] .pill-bar {
+  height: 56px; width: 272px; padding: 6px 8px 6px 8px; gap: 8px;
+  border-radius: var(--md-shape-full);
+  transition: background-color .15s ease, box-shadow .15s ease;
+}
+html[data-ui-style="google-material"] .pill-bar:hover {
+  background: color-mix(in srgb, var(--md-on-surface) 8%, var(--md-surface-container-high)) !important;
+  box-shadow: var(--md-elevation-1) !important;
+}
+html[data-ui-style="google-material"] .pill-bar:focus-within {
+  background: var(--md-surface-container-lowest) !important;
+  box-shadow: var(--md-elevation-2) !important;
+  border-color: transparent !important;
+}
+html[data-ui-style="google-material"] .pill-bar .bar-text {
+  font-size: 14px; line-height: 20px; letter-spacing: .25px; color: var(--md-on-surface-variant);
+}
+html[data-ui-style="google-material"] .pill-bar.listening {
+  background: var(--md-surface-container-highest) !important;
+  border: 2px solid var(--md-primary) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="google-material"] .pill-bar.listening .bar-text { color: var(--md-on-surface); }
+html[data-ui-style="google-material"] .icon-btn .brand-tile,
+html[data-ui-style="google-material"] .brand-tile {
+  background: var(--md-primary-container) !important;
+  color: var(--md-on-primary-container) !important;
+  border-radius: 16px;
+  box-shadow: var(--md-elevation-1) !important;
+  transition: background-color .15s ease, border-radius .15s ease;
+}
+html[data-ui-style="google-material"] .icon-btn:hover .brand-tile {
+  background: color-mix(in srgb, var(--md-on-primary-container) 8%, var(--md-primary-container)) !important;
+}
+html[data-ui-style="google-material"] .icon-btn:hover { transform: none; }
+html[data-ui-style="google-material"] .icon-btn .brand-tile { border-radius: 16px; }
+html[data-ui-style="google-material"] .brand-tile.sm { border-radius: 12px; }
+html[data-ui-style="google-material"] .icon-dot { border-color: var(--md-surface); background: var(--md-primary); }
+html[data-ui-style="google-material"] .round-btn {
+  width: 40px; height: 40px; color: var(--md-on-surface-variant);
+  transition: background-color .15s ease, color .15s ease;
+}
+html[data-ui-style="google-material"] button.round-btn:hover,
+html[data-ui-style="google-material"] .round-btn:hover {
+  background: var(--md-hover); color: var(--md-on-surface);
+}
+html[data-ui-style="google-material"] .round-btn.stop:hover {
+  background: var(--md-error-container); color: var(--md-on-error-container);
+}
+html[data-ui-style="google-material"] .capture-chip {
+  height: 24px; border-radius: var(--md-shape-s);
+  background: var(--md-error-container); color: var(--md-on-error-container); border: none;
+  font-size: 11px; font-weight: 500; padding: 0 8px;
+}
+
+/* Task pill: M3 elevated card in surfaceContainerHigh, 16dp radius */
+html[data-ui-style="google-material"] .pill-task {
+  width: 380px; max-width: calc(100vw - 16px);
+  min-height: 64px; padding: 8px 8px 8px 12px; gap: 12px;
+  background: var(--md-surface-container-high) !important;
+  border: 1px solid transparent !important;
+  border-radius: 16px;
+  box-shadow: var(--md-elevation-2) !important;
+}
+html[data-ui-style="google-material"] .orb {
+  width: 36px; height: 36px; border-radius: 12px;
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+}
+html[data-ui-style="google-material"] .pill-task.paused .orb {
+  background: var(--md-tertiary-container); color: var(--md-on-tertiary-container);
+}
+html[data-ui-style="google-material"] .task-title {
+  font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: .1px;
+  color: var(--md-on-surface);
+}
+html[data-ui-style="google-material"] .task-sub {
+  font-size: 12px; line-height: 16px; letter-spacing: .4px;
+  color: var(--md-on-surface-variant);
+}
+html[data-ui-style="google-material"] .sub-dot { background: var(--md-primary); width: 6px; height: 6px; }
+html[data-ui-style="google-material"] .pill-task.paused .sub-dot { background: var(--amber); }
+html[data-ui-style="google-material"] .pill-task.failed .sub-dot { background: var(--md-error); }
+
+/* Cards / result / error / panel */
+html[data-ui-style="google-material"] .card {
+  width: 400px; padding: 16px;
+  background: var(--md-surface-container-high) !important;
+  border: 1px solid transparent !important;
+  border-radius: 16px;
+  box-shadow: var(--md-elevation-2) !important;
+  color: var(--md-on-surface);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-style="google-material"] .card.result,
+html[data-ui-style="google-material"] .card.result.err {
+  background: var(--md-surface-container-high) !important;
+  border-color: transparent !important;
+}
+html[data-ui-style="google-material"] .card-foot {
+  background: var(--md-surface-container) !important;
+  border-top: 1px solid var(--md-outline-variant);
+}
+html[data-ui-style="google-material"] .eyebrow {
+  font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .4px; text-transform: none;
+  color: var(--md-on-surface-variant);
+}
+html[data-ui-style="google-material"] .card-title {
+  font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: 0;
+  color: var(--md-on-surface);
+}
+html[data-ui-style="google-material"] .meta { gap: 8px; margin-top: 10px; }
+html[data-ui-style="google-material"] .chip,
+html[data-ui-style="google-material"] .phase,
+html[data-ui-style="google-material"] .scope-chip {
+  min-height: 24px; padding: 0 8px; border-radius: var(--md-shape-s);
+  background: var(--md-surface); border: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+  font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .4px;
+  box-shadow: none !important;
+}
+html[data-ui-style="google-material"] .chip.mode,
+html[data-ui-style="google-material"] .phase,
+html[data-ui-style="google-material"] .scope-chip {
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent;
+}
+html[data-ui-style="google-material"] .phase.done { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+html[data-ui-style="google-material"] .phase.err { background: var(--md-error-container); color: var(--md-on-error-container); }
+html[data-ui-style="google-material"] .phase.warn { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
+html[data-ui-style="google-material"] .tstep .mark { border-radius: 8px; color: var(--md-on-surface-variant); }
+html[data-ui-style="google-material"] .tstep.ok .mark { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+html[data-ui-style="google-material"] .tstep.err .mark { background: var(--md-error-container); color: var(--md-on-error-container); }
+
+/* Scope popup / menu */
+html[data-ui-style="google-material"] .scope-pop {
+  background: var(--md-surface-container) !important;
+  border: 1px solid var(--md-outline-variant) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--md-elevation-2) !important;
+  padding: 8px;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-style="google-material"] .scope-pop .sp-item {
+  min-height: 40px; border-radius: 8px; padding: 8px 12px;
+  color: var(--md-on-surface); font-size: 14px; font-weight: 400;
+}
+html[data-ui-style="google-material"] .scope-pop .sp-item:hover { background: var(--md-hover); }
+html[data-ui-style="google-material"] .scope-pop .sp-item.on {
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+}
+html[data-ui-style="google-material"] .scope-pop .sp-sep { background: var(--md-outline-variant); }
+
+/* Subtitle strip + status chips: flat M3 card + assist chips */
+html[data-ui-style="google-material"] .subtitle-strip {
+  width: 380px; max-width: calc(100vw - 16px); padding: 12px 16px; gap: 6px;
+  background: var(--md-surface-container-high);
+  border: 1px solid transparent;
+  border-radius: 16px;
+  box-shadow: var(--md-elevation-2);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html[data-ui-style="google-material"] .subtitle-line { font-size: 13px; line-height: 18px; gap: 8px; }
+html[data-ui-style="google-material"] .subtitle-role,
+html[data-ui-style="google-material"] .status-chip {
+  border-radius: var(--md-shape-s);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border: none;
+  font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: .3px;
+  text-transform: none;
+  height: 22px; padding: 0 8px;
+}
+html[data-ui-style="google-material"] .subtitle-line[data-role="user"] .subtitle-role {
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+}
+html[data-ui-style="google-material"] .subtitle-text { color: var(--md-on-surface); }
+html[data-ui-style="google-material"] .subtitle-line.partial .subtitle-text {
+  color: var(--md-on-surface-variant); font-style: normal;
+}
+html[data-ui-style="google-material"] .status-chip.barge {
+  background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); border: none;
+}
+html[data-ui-style="google-material"] .task-statuses { gap: 6px; margin-top: 4px; }
+html[data-ui-style="google-material"] .task-statuses .status-chip { height: 22px; max-width: 200px; }
+html[data-ui-style="google-material"] .pill-bar .status-chip { max-width: 112px; }
+
+/* Floating buttons: filled / outlined / text (M3) */
+html[data-ui-style="google-material"] .send-btn,
+html[data-ui-style="google-material"] .btn.primary {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none;
+  box-shadow: none;
+  min-height: 40px; border-radius: var(--md-shape-full);
+  font-size: 14px; font-weight: 500; letter-spacing: .1px;
+}
+html[data-ui-style="google-material"] .send-btn:hover,
+html[data-ui-style="google-material"] .btn.primary:hover {
+  background: color-mix(in srgb, var(--md-on-primary) 8%, var(--md-primary)) !important;
+  box-shadow: var(--md-elevation-1);
+  filter: none;
+}
+html[data-ui-style="google-material"] .btn.ghost {
+  background: transparent;
+  border: 1px solid var(--md-outline);
+  color: var(--md-primary);
+  box-shadow: none;
+  min-height: 40px; border-radius: var(--md-shape-full);
+  font-size: 14px; font-weight: 500;
+}
+html[data-ui-style="google-material"] .btn.ghost:hover {
+  background: color-mix(in srgb, var(--md-primary) 8%, transparent);
+  border-color: var(--md-outline); color: var(--md-primary);
+}
+html[data-ui-style="google-material"] .btn.danger {
+  background: var(--md-error-container);
+  border: none; color: var(--md-on-error-container);
+  min-height: 40px; border-radius: var(--md-shape-full);
+  font-size: 14px; font-weight: 500;
+}
+html[data-ui-style="google-material"] .offline {
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 8px; color: var(--md-on-surface-variant);
+}
+html[data-ui-style="google-material"] .glass-surface {
+  background: var(--md-surface-container-high);
+  border: 1px solid transparent;
+  box-shadow: var(--md-elevation-2);
+}
+html[data-ui-style="google-material"] button:focus-visible,
+html[data-ui-style="google-material"] input:focus-visible {
+  outline: 2px solid var(--md-primary); outline-offset: 2px; box-shadow: none;
+}
+
+/* Material 3 details for the task panel, quick input and typography */
+html[data-ui-style="google-material"] .timeline,
+html[data-ui-style="google-material"] .evidence {
+  border-top: 1px solid var(--md-outline-variant);
+  margin-top: 12px; padding-top: 12px;
+}
+html[data-ui-style="google-material"] .tstep { gap: 12px; font-size: 13px; }
+html[data-ui-style="google-material"] .tstep .mark {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid var(--md-outline-variant); background: var(--md-surface);
+  color: var(--md-on-surface-variant);
+}
+html[data-ui-style="google-material"] .tstep .mark svg { width: 12px; height: 12px; }
+html[data-ui-style="google-material"] .tstep.ok .mark {
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  border-color: transparent; animation: none;
+}
+html[data-ui-style="google-material"] .tstep.run .mark {
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+  border-color: transparent; animation: none;
+}
+html[data-ui-style="google-material"] .tstep.err .mark {
+  background: var(--md-error-container); color: var(--md-on-error-container);
+  border-color: transparent; animation: none;
+}
+html[data-ui-style="google-material"] .tstep .txt { color: var(--md-on-surface-variant); font-size: 13px; line-height: 18px; }
+html[data-ui-style="google-material"] .tstep .txt b { color: var(--md-on-surface); font-weight: 500; }
+html[data-ui-style="google-material"] .tstep .txt small { color: var(--md-on-surface-variant); font-size: 12px; line-height: 16px; }
+html[data-ui-style="google-material"] .chip strong { color: var(--md-on-surface); font-weight: 600; }
+html[data-ui-style="google-material"] .card-foot {
+  margin: 12px -16px -16px; padding: 10px 16px;
+  background: var(--md-surface-container) !important;
+  border-top: 1px solid var(--md-outline-variant);
+}
+html[data-ui-style="google-material"] .btn {
+  min-height: 40px; padding: 0 18px; border-radius: var(--md-shape-full);
+  font-size: 13px; font-weight: 500; letter-spacing: .1px; height: 40px;
+  border: 1px solid transparent;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+html[data-ui-style="google-material"] .btn.small { height: 36px; min-height: 36px; padding: 0 16px; font-size: 13px; border-radius: var(--md-shape-full); }
+html[data-ui-style="google-material"] .btn.ghost {
+  background: transparent; color: var(--md-primary); border: 1px solid var(--md-outline);
+}
+html[data-ui-style="google-material"] .btn.ghost:hover {
+  background: color-mix(in srgb, var(--md-primary) 8%, transparent);
+  border-color: var(--md-outline); color: var(--md-primary);
+}
+html[data-ui-style="google-material"] .btn.danger {
+  background: var(--md-error-container); color: var(--md-on-error-container); border-color: transparent;
+}
+html[data-ui-style="google-material"] .btn.danger:hover {
+  background: color-mix(in srgb, var(--md-on-error-container) 8%, var(--md-error-container));
+}
+html[data-ui-style="google-material"] .btn.primary { background: var(--md-primary); color: var(--md-on-primary); border-color: transparent; }
+html[data-ui-style="google-material"] .btn.primary:hover {
+  background: color-mix(in srgb, var(--md-on-primary) 8%, var(--md-primary));
+}
+html[data-ui-style="google-material"] .result-text { font-size: 13px; line-height: 19px; color: var(--md-on-surface-variant); }
+html[data-ui-style="google-material"] .result-actions { gap: 8px; margin-top: 12px; }
+html[data-ui-style="google-material"] .pill-input {
+  height: 56px; padding: 6px 8px; gap: 8px;
+  background: var(--md-surface-container-high) !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--md-shape-full);
+  box-shadow: var(--md-elevation-2) !important;
+}
+html[data-ui-style="google-material"] .pill-input:focus-within {
+  background: var(--md-surface-container-lowest) !important;
+  border-color: transparent !important;
+  box-shadow: var(--md-elevation-2) !important;
+}
+html[data-ui-style="google-material"] .pill-input.listening {
+  background: var(--md-surface-container-highest) !important;
+  border: 2px solid var(--md-primary) !important;
+  box-shadow: none !important;
+}
+html[data-ui-style="google-material"] .pill-input .q-input {
+  font-size: 14px; line-height: 20px; letter-spacing: .25px; color: var(--md-on-surface);
+  margin-left: 8px;
+}
+html[data-ui-style="google-material"] .pill-input .q-input::placeholder { color: var(--md-on-surface-variant); }
+html[data-ui-style="google-material"] .scope-chip {
+  height: 32px; padding: 0 12px; border-radius: var(--md-shape-s);
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+  font-size: 12px; font-weight: 500; letter-spacing: .4px;
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-ui-style="google-material"] .card {
+  width: 420px; border-radius: 16px; padding: 16px;
+}
+html[data-ui-style="google-material"] .card.result { padding: 16px; }
+html[data-ui-style="google-material"] .card-title { margin-top: 4px; }
+html[data-ui-style="google-material"] .error-text, html[data-ui-style="google-material"] .hint { font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
+html[data-ui-style="google-material"] .sp-sep { background: var(--md-outline-variant); }
+

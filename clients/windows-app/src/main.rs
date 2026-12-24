@@ -351,7 +351,7 @@ fn current_ui_style() -> String {
     UI_STYLE
         .get()
         .and_then(|slot| slot.lock().ok().map(|guard| guard.clone()))
-        .unwrap_or_else(|| settings::UI_STYLE_APPLE_GLASS.to_string())
+        .unwrap_or_else(|| settings::UI_STYLE_GOOGLE_MATERIAL.to_string())
 }
 
 fn refresh_float_rich(state: &UiState) {
@@ -3135,9 +3135,12 @@ mod tests {
     fn apply_settings_validates_ui_style_atomically_and_persists_omniparser() {
         let mut s = Settings::default();
         s.backend = "native".into();
-        assert_eq!(s.ui_style, "apple-glass");
+        assert_eq!(s.ui_style, "google-material");
         assert!(!s.omniparser_v3);
         // A valid UI style change is stored without restarting the brain.
+        assert!(!apply_settings(&mut s, &json!({"ui_style": " Apple-Glass "})).unwrap());
+        assert_eq!(s.ui_style, "apple-glass");
+        assert_eq!(settings_for_ui(&s)["ui_style"], "apple-glass");
         assert!(!apply_settings(&mut s, &json!({"ui_style": "google-material"})).unwrap());
         assert_eq!(s.ui_style, "google-material");
         assert_eq!(settings_for_ui(&s)["ui_style"], "google-material");

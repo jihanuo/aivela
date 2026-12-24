@@ -249,7 +249,7 @@ pub struct Settings {
     pub material: String,
     /// V2-UI: action feedback density ("quiet", "collaborative", "guided").
     pub feedback_mode: String,
-    /// V3-UI: visual style ("apple-glass" default or "google-material").
+    /// V3-UI: visual style ("google-material" default/strict Material 3, or "apple-glass" opt-in).
     pub ui_style: String,
     /// V2-UI: automatically reduce per-action overlay feedback while another
     /// app is fullscreen (presentation/presentation/video). Risk confirmations
@@ -294,7 +294,7 @@ impl Default for Settings {
             material: "auto".into(),
             feedback_mode: "collaborative".into(),
             auto_quiet_fullscreen: true,
-            ui_style: UI_STYLE_APPLE_GLASS.into(),
+            ui_style: UI_STYLE_GOOGLE_MATERIAL.into(),
         }
     }
 }
@@ -835,11 +835,12 @@ pub const UI_STYLE_APPLE_GLASS: &str = "apple-glass";
 pub const UI_STYLE_GOOGLE_MATERIAL: &str = "google-material";
 
 /// Normalize a UI style id. Unknown stored values fall back to the default
-/// "apple-glass" so an older or hand-edited settings file always renders.
+/// "google-material" (strict Material 3) so an older or hand-edited settings
+/// file always renders.
 pub fn normalize_ui_style(value: &str) -> String {
     match value.trim().to_ascii_lowercase().as_str() {
-        "google-material" => UI_STYLE_GOOGLE_MATERIAL.to_string(),
-        _ => UI_STYLE_APPLE_GLASS.to_string(),
+        "apple-glass" => UI_STYLE_APPLE_GLASS.to_string(),
+        _ => UI_STYLE_GOOGLE_MATERIAL.to_string(),
     }
 }
 
@@ -1010,8 +1011,8 @@ mod tests {
         assert!(s.browser_authorized_domains.is_empty());
         assert!(!s.parallel_scheduling);
         assert!(!s.omniparser_v3);
-        // V3-UI: Apple-like glass style is the default.
-        assert_eq!(s.ui_style, "apple-glass");
+        // V3-UI: strict Google Material 3 is the default; Apple Glass is opt-in.
+        assert_eq!(s.ui_style, "google-material");
         assert_eq!(s.hotkey, "alt+shift+space");
         // Discovery happens in load(); until a path exists, validation names
         // the missing executable instead of falling back.
@@ -1034,7 +1035,7 @@ mod tests {
         assert_eq!(s.model, "deepseek-flash");
         assert_eq!(s.stt, "deepseek:asr");
         assert_eq!(s.hotkey, "alt+shift+space");
-        assert_eq!(s.ui_style, "apple-glass");
+        assert_eq!(s.ui_style, "google-material");
         assert!(!s.omniparser_v3);
         // A path that does not exist is an error, not a fallback.
         let err = s.validate().unwrap_err();
@@ -1143,7 +1144,7 @@ mod tests {
         // Unknown stored values normalize to the default style in the snapshot.
         let mut old = Settings::default();
         old.ui_style = "neon".into();
-        assert_eq!(settings_for_ui(&old)["ui_style"], "apple-glass");
+        assert_eq!(settings_for_ui(&old)["ui_style"], "google-material");
         assert_eq!(settings_for_ui(&old)["omniparser_v3"], false);
     }
 
@@ -1153,8 +1154,9 @@ mod tests {
         assert_eq!(parse_ui_style(" Google-Material ").unwrap(), "google-material");
         assert!(parse_ui_style("neon").is_err());
         assert_eq!(normalize_ui_style("GOOGLE-MATERIAL"), "google-material");
-        assert_eq!(normalize_ui_style("neon"), "apple-glass");
-        assert_eq!(normalize_ui_style(""), "apple-glass");
+        assert_eq!(normalize_ui_style("neon"), "google-material");
+        assert_eq!(normalize_ui_style(""), "google-material");
+        assert_eq!(normalize_ui_style("Apple-Glass"), "apple-glass");
     }
 
     #[test]

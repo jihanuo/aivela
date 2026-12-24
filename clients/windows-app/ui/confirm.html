@@ -10,8 +10,9 @@
      (Esc twice is the global stop). */
   :root {
     --ff-type-scale: 1;
-    /* Default (apple-glass, light) tokens; the host payload sets the actual
-       data-ui-style / data-theme attributes before the card is shown. */
+    /* Apple Glass (light) tokens; the host payload sets the actual
+       data-ui-style / data-theme attributes before the card is shown, and
+       google-material defaults to the flat Material 3 blocks below. */
     --ff-canvas:
       radial-gradient(140% 120% at 12% 0%, #e8f4f7 0%, transparent 55%),
       radial-gradient(120% 120% at 100% 100%, #e9e3f8 0%, transparent 58%),
@@ -65,50 +66,51 @@
     --ff-sheet-glow: inset 0 1px 0 rgba(255, 255, 255, .16);
   }
   html[data-ui-style="google-material"] {
-    --ff-canvas: linear-gradient(160deg, #f4fbf8 0%, #eaf4ef 100%);
-    --ff-text: #131f1d;
-    --ff-muted: #586d67;
-    --ff-accent: #006a63;
-    --ff-accent-2: #2c6e5f;
-    --ff-timer-bg: #d8f4ee;
-    --ff-timer-text: #006a63;
+    /* Strict Material 3: flat surfaceContainerHigh, primary/onPrimary, no gradients */
+    --ff-canvas: #E8EFEE;
+    --ff-text: #191C1C;
+    --ff-muted: #3F4949;
+    --ff-accent: #006A6A;
+    --ff-accent-2: #4A6363;
+    --ff-timer-bg: #CCE8E7;
+    --ff-timer-text: #051F1F;
     --ff-timer-border: transparent;
     --ff-cancel-bg: transparent;
-    --ff-cancel-text: #006a63;
-    --ff-cancel-border: #b2c8c0;
-    --ff-approve-bg: #006a63;
-    --ff-approve-text: #ffffff;
-    --ff-approve-shadow: 0 1px 2px rgba(16, 32, 28, .14), 0 3px 8px rgba(16, 32, 28, .12);
-    --ff-bar-bg: #006a63;
+    --ff-cancel-text: #006A6A;
+    --ff-cancel-border: transparent;
+    --ff-approve-bg: #006A6A;
+    --ff-approve-text: #FFFFFF;
+    --ff-approve-shadow: none;
+    --ff-bar-bg: #006A6A;
     --ff-bar-h: 4px;
-    --ff-bar-inset: 16px;
-    --ff-bar-radius: 0 0 999px 999px;
+    --ff-bar-inset: 0;
+    --ff-bar-radius: 0;
     --ff-spec: none;
-    --ff-focus: #006a63;
-    --ff-danger: #b3261e;
-    --ff-danger-bg: rgba(179, 38, 30, .12);
+    --ff-focus: #006A6A;
+    --ff-danger: #BA1A1A;
+    --ff-danger-bg: #FFDAD6;
     --ff-sheet-glow: none;
   }
   html[data-ui-style="google-material"][data-theme="dark"] {
-    --ff-canvas: linear-gradient(160deg, #0d1513 0%, #111c18 100%);
-    --ff-text: #e1ece8;
-    --ff-muted: #93a7a1;
-    --ff-accent: #7fd6c9;
-    --ff-accent-2: #a5dccf;
-    --ff-timer-bg: rgba(127, 214, 201, .16);
-    --ff-timer-text: #7fd6c9;
+    --ff-canvas: #262B2B;
+    --ff-text: #E0E3E2;
+    --ff-muted: #BEC8C8;
+    --ff-accent: #4FD8D7;
+    --ff-accent-2: #B0CCCB;
+    --ff-timer-bg: #324B4B;
+    --ff-timer-text: #CCE8E7;
     --ff-timer-border: transparent;
     --ff-cancel-bg: transparent;
-    --ff-cancel-text: #7fd6c9;
-    --ff-cancel-border: #40564f;
-    --ff-approve-bg: #7fd6c9;
-    --ff-approve-text: #00302c;
-    --ff-approve-shadow: 0 1px 2px rgba(0, 0, 0, .40), 0 3px 8px rgba(0, 0, 0, .28);
-    --ff-bar-bg: #7fd6c9;
+    --ff-cancel-text: #4FD8D7;
+    --ff-cancel-border: transparent;
+    --ff-approve-bg: #4FD8D7;
+    --ff-approve-text: #003737;
+    --ff-approve-shadow: none;
+    --ff-bar-bg: #4FD8D7;
     --ff-spec: none;
-    --ff-focus: #7fd6c9;
-    --ff-danger: #f2b8b5;
-    --ff-danger-bg: rgba(242, 184, 181, .14);
+    --ff-focus: #4FD8D7;
+    --ff-danger: #FFB4AB;
+    --ff-danger-bg: #93000A;
     --ff-sheet-glow: none;
   }
   * { box-sizing: border-box; }
@@ -156,15 +158,55 @@
   button:focus-visible { outline: 2px solid var(--ff-focus); outline-offset: 2px; }
   #cancel { background: var(--ff-cancel-bg); color: var(--ff-cancel-text); border: 1px solid var(--ff-cancel-border); }
   #cancel:hover:not(:disabled) { background: var(--ff-danger-bg); filter: brightness(.99); }
-  html[data-ui-style="google-material"] #cancel:hover:not(:disabled) { background: rgba(0, 106, 99, .10); }
-  html[data-ui-style="google-material"][data-theme="dark"] #cancel:hover:not(:disabled) { background: rgba(127, 214, 201, .12); }
   #approve { background: var(--ff-approve-bg); color: var(--ff-approve-text); box-shadow: var(--ff-approve-shadow); }
   #approve:hover:not(:disabled) { filter: brightness(1.05); }
-  html[data-ui-style="google-material"] #approve:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 2px 4px rgba(16, 32, 28, .16), 0 5px 12px rgba(16, 32, 28, .14); }
-  .hint { font-size: .786em; color: var(--ff-muted); text-align: right; }
-  html[data-ui-style="google-material"] .label { color: var(--ff-accent); letter-spacing: .06em; }
-  html[data-ui-style="google-material"] .timer { border-radius: 8px; }
-  html[data-ui-style="google-material"] #summary { letter-spacing: -.01em; }
+
+  /* Strict Material 3 confirmation dialog */
+  html[data-ui-style="google-material"] body {
+    font-size: calc(14px * var(--ff-type-scale));
+    line-height: 20px;
+    background: var(--ff-canvas);
+  }
+  html[data-ui-style="google-material"] #card {
+    padding: 20px 24px 16px; gap: 8px; background: var(--ff-canvas);
+  }
+  html[data-ui-style="google-material"] .top { gap: 12px; }
+  html[data-ui-style="google-material"] .label {
+    color: var(--ff-muted); font-size: .857em; line-height: 1.3; font-weight: 500;
+    letter-spacing: .1px; text-transform: none; gap: 8px;
+  }
+  html[data-ui-style="google-material"] .label .shield { width: 18px; height: 18px; color: var(--ff-accent); }
+  html[data-ui-style="google-material"] .timer {
+    border-radius: 8px; padding: 3px 10px; border: none;
+    font-size: .857em; font-weight: 500; letter-spacing: .3px;
+  }
+  html[data-ui-style="google-material"] #summary {
+    font-size: 1.143em; line-height: 1.35; font-weight: 500; letter-spacing: 0;
+    color: var(--ff-text);
+  }
+  html[data-ui-style="google-material"] .row { gap: 8px; margin-top: 8px; }
+  html[data-ui-style="google-material"] button {
+    min-height: 40px; padding: 0 24px; border-radius: 999px;
+    font-size: .929em; font-weight: 500; letter-spacing: .1px;
+    transition: background-color .15s ease, box-shadow .15s ease, color .15s ease;
+  }
+  html[data-ui-style="google-material"] #cancel {
+    background: transparent; color: var(--ff-cancel-text); border: none;
+  }
+  html[data-ui-style="google-material"] #cancel:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ff-accent) 8%, transparent); filter: none;
+  }
+  html[data-ui-style="google-material"] #approve {
+    background: var(--ff-approve-bg); color: var(--ff-approve-text); box-shadow: none;
+  }
+  html[data-ui-style="google-material"] #approve:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ff-approve-text) 8%, var(--ff-approve-bg));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .30), 0 1px 3px 1px rgba(0, 0, 0, .15);
+    filter: none;
+  }
+  html[data-ui-style="google-material"] .hint {
+    font-size: .786em; line-height: 1.35; letter-spacing: .4px; color: var(--ff-muted); text-align: right;
+  }
   html[data-ui-style="apple-glass"] .label .shield { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .5)); }
 
   @media (prefers-reduced-motion: reduce) {
@@ -229,8 +271,8 @@
     if (hint) hint.textContent = d.hint;
   }
   function applyAppearance(c) {
-    let style = String((c && c.ui_style) || 'apple-glass').toLowerCase();
-    if (style !== 'google-material' && style !== 'apple-glass') style = 'apple-glass';
+    let style = String((c && c.ui_style) || 'google-material').toLowerCase();
+    if (style !== 'google-material' && style !== 'apple-glass') style = 'google-material';
     document.documentElement.setAttribute('data-ui-style', style);
     const theme = String((c && c.theme) || 'system').toLowerCase();
     let dark;
