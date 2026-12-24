@@ -1,0 +1,24 @@
+{
+  "run_id": "v3-unit-2026-12-24-r4",
+  "date": "2026-12-24",
+  "kind": "phase-0-app-coverage-foundation",
+  "base_commit": "8c3f489",
+  "paid_model_calls": 0,
+  "user_windows_or_documents_inspected": false,
+  "result": "135 passed",
+  "new_tests": {
+    "v3_apps": 6
+  },
+  "app_profiles": "docs/v3/app-profiles.json",
+  "app_coverage": "docs/v3/app-coverage.json",
+  "summary": {
+    "profiles": 12,
+    "grades": {
+      "A": 3,
+      "B": 3,
+      "C": 5,
+      "D": 1
+    },
+    "installed_profiles": 5
+  }
+}

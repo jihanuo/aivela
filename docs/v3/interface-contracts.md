@@ -117,3 +117,19 @@ Results always carry `identity`, `revision`, `saved`/`read_only`; Excel payloads
 ## 15. Unified event envelope (`freefall.events`)
 
 `EventEnvelope` fields: `schema_version=1`, `event_id` (`evt_<seq>` default), `seq` (contiguous per stream), `session_id`, `task_id`, `revision`, `attempt_id`, `monotonic_ms`, `utc_ms`, `kind`, `payload` (bounded/sanitized JSON). `EventStream.publish(kind, payload=..., task_id=..., revision=..., attempt_id=...)`; `action.started`/`action.result` require non-empty `attempt_id`. `snapshot()` returns `schema_version/session_id/seq/first_seq/events`. `consume(since_seq, limit=256)` returns `{schema_version, session_id, from_seq, seq, events, resync_required}`; on a future cursor or trimmed ring, `resync_required=True` and a fresh `snapshot` is returned instead of silently skipping events. In-memory bounded ring only; durable business facts stay in TaskJournal/PresentationHub.
+
+## 16. AppProfile / adapter bindings (`freefall.computer_use.apps.profile`)
+
+`AppProfile(app_id, display_name, executables, frameworks, coverage, target_coverage, status, adapters, capabilities, evidence, known_limits, fallback_order, verified_on, notes)`. Coverage grades: `A` structured direct verified, `B` dedicated adapter verified, `C` visual fallback/best-effort, `D` human takeover/blocked. `AdapterBinding(adapter_id, kind, status, verified, supports, limits)`; statuses available/planned/disabled/blocked. Validation: grades A/B require an available verified adapter and non-empty evidence; verified/isolated-verified status requires evidence; target grade cannot be worse than current.
+
+## 17. AppAdapter protocol / data (`apps.adapter`)
+
+`AppAdapter` protocol: `app_id`, `adapter_id`, `priority`, `frameworks`, `available()`, `probe(window) -> AppCapabilities`, `observe(ctx, window_id, query=None) -> AdapterObservation`, `act(ctx, ActionSpec) -> AdapterResult`, `verify(ctx, expect) -> AdapterVerification`, `invalidate(window_id=None, document_id=None, reason="")`. `ActionSpec(action, window_id, entity_id, args, expected_revision, verify, source)`. `AdapterResult` statuses: ok/refused/stale/ambiguous/needs_confirmation/timeout/unknown/failed/unsupported; effect none/confirmed/unconfirmed. All plain data; `act` must be invoked through Gateway authorization/journal/confirmation.
+
+## 18. CapabilityProbe (`apps.probe`)
+
+`ProbeSignals`: executable/process_name/window_class/app_id, uia_node_count, msaa_available, com_progid, cdp_available, electron, webview2, custom_drawn_ratio, admin_window, secure_desktop. Read-only `CapabilityProbe.probe(signals, profile=None) -> ProbeResult` with grade/target_grade/status, usable available adapters, fallback_order, blocked/reason, details (planned adapters, admin/UAC note). Secure desktop always D blocked; grades A/B from a profile block if its verified adapter is unavailable in the environment (e.g. Office COM off); unknown apps never get A/B without verified profile/evidence.
+
+## 19. AdapterRegistry (`apps.registry`)
+
+`register(adapter)` (unique adapter_id), `get(id)`, `all()`, `adapters_for(profile, framework="")` (profile fallback order, framework filter, excludes unavailable adapters), `probe(signals|executable/process_name/app_id, cache_key=None)` with cache, `invalidate(cache_key=None, executable=None, window_id=None, reason="")` clearing matching cache keys and calling each adapter's `invalidate`. Planned adapters are never returned as executable.

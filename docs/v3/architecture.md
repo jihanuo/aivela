@@ -67,3 +67,9 @@ WAV replay / capture callback
 - `freefall.computer_use.drivers.office`: COM STA worker + Excel/Word content adapters + capability probe; isolated real Office smoke passed (Excel formulas/value/save; Word paragraph replace/table/save) using hidden `DispatchEx` instances only. Not yet wired to Gateway/MCP/journal/UI.
 - `freefall.events`: unified event envelope + bounded sequenced stream with snapshot/consume/seq-gap resync and attempt_id enforcement for action events; not yet wired into TaskControl watch/PresentationHub producers.
 - All user Office apps are never attached to/closed by the adapters unless an isolated instance is explicitly created and owned by the caller.
+
+## Round 4 update (Phase 0 — app coverage foundation)
+
+- Added `freefall.computer_use.apps`: AppProfile/AdapterBinding invariants, AppAdapter protocol and plain data models, CapabilityProbe, AdapterRegistry (fallback selection, probe cache, invalidation).
+- Generated read-only `docs/v3/app-profiles.json` and `docs/v3/app-coverage.json` via `scripts/acceptance/v3_app_probe.py`: 12 profiles (A3/B3/C5/D1) on this machine; grades A/B require verified adapter + evidence; C/D are planned/best-effort/blocked.
+- Adapter wiring into Gateway/MCP/Journal/confirmation and visual fallback/UI remain Phase 1 work.

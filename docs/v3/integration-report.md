@@ -77,3 +77,19 @@ Still open after round 2: real microphone/real-time latency + hardware echo/AEC;
 - **Unified event envelope/stream (guide §11)**: `src/freefall/events.py` (`EventEnvelope`, `EventStream`, `envelope_from_dict`) adds schema_version/event_id/seq/session_id/task_id/revision/attempt_id/monotonic_ms/utc_ms/payload, contiguous seq, snapshot + delta consume, resync on future/trimmed cursor, execution event attempt_id requirement, bounded sanitized payloads; 5 tests (`tests/test_v3_events.py`). Not yet wired into TaskControlServer watch/PresentationHub producers.
 - **Total tests**: 129 passed on 2026-12-24 (new V3 + V2 regression).
 - **Still open after round 3**: Office adapters not yet exposed through Gateway/MCP/Journal/confirmation tool surface or UI; EventStream not wired to TaskControl watch/UI producers; real browser external-site E2E; real OpenCode/DeepSeek V3 task runs; UI wiring; production parallel ResourceScheduler; remaining performance metrics; V3 website/demo; packaging of ASR/TTS/model assets; Freefall parity for Aivela-only modules.
+
+## Round 4 addendum — Phase 0 app coverage foundation (2026-12-24)
+
+Implemented the Phase 0 foundation from `universal-app-coverage-development-plan.md`:
+
+- **`freefall.computer_use.apps` package** (`profile.py`, `adapter.py`, `builtin.py`, `probe.py`, `registry.py`, `__init__.py`):
+  - `AppProfile` / `AdapterBinding` / `AppProfileStore` with strict invariants: grade A/B requires an available verified adapter + evidence paths; `target_coverage` cannot be worse than current grade; planned/disabled adapters cannot be marked verified.
+  - `AppAdapter` protocol + plain-data `ActionSpec` / `AdapterObservation` / `AdapterResult` / `AdapterVerification` / `AppCapabilities`; structured error kinds (`unsupported/stale/disabled/ambiguous/timeout/policy_refused/unknown/failed`).
+  - `CapabilityProbe`: read-only signals (UIA nodes, MSAA, COM ProgID, CDP/Electron/WebView2, custom-drawn ratio, admin/UAC, secure desktop) → grade, usable adapters, fallback order, explicit block reason; no screenshot/user window enumeration.
+  - `AdapterRegistry`: registers adapters, selects by profile fallback order/framework, excludes unavailable/planned adapters, caches capability probes and invalidates cache + adapters on window/app invalidation.
+- **Builtin profiles (12)**: notepad/calculator/explorer A; managed-browser/excel/word B; edge-chrome-real/vscode/windows-settings/vlc/paint C planned; custom-drawn-test D→C planned. `managed-browser` no longer claims `msedge.exe`/`chrome.exe` so normal browsers resolve to the planned real-browser profile.
+- **Read-only probe script**: `scripts/acceptance/v3_app_probe.py` → `docs/v3/app-profiles.json`, `docs/v3/app-coverage.json`. Current machine: Cua=True, Office COM=True, Playwright=True, sherpa=True; 12 profiles (A3/B3/C5/D1), 5 profiles with installed executables; no user windows/screenshots/documents touched.
+- **Tests**: `tests/test_v3_apps.py` (6 passed) + full V3/V2 regression **135 passed** on 2026-12-24. Evidence `docs/v3/runs/v3-unit-2026-12-24-r4/result.json`.
+- **Freefall sync**: shared `computer_use/apps`, tests and probe script synced; Office smoke evidence copied; Freefall shared suite now **98 passed**; `docs/v3/app-profiles.json`/`app-coverage.json` generated there too.
+
+Next Phase 1 work (not done in this round): wire Office adapters into Gateway/MCP/Journal/confirmation/UI tool surface; integrate EventStream into TaskControl watch/PresentationHub; build visual fallback (OmniParser v3 + OCR + Set-of-Marks + fusion/coords); real authorized-site browser E2E; V3 UI integration.

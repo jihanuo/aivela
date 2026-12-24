@@ -21,7 +21,7 @@ Status values: `pass`, `partial`, `fail`, `blocked`, `not_run`. "pass (component
 | V313 | Restart recovery | partial | Existing V2 journal/recovery tests; dispatch fence records refused terminal; existing unknown-not-replayed behavior unaffected | New V3 live/voice state recovery E2E |
 | V314 | UI state & privacy | partial | Existing V2.2 running+listening UI unchanged; voice lifecycle tests; `TtsPlaybackService` + `LiveTurnController` tests; `EventStream` envelope/snapshot/seq-gap tests (no raw audio persisted) | New V3 live transcript/voice UI in Rust/WebView, event stream wired into TaskControl watch/UI, real mic mute capture check, device/DPI UI checks |
 | V315 | Clean-environment install | partial | Existing v0.1.0-dev-preview release bundle; model default remains unchanged in this round | Structured-mode default switch after safety regression; fresh Windows install E2E for V3 |
-| V316 | Dual-repo consistency | partial | Freefall dev syncs shared round-1/2 modules + tests and round-3 shared Office adapters/EventStream; shared suites pass there (92 tests) | Aivela-only live coordinator/turn loop/production routing not in Freefall; full parity review not done |
+| V316 | Dual-repo consistency | partial | Freefall dev syncs shared round-1/2/3 modules + round-4 app coverage package/probe; shared suites pass there (98 tests) | Aivela-only live coordinator/turn loop/production routing not in Freefall; full parity review not done |
 | V317 | Website claims consistency | pass (no new claims) | `docs/v3/website-claims.md`: no V3 marketing copy published; existing site/claims unchanged | Only add WP7 copy after real acceptance evidence |
 
 ## Negative cases covered by deterministic tests
@@ -49,3 +49,23 @@ PYTHONPATH=src python -m pytest \
 # 92 passed (2026-12-24)
 python scripts/acceptance/v3_capability_probe.py
 ```
+
+## Phase 0 app coverage baseline (2026-12-24)
+
+Read-only probe output: `docs/v3/app-coverage.json` / `docs/v3/app-profiles.json` (12 profiles; no user windows, screenshots or documents inspected).
+
+| Profile | Grade → Target | Status | Usable adapters | Evidence / limits |
+|---|---|---|---|---|
+| notepad | A → A | verified | cua-uia | V2 real E2E replace/save×3/read-back |
+| calculator | A → A | verified | cua-uia | V2 real E2E 137+286=423 (UWP dedupe) |
+| explorer | A → A | verified | cua-uia | V2 real E2E folder create |
+| managed-browser | B → B | verified | browser-playwright | localhost fixture only; temp profile |
+| excel | B → B | isolated-verified | office-excel | real isolated COM smoke (formulas/value/save); tool wiring pending |
+| word | B → B | isolated-verified | office-word | real isolated COM smoke (paragraph/table/save); tool wiring pending |
+| edge-chrome-real | C → B | planned | — (browser-cdp planned) | no real external-site E2E |
+| vscode | C → B | planned | — | electron-cdp/cua-uia/visual planned |
+| windows-settings | C → B | planned | — | not verified |
+| vlc / paint | C → C | planned | — | not verified; canvas needs visual fallback |
+| custom-drawn-test | D → C | planned | — (visual planned) | visual fallback pipeline not built |
+
+Invariant enforced by `AppProfile`: A/B must have at least one available+verified adapter and evidence; planned/disabled adapters cannot be marked verified; target grade cannot be worse than current grade.
