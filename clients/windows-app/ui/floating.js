@@ -18,6 +18,14 @@
   var HOST = !!(window.ipc && typeof window.ipc.postMessage === 'function');
   var INPUT_WINDOW = window.__floating_initial === 'quick';
   if (INPUT_WINDOW) { try { document.title = 'Aivela Floating Quick'; } catch (e) {} }
+  // Early style default so no flash can occur before the first snapshot.
+  try {
+    var earlyStyle = localStorage.getItem('ff-ui-style');
+    if (earlyStyle !== 'google-material' && earlyStyle !== 'apple-glass') earlyStyle = 'apple-glass';
+    document.documentElement.setAttribute('data-ui-style', earlyStyle);
+  } catch (e) {
+    document.documentElement.setAttribute('data-ui-style', 'apple-glass');
+  }
   var ACTIVE_PHASES = {
     planning: 1, running: 1, waiting: 1, needs_approval: 1, revising: 1,
     pausing: 1, paused: 1, recovering: 1, cancelling: 1, updating: 1
@@ -28,6 +36,8 @@
       listening: 'Listening… release to speak',
       live: 'Live', send: 'Send', holdToTalk: 'Hold to talk', listeningShort: 'Listening',
       liveListening: 'Live · listening',
+      runningShort: 'Running', captions: 'Live captions',
+      roleYou: 'You', roleAssistant: 'Aivie', bargeIn: 'Interrupted',
       fullScreen: 'Full screen',
       app: 'App',
       task: 'Task',
@@ -72,6 +82,8 @@
       listening: '正在聆听… 松开快捷键结束',
       live: '实时语音', send: '发送', holdToTalk: '按住说话', listeningShort: '聆听中',
       liveListening: '实时语音 · 聆听中',
+      runningShort: '运行中', captions: '实时字幕',
+      roleYou: '你', roleAssistant: 'Aivie', bargeIn: '已打断',
       fullScreen: '全屏',
       app: '应用',
       task: '任务',
@@ -161,6 +173,7 @@
     return v === 'ops.' + p ? 'Act' : v;
   }
   function applyTheme() {
+    document.documentElement.lang = flLang();
     var want = str(snap.theme).toLowerCase();
     var dark;
     try {
@@ -173,6 +186,13 @@
     var feedback = str(snap.feedback_mode).toLowerCase();
     if (!['quiet', 'collaborative', 'guided'].includes(feedback)) feedback = 'collaborative';
     document.documentElement.setAttribute('data-feedback-mode', feedback);
+    var uiStyle = str(snap.ui_style).toLowerCase();
+    if (uiStyle !== 'apple-glass' && uiStyle !== 'google-material') {
+      try { uiStyle = localStorage.getItem('ff-ui-style') || ''; } catch (e) { uiStyle = ''; }
+    }
+    if (uiStyle !== 'apple-glass' && uiStyle !== 'google-material') uiStyle = 'apple-glass';
+    document.documentElement.setAttribute('data-ui-style', uiStyle);
+    if (str(snap.ui_style)) { try { localStorage.setItem('ff-ui-style', uiStyle); } catch (e) {} }
     if (snap.reduced_motion === true) document.documentElement.setAttribute('data-reduced-motion', '1');
     else document.documentElement.removeAttribute('data-reduced-motion');
   }
@@ -216,6 +236,137 @@
     });
     var live = $('q-live');
     if (live) live.setAttribute('aria-label', tf('live'));
+    var strip = $('subtitleStrip');
+    if (strip) strip.setAttribute('aria-label', tf('captions'));
+  }
+
+  /* ---------------- V3 live captions ----------------
+     Shows the current non-final partial plus the latest final transcript from
+     `snap.transcripts` (role-aware), then fades out after a short idle while
+     preserving the last final briefly. Empty transcripts hide the strip. */
+  var PARTIAL_TTL_MS = 3000;
+  var FINAL_TTL_MS = 6000;
+  var FADE_MS = 240;
+  var subState = {
+    partialKey: '', finalKey: '', partial: null, final: null,
+    partialAt: 0, finalAt: 0, expireTimer: null, hideTimer: null, shown: false
+  };
+  function roleInfo(role) {
+    var r = str(role).toLowerCase();
+    if (r.indexOf('user') >= 0 || r.indexOf('you') >= 0 || r === 'me') return { cls: 'user', label: tf('roleYou') };
+    if (r.indexOf('assist') >= 0 || r.indexOf('agent') >= 0 || r.indexOf('aivie') >= 0 || r.indexOf('model') >= 0) {
+      return { cls: 'assistant', label: tf('roleAssistant') };
+    }
+    return { cls: 'assistant', label: tf('roleAssistant') };
+  }
+  function reducedMotionNow() {
+    if (snap.reduced_motion === true) return true;
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+  function latestTranscriptLines() {
+    var list = Array.isArray(snap.transcripts) ? snap.transcripts : [];
+    var lastFinalIdx = -1;
+    var finalLine = null;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (!it || typeof it !== 'object') continue;
+      var text = str(it.text).trim();
+      if (!text) continue;
+      if (it.is_final === true) {
+        lastFinalIdx = i;
+        finalLine = { idx: i, role: str(it.role), text: text };
+      }
+    }
+    var partialLine = null;
+    for (var j = lastFinalIdx + 1; j < list.length; j++) {
+      var p = list[j];
+      if (!p || typeof p !== 'object') continue;
+      var ptext = str(p.text).trim();
+      if (!ptext) continue;
+      if (p.is_final === true) continue;
+      partialLine = { idx: j, role: str(p.role), text: ptext };
+    }
+    return { partial: partialLine, final: finalLine };
+  }
+  function setSubtitleLine(id, line) {
+    var row = $(id);
+    if (!row) return;
+    var roleEl = $(id + 'Role');
+    var textEl = $(id + 'Text');
+    if (!line) { row.classList.add('hidden'); return; }
+    var info = roleInfo(line.role);
+    row.dataset.role = info.cls;
+    row.classList.remove('hidden');
+    if (roleEl) roleEl.textContent = info.label;
+    if (textEl) textEl.textContent = line.text;
+  }
+  function renderSubtitles() {
+    var strip = $('subtitleStrip');
+    if (!strip) return;
+    var lines = latestTranscriptLines();
+    var now = Date.now();
+    var pKey = lines.partial ? (lines.partial.idx + '\u0000' + lines.partial.role + '\u0000' + lines.partial.text) : '';
+    var fKey = lines.final ? (lines.final.idx + '\u0000' + lines.final.role + '\u0000' + lines.final.text) : '';
+    if (pKey !== subState.partialKey) {
+      subState.partialKey = pKey;
+      subState.partial = lines.partial;
+      subState.partialAt = lines.partial ? now : 0;
+    }
+    if (fKey !== subState.finalKey) {
+      subState.finalKey = fKey;
+      subState.final = lines.final;
+      subState.finalAt = lines.final ? now : 0;
+    }
+    var pVisible = !!subState.partial && now - subState.partialAt <= PARTIAL_TTL_MS;
+    var fVisible = !!subState.final && now - subState.finalAt <= FINAL_TTL_MS;
+    // Expired lines stay null until a new transcript arrives (the same entry
+    // does not re-arm its timer on every 15 Hz mic-level render).
+    var shownPartial = pVisible ? subState.partial : null;
+    var shownFinal = fVisible ? subState.final : null;
+    var anyVisible = !!(shownPartial || shownFinal);
+    if (subState.expireTimer) { clearTimeout(subState.expireTimer); subState.expireTimer = null; }
+    if (anyVisible) {
+      if (subState.hideTimer) { clearTimeout(subState.hideTimer); subState.hideTimer = null; }
+      var wasHidden = strip.classList.contains('hidden');
+      strip.classList.remove('hidden');
+      strip.classList.remove('fading');
+      setSubtitleLine('subtitleFinal', shownFinal);
+      setSubtitleLine('subtitlePartial', shownPartial);
+      // Schedule the next expiry check.
+      var pLeft = pVisible ? (subState.partialAt + PARTIAL_TTL_MS - now) : null;
+      var fLeft = fVisible ? (subState.finalAt + FINAL_TTL_MS - now) : null;
+      var next = null;
+      if (pLeft != null) next = pLeft;
+      if (fLeft != null && (next == null || fLeft < next)) next = fLeft;
+      if (next != null) {
+        subState.expireTimer = setTimeout(function () { renderSubtitles(); }, Math.max(20, Math.ceil(next) + 15));
+      }
+      if (!subState.shown || wasHidden) { subState.shown = true; requestAnimationFrame(syncSize); }
+    } else {
+      if (!strip.classList.contains('hidden') && !strip.classList.contains('fading')) {
+        if (reducedMotionNow()) {
+          strip.classList.add('hidden');
+          setSubtitleLine('subtitleFinal', null);
+          setSubtitleLine('subtitlePartial', null);
+          subState.shown = false;
+          requestAnimationFrame(syncSize);
+        } else {
+          strip.classList.add('fading');
+          subState.hideTimer = setTimeout(function () {
+            subState.hideTimer = null;
+            var stillEmpty = !(subState.partial && Date.now() - subState.partialAt <= PARTIAL_TTL_MS) &&
+              !(subState.final && Date.now() - subState.finalAt <= FINAL_TTL_MS);
+            if (!stillEmpty) { strip.classList.remove('fading'); return; }
+            strip.classList.add('hidden');
+            strip.classList.remove('fading');
+            setSubtitleLine('subtitleFinal', null);
+            setSubtitleLine('subtitlePartial', null);
+            subState.shown = false;
+            requestAnimationFrame(syncSize);
+          }, FADE_MS);
+        }
+      }
+    }
   }
 
   /* ---------------- input window ---------------- */
@@ -507,6 +658,54 @@
     $('ecClose').textContent = tf('close');
   }
 
+  /* ---------------- V3 running + listening / barge-in status ---------------- */
+  function interruptedNow() {
+    if (str(snap.speech).toLowerCase() === 'interrupting') return true;
+    var evs = Array.isArray(snap.events) ? snap.events : [];
+    for (var i = evs.length - 1; i >= 0; i--) {
+      var e = evs[i];
+      if (!e || typeof e !== 'object') continue;
+      var kind = str(e.kind);
+      if (kind.indexOf('speech.') !== 0) continue;
+      var p = e.payload && typeof e.payload === 'object' ? e.payload : {};
+      return p.interrupted === true || p.barge_in === true || p.bargeIn === true ||
+        str(p.outcome).toLowerCase() === 'interrupted';
+    }
+    return false;
+  }
+  function setChip(id, text) {
+    var el = $(id);
+    if (!el) return;
+    if (text) {
+      el.textContent = text;
+      el.classList.remove('hidden');
+    } else {
+      el.textContent = '';
+      el.classList.add('hidden');
+    }
+  }
+  function renderVoiceStatus(active, task, micListening, liveNow) {
+    var interrupted = interruptedNow();
+    var row = $('taskStatusRow');
+    if (active) {
+      var phase = str(task && task.phase) || 'running';
+      var base = (phase === 'running' || phase === 'planning' || phase === 'updating')
+        ? tf('runningShort') : phaseLabel(phase);
+      var listening = micListening || liveNow;
+      setChip('taskStatusChip', listening ? base + ' · ' + tf('listeningShort') : '');
+      setChip('taskBargeChip', interrupted ? tf('bargeIn') : '');
+      setChip('barStatusChip', '');
+      setChip('barBargeChip', '');
+      if (row) row.classList.toggle('hidden', !(listening || interrupted));
+    } else {
+      setChip('taskStatusChip', '');
+      setChip('taskBargeChip', '');
+      setChip('barStatusChip', '');
+      setChip('barBargeChip', interrupted ? tf('bargeIn') : '');
+      if (row) row.classList.add('hidden');
+    }
+  }
+
   function renderPrimary() {
     var root = $('pillRoot');
     root.classList.remove('hidden');
@@ -588,6 +787,8 @@
     var dot = $('iconDot');
     if (dot) dot.style.background = liveNow ? 'var(--accent-2)' : '';
 
+    renderVoiceStatus(active, task, micListening, liveNow);
+    renderSubtitles();
     requestAnimationFrame(syncSize);
   }
 
@@ -599,9 +800,11 @@
     var taskVisible = !$('taskPill').classList.contains('hidden');
     var cardVisible = !$('taskPanel').classList.contains('hidden') ||
       !$('resultCard').classList.contains('hidden') || !$('errorCard').classList.contains('hidden');
+    var strip = $('subtitleStrip');
+    var subtitleVisible = !!strip && !strip.classList.contains('hidden');
     var stack = $('popStack');
     if (stack) stack.classList.toggle('hidden', !cardVisible);
-    if (cardVisible || taskVisible) return 396;
+    if (cardVisible || taskVisible || subtitleVisible) return 396;
     if (!$('iconBtn').classList.contains('hidden')) return 60;
     return 252;
   }
@@ -637,7 +840,7 @@
     var out = [];
     var ids = INPUT_WINDOW
       ? ['scopePop', 'inputForm']
-      : ['iconBtn', 'barPill', 'taskPill', 'taskPanel', 'resultCard', 'errorCard'];
+      : ['subtitleStrip', 'iconBtn', 'barPill', 'taskPill', 'taskPanel', 'resultCard', 'errorCard'];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (!isShown(el)) continue;
@@ -754,6 +957,15 @@
       else send({ cmd: 'open_quick' });
     });
     $('ecClose').addEventListener('click', function () { send({ cmd: 'dismiss_notice' }); });
+    // Esc still closes the expanded task panel; Stop remains reachable in the
+    // pill next to the captions. (Quick input handles its own Esc above.)
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      if (panelOpen) {
+        panelOpen = false;
+        renderPrimary();
+      }
+    });
   }
 
   function wireInput() {
@@ -846,7 +1058,7 @@
   if (!HOST) {
     var off = $('offline');
     if (off) { off.hidden = false; off.textContent = tf('offline'); }
-    snap = { language: 'en', entry_style: 'bar', theme: 'light', mic: 'off', screen: { state: 'off' }, capabilities: {} };
+    snap = { language: 'en', entry_style: 'bar', theme: 'light', ui_style: 'apple-glass', mic: 'off', screen: { state: 'off' }, capabilities: {} };
     render();
   } else {
     if (INPUT_WINDOW) renderInput();

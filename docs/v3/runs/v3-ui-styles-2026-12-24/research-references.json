@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-24",
+  "kind": "v3-ui-styles-open-source-research",
+  "method": "GitHub REST API repository metadata plus raw LICENSE headers fetched on 2026-12-24; Material Design 3 guidance read as design documentation. Only design principles were studied; all CSS/JS in clients/windows-app/ui is original.",
+  "references": [
+    {
+      "repo": "material-components/material-web",
+      "url": "https://github.com/material-components/material-web",
+      "license": "Apache-2.0",
+      "used_for": "Material 3 color roles, tonal surfaces, elevation levels, shape scale, state layers, typography hierarchy and focus/state handling concepts.",
+      "copied_code": false
+    },
+    {
+      "repo": "material-foundation/material-color-utilities",
+      "url": "https://github.com/material-foundation/material-color-utilities",
+      "license": "Apache-2.0",
+      "used_for": "Material You tonal palette and role mapping concepts (primary/on-primary/primary-container/surface/surface-container); Aivela's palette values were hand-authored, no utility code copied.",
+      "copied_code": false
+    },
+    {
+      "repo": "radix-ui/primitives",
+      "url": "https://github.com/radix-ui/primitives",
+      "license": "MIT",
+      "used_for": "Accessible control patterns (visible focus rings, roving tab semantics, labelled dialogs) reviewed for the style selector and existing settings navigation.",
+      "copied_code": false
+    },
+    {
+      "repo": "shadcn-ui/ui",
+      "url": "https://github.com/shadcn-ui/ui",
+      "license": "MIT",
+      "used_for": "Composable card/button/dialog composition and CSS-token theming patterns.",
+      "copied_code": false
+    },
+    {
+      "repo": "rdev/liquid-glass-react",
+      "url": "https://github.com/rdev/liquid-glass-react",
+      "license": "MIT",
+      "used_for": "VisionOS/macOS-inspired layered translucent surfaces, soft depth, specular borders and restrained motion for the apple-glass style.",
+      "copied_code": false
+    },
+    {
+      "repo": "bilalgursen/liquid-glass",
+      "url": "https://github.com/bilalgursen/liquid-glass",
+      "license": "MIT",
+      "used_for": "Open-source glass control ideas: inset highlights, capsule shapes, subtle press/motion feedback.",
+      "copied_code": false
+    },
+    {
+      "repo": "JUNGHERZ/GlassKit",
+      "url": "https://github.com/JUNGHERZ/GlassKit",
+      "license": "MIT",
+      "used_for": "Glassmorphism CSS token structure and light/dark glass contrast adjustments.",
+      "copied_code": false
+    }
+  ],
+  "explicitly_excluded": [
+    {
+      "name": "Mael-667/Liquid-Glass-CSS",
+      "reason": "GPL-3.0; not compatible with copying code into MIT project; not used."
+    },
+    {
+      "name": "Apple / Google proprietary assets, icons and fonts (SF Pro, Roboto, Material Symbols)",
+      "reason": "Proprietary or externally hosted assets; the app stays offline and uses system fonts and existing Aivela SVG marks only."
+    },
+    {
+      "name": "yell0wsuit/acrylic-mica-css",
+      "reason": "No license detected by GitHub API; studied only as conceptual Windows acrylic/mica material guidance, no code copied."
+    }
+  ],
+  "constraints_applied": [
+    "No network/CDN dependencies added; all CSS and JS is local and assembled into the offline WebView documents.",
+    "No external fonts; system stack remains Segoe UI Variable Text / Segoe UI / Microsoft YaHei UI / PingFang SC fallbacks.",
+    "Both styles are selectable at runtime in Settings, default apple-glass, persisted in settings.json as ui_style, and exposed as document root data-ui-style.",
+    "Light/dark tokens, focus-visible states, prefers-reduced-motion and [data-reduced-motion] are provided for both styles."
+  ]
+}

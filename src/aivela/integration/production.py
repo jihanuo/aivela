@@ -50,6 +50,12 @@ log = logging.getLogger("aivela.integration.production")
 CAPABILITY_KEYS = ("pause", "resume", "revise", "cancel", "stop_speaking", "target_tracking", "follow")
 PLANNER_BACKENDS = ("native", "opencode")
 _TRUE = frozenset({"1", "true"})
+# Bounded queue policy. Parallel execution is opt-in (AIVELA_PARALLEL_TASKS),
+# defaults off, and only activates when every trusted prerequisite exists:
+# per-task origin bindings, task-scoped admission at the loopback entry, and
+# an explicit trusted delivery of each task's scoped origin to its MCP path.
+MAX_PARALLEL_TASKS = 2
+MAX_QUEUED_TASKS = 4
 
 # Desktop-control instructions for the model running inside OpenCode. The
 # model's only desktop doors are the restricted MCP tools; without this the
@@ -173,6 +179,7 @@ class _RuntimeConfig:
     model: str
     computer_use: str = "legacy"
     cua_driver_bin: str | None = None
+    parallel_tasks: bool = False
 
 
 @dataclass
@@ -188,13 +195,50 @@ class _RuntimeSlot:
     secrets: list[str] = field(default_factory=list)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     failed: str | None = None
-    # Bounded FIFO of user tasks submitted while another task is active.
-    # Only one task per origin is ever started; the next starts on terminal.
+    # Bounded FIFO of user tasks submitted while the active capacity is full.
+    # Default capacity is one; opt-in parallel raises it to at most two only
+    # when the per-task origin plan is fully available.
     queued: list[dict] = field(default_factory=list)
+    parallel_tasks: bool = False
 
 
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in _TRUE
+
+
+def parallel_tasks_plan(
+    requested: bool,
+    *,
+    per_task_origin_delivery: bool = False,
+    controller_per_task_origins: bool = False,
+    task_control_allows_task_origins: bool = False,
+) -> dict[str, Any]:
+    """Validate every prerequisite for bounded parallel task execution.
+
+    Honest gate: requesting the switch never enables parallel execution by
+    itself. With the current OpenCode 1.19.6 integration one MCP child serves
+    every session of one OpenCode server and its ``tools/call`` carries no
+    OpenCode session id, so there is no trusted way to deliver an exact
+    per-task origin to a task. Unless a caller supplies an explicit
+    per-task-origin delivery path (and the controller/entry are configured
+    for task-scoped origins), the queue stays serialized at capacity 1.
+    """
+    missing: list[str] = []
+    if not per_task_origin_delivery:
+        missing.append("no trusted per-task MCP origin delivery path")
+    if not controller_per_task_origins:
+        missing.append("controller per_task_origins is off")
+    if not task_control_allows_task_origins:
+        missing.append("task-control entry does not accept task-scoped origins")
+    enabled = bool(requested) and not missing
+    return {
+        "requested": bool(requested),
+        "enabled": enabled,
+        "max_active": MAX_PARALLEL_TASKS if enabled else 1,
+        "max_queued": MAX_QUEUED_TASKS,
+        "missing": missing,
+        "reason": "; ".join(missing) if requested and missing else None,
+    }
 
 
 def _provider_model(cfg) -> tuple[str, str]:
@@ -314,6 +358,7 @@ def _parse_config(cfg) -> _RuntimeConfig:
         model=model,
         computer_use=computer_use,
         cua_driver_bin=cua_driver_bin,
+        parallel_tasks=_flag("AIVELA_PARALLEL_TASKS"),
     )
 
 
@@ -580,6 +625,60 @@ class RuntimeHook:
     def active_session_id(self) -> str | None:
         return self._active.session_id if self._active is not None else None
 
+    # ------------------------------------------------------- parallel gate
+    def _parallel_plan(self, slot: _RuntimeSlot, runtime) -> dict[str, Any]:
+        controller = getattr(runtime, "controller", None) if runtime is not None else None
+        task_control = getattr(runtime, "task_control", None) if runtime is not None else None
+        return parallel_tasks_plan(
+            slot.parallel_tasks,
+            per_task_origin_delivery=callable(slot.holder.get("per_task_origin_delivery")),
+            controller_per_task_origins=bool(getattr(controller, "per_task_origins", False)),
+            task_control_allows_task_origins=bool(getattr(task_control, "allow_task_origins", False)),
+        )
+
+    def _max_active_tasks(self, slot: _RuntimeSlot, runtime) -> int:
+        return int(self._parallel_plan(slot, runtime)["max_active"])
+
+    @staticmethod
+    def _active_tasks(controller) -> list[str]:
+        return [
+            task_id
+            for task_id, state in (getattr(controller, "states", {}) or {}).items()
+            if getattr(state, "status", "") in _ACTIVE_CONTROL
+        ]
+
+    async def _start_task(self, slot: _RuntimeSlot, runtime, controller, prompt: str, *, title: str) -> dict:
+        """Start one task and, in validated parallel mode, deliver its exact
+        scoped origin to the task's MCP path before returning.
+
+        A delivery failure cancels the task rather than leaving a task whose
+        MCP calls could not name its origin (they would be refused anyway,
+        but cancelling releases its binding and session promptly)."""
+        started = await controller.start(prompt, title=title)
+        task_id = started.get("task_id") if isinstance(started, dict) else None
+        if task_id and self._parallel_plan(slot, runtime)["enabled"]:
+            try:
+                origin = None
+                get_origin = getattr(controller, "task_origin", None)
+                if callable(get_origin):
+                    origin = get_origin(task_id)
+                bindings = getattr(runtime, "active_bindings", None) or getattr(controller, "bindings", None)
+                if origin is None and bindings is not None:
+                    binding = bindings.binding_for_task(task_id)
+                    origin = binding.origin if binding is not None else None
+                if not isinstance(origin, str) or not origin:
+                    raise RuntimeError("the parallel task has no scoped origin")
+                delivered = slot.holder["per_task_origin_delivery"](task_id, origin)
+                if asyncio.iscoroutine(delivered):
+                    await delivered
+            except Exception:
+                try:
+                    await controller.cancel(task_id)
+                except Exception:  # noqa: BLE001 - cleanup must not hide the cause
+                    pass
+                raise
+        return started
+
     # --------------------------------------------------------------- callbacks
     def _make_authorize(self, slot: _RuntimeSlot):
         def authorize(task_id, revision) -> bool:
@@ -795,6 +894,8 @@ class RuntimeHook:
                 if getattr(state, "status", "") in _ACTIVE_CONTROL:
                     active, active_state = task_id, state
                     break
+            max_active = self._max_active_tasks(slot, runtime)
+            active_now = self._active_tasks(controller)
             if active is not None and active_state is not None and _looks_like_progress_query(text):
                 try:
                     info = await controller.status(active)
@@ -936,12 +1037,16 @@ class RuntimeHook:
                         return result
                 except Exception:  # noqa: BLE001 - live routing must not break the queue path
                     log.warning("v3 live intent routing failed", exc_info=True)
-            # R2/R3: one serialized write queue per origin. A second real task
-            # waits in a bounded FIFO and starts only when the active task
-            # reaches a terminal state; progress queries above never queue.
-            if active is not None:
-                if len(slot.queued) >= 4:
-                    return await fail_task(sess, text, "Task queue is full (4 tasks already queued).")
+            # R2/R3: bounded FIFO task queue per origin. Default capacity is
+            # one active task, so a second real task waits and starts only when
+            # the active task reaches a terminal state. Opt-in parallel mode
+            # raises capacity to at most two only when the validated per-task
+            # origin plan is complete; progress queries above never queue.
+            if len(active_now) >= max_active:
+                if len(slot.queued) >= MAX_QUEUED_TASKS:
+                    return await fail_task(
+                        sess, text, f"Task queue is full ({MAX_QUEUED_TASKS} tasks already queued)."
+                    )
                 self._queue_seq += 1
                 qid = f"q_{self._queue_seq:03d}"
                 slot.queued.append({
@@ -955,7 +1060,7 @@ class RuntimeHook:
                     "state": "queued",
                     "title": text[:120],
                     "origin": "user" if user else "model",
-                    "queued_behind": active,
+                    "queued_behind": active_now[0],
                     "queue_position": len(slot.queued),
                 }
             target = getattr(sess, "target_app", None) or ""
@@ -966,7 +1071,7 @@ class RuntimeHook:
                 structured=structured,
             )
             try:
-                started = await controller.start(prompt, title=text)
+                started = await self._start_task(slot, runtime, controller, prompt, title=text)
             except Exception as exc:  # noqa: BLE001 - report through the session, never crash it
                 message = " ".join(str(exc).split())[:200] or type(exc).__name__
                 return await fail_task(sess, text, message)
@@ -1007,7 +1112,7 @@ class RuntimeHook:
         controller._aivela_queue_hooked = True
 
     async def _drain_task_queue(self, slot: _RuntimeSlot) -> None:
-        """Start the next queued task once no active task remains."""
+        """Start queued tasks in FIFO order while active capacity remains."""
         while True:
             if not slot.active or self._active is not slot or slot.revocation_reason is not None or slot.failed:
                 slot.queued.clear()
@@ -1017,8 +1122,8 @@ class RuntimeHook:
             session = slot.session
             if controller is None or session is None or getattr(session, "closed", False):
                 return
-            states = getattr(controller, "states", {}) or {}
-            if any(getattr(state, "status", "") in _ACTIVE_CONTROL for state in states.values()):
+            max_active = self._max_active_tasks(slot, runtime)
+            if len(self._active_tasks(controller)) >= max_active:
                 return
             if not slot.queued:
                 return
@@ -1034,7 +1139,7 @@ class RuntimeHook:
                 structured=bool(slot.holder.get("structured")),
             )
             try:
-                await controller.start(prompt, title=text)
+                await self._start_task(slot, runtime, controller, prompt, title=text)
             except Exception as exc:  # noqa: BLE001 - one failed queued task must not wedge the queue
                 message = " ".join(str(exc).split())[:200] or type(exc).__name__
                 try:
@@ -1050,7 +1155,10 @@ class RuntimeHook:
                 except Exception:  # noqa: BLE001 - session may be closing
                     pass
                 continue
-            return
+            # Loop only if another slot of capacity remains; in the default
+            # serialized mode the next active check returns immediately.
+            if not slot.queued:
+                return
 
     def _install_stop_wrapper(self, slot: _RuntimeSlot, runtime, session) -> None:
         """Make the trusted local Stop/Esc path freeze the structured runtime.
@@ -1204,6 +1312,7 @@ class RuntimeHook:
                 self._install_task_router(slot, session, structured=structured_mode)
             try:
                 runtime_cfg = _parse_config(self.cfg)
+                slot.parallel_tasks = bool(runtime_cfg.parallel_tasks)
                 missing_env = _missing_credential(runtime_cfg.provider)
                 if missing_env:
                     raise RuntimeError(
@@ -1285,6 +1394,12 @@ class RuntimeHook:
                     or not getattr(task_control, "token", None)
                 ):
                     raise RuntimeError("task control is not available")
+                parallel_plan = self._parallel_plan(slot, runtime)
+                slot.holder["parallel_tasks_plan"] = parallel_plan
+                if parallel_plan["requested"] and not parallel_plan["enabled"]:
+                    # Honest fallback: the switch alone never enables parallel
+                    # routing without a trusted per-task origin transport.
+                    runtime.note("parallel tasks requested but staying serialized: " + str(parallel_plan["reason"]))
                 if (
                     not slot.active
                     or self._active is not slot

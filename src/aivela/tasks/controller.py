@@ -38,12 +38,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..runtime.opencode.events import NormalizedEvent
-from .actions import ActiveWriteBindings, OriginBusy
+from .actions import ActiveWriteBindings, OriginBusy, TASK_ORIGIN_SEP, make_task_origin
 from .journal import TaskJournal
 
 log = logging.getLogger("aivela.tasks.controller")
@@ -121,6 +122,7 @@ class TaskController:
         pause_grace_s: float = 2.0,
         bindings: ActiveWriteBindings | None = None,
         origin: str | None = None,
+        per_task_origins: bool = False,
     ):
         self.backend = backend
         self.runtime = runtime
@@ -135,6 +137,13 @@ class TaskController:
         # control entry; it is never taken from the model.
         self.bindings = bindings
         self.origin = origin
+        # Opt-in per-task origins for bounded parallel execution. Off by
+        # default: the single-task invariant (one active write task per Brain
+        # session, refused before submit) is unchanged. When on, every task
+        # gets its own unguessable task-session token and scoped origin; the
+        # MCP call path must present that exact scoped origin (see
+        # TaskControlServer.allow_task_origins) or its calls are refused.
+        self.per_task_origins = bool(per_task_origins)
         self.states: dict[str, ControlState] = {}
         self._completion_waiters: dict[str, list[asyncio.Future]] = {}
         # Optional trusted hook for resources owned outside the controller
@@ -156,9 +165,14 @@ class TaskController:
         user-facing label; ``text`` goes to the backend unchanged."""
         # At most one active write task per Brain session. Refused before a
         # session is created, so a second concurrent task cannot leave an
-        # orphan behind or steal the binding.
-        if self.bindings is not None and self.origin is not None and self.bindings.busy(self.origin):
-            raise OriginBusy(f"the Brain session {self.origin} already has an active write task")
+        # orphan behind or steal the binding. The opt-in per-task-origin
+        # mode keeps the same rule per task session: each started task gets
+        # its own unguessable token, so two tasks never share one origin.
+        if self.bindings is not None and self.origin is not None:
+            if not self.per_task_origins and self.bindings.busy(self.origin):
+                raise OriginBusy(f"the Brain session {self.origin} already has an active write task")
+            if self.per_task_origins and self.bindings.binding(self.origin) is not None:
+                raise OriginBusy(f"the Brain session {self.origin} has an unscoped active write task")
         submitted = await self.backend.submit(text, task_id=task_id)
         task_id = submitted["task_id"]
         state = ControlState(task_id, constraints=dict(constraints or {}))
@@ -171,7 +185,15 @@ class TaskController:
         if self.journal is not None:
             self.journal.bind_session(task_id, "opencode", submitted["session_id"], RUNNING, 0)
         if self.bindings is not None and self.origin is not None:
-            self.bindings.bind(self.origin, task_id, 0)
+            if self.per_task_origins:
+                token = secrets.token_urlsafe(18)
+                try:
+                    self.bindings.bind(self.origin, task_id, 0, task_session=token)
+                except Exception:
+                    self.states.pop(task_id, None)
+                    raise
+            else:
+                self.bindings.bind(self.origin, task_id, 0)
         return self.snapshot(task_id)
 
     # ---------------------------------------------------------------- helpers
@@ -267,6 +289,33 @@ class TaskController:
         ``_progress``: the loopback entry builds the UI's status from it."""
         return self._progress(self._state(task_id))
 
+    def task_origin(self, task_id: str) -> str | None:
+        """The exact origin this task's MCP calls must present, or None.
+
+        In the default mode this is the Brain session id. In per-task-origin
+        mode it is the scoped origin bound at start; a caller that cannot
+        deliver that exact origin to the task's MCP path must not treat the
+        task as able to write."""
+        if self.bindings is None:
+            return None
+        binding = self.bindings.binding_for_task(task_id)
+        return binding.origin if binding is not None else None
+
+    def _rebind(self, state: ControlState, revision: int) -> None:
+        """Start a fresh write attempt for the task's existing origin."""
+        if self.bindings is None or self.origin is None:
+            return
+        current = self.bindings.binding_for_task(state.task_id)
+        if current is None:
+            # No live binding to renew (the task never bound or already
+            # released): never invent an unscoped origin as a fallback.
+            return
+        if current.task_session is not None:
+            base = current.origin.rsplit(TASK_ORIGIN_SEP, 1)[0]
+            self.bindings.bind(base, state.task_id, revision, task_session=current.task_session)
+        else:
+            self.bindings.bind(current.origin, state.task_id, revision)
+
     # ----------------------------------------------------------------- status
     async def status(self, task_id: str) -> dict:
         """Answer "where are we" from verified facts. Reads only: no new
@@ -357,10 +406,10 @@ class TaskController:
         state.plan_confirmed = bool(plan_ok)
         if plan_ok:
             self._set(state, RUNNING)
-            if self.bindings is not None and self.origin is not None:
-                # A confirmed new plan starts a fresh write attempt at the new
-                # revision; the frozen attempt stays invalid.
-                self.bindings.bind(self.origin, task_id, state.revision)
+            # A confirmed new plan starts a fresh write attempt at the new
+            # revision; the frozen attempt stays invalid. The task's existing
+            # origin (scoped in per-task-origin mode) is kept.
+            self._rebind(state, state.revision)
         else:
             # Not safe: stay frozen; the user is told and decides.
             if note:
@@ -384,12 +433,11 @@ class TaskController:
             state.errors.append(f"resume: {exc}"[:200])
             return {**state.snapshot(), "resumed": False}
         self._set(state, RUNNING)
-        if self.bindings is not None and self.origin is not None:
-            # Resume starts a new attempt at the current revision; the paused
-            # attempt stays frozen so a delayed old request cannot write.
-            revision = self.runtime.get(task_id).revision
-            state.revision = max(state.revision, int(revision))
-            self.bindings.bind(self.origin, task_id, state.revision)
+        # Resume starts a new attempt at the current revision; the paused
+        # attempt stays frozen so a delayed old request cannot write.
+        revision = self.runtime.get(task_id).revision
+        state.revision = max(state.revision, int(revision))
+        self._rebind(state, state.revision)
         return {**state.snapshot(), "resumed": True, "backend": result}
 
     # ----------------------------------------------------------------- cancel

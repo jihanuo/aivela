@@ -120,3 +120,10 @@ WAV replay / capture callback
 - Desktop settings UI screenshot E2E passed 11/11 required + 2/2 optional; two bugs found and fixed (atomic Rust validation; client-side domain validation with persistent inline error/aria-label); release rebuilt.
 - Real DeepSeek `deepseek-flash` via OpenCode 1.19.6 completed a hidden synthetic Excel read→write→read-back task via restricted MCP/Gateway/Office tools (3 calls, verified + independent COM readback).
 - Portable bundle rebuilt with `[browser,visual]` extras and updated notices; Aivela 189 / Freefall 129 / Rust 133 tests passed. Remaining: task queue parallel/cross-process resource mutex, icon-only end-to-end click/Florence-2 captions, V3 voice/event UI, release asset re-upload.
+
+## Round 12 update (UI styles + voice/event UI + browser multi-tab + cross-process mutex + origin refactor)
+
+- Switchable Apple-glass / Google-Material styles and OmniParser v3 settings switch implemented in Rust/UI; screenshot E2E for settings/styles/voice-event UI passed; event stream polling/resync/sanitization in Rust control_bridge with unit tests; floating subtitle strip/status chips and manager transcript/activity dock added (UI fixtures + fake loopback TCP; real local ASR backend-to-UI remains open).
+- Browser supports per-tab state, same-scope tab adoption, open/focus/close tab, cross-tab token rejection and opt-in subresource policy; real local multi-tab fixture and public practice-site demo login passed.
+- Cross-process write-resource named mutexes added (opt-in env, real two-process tests); parallel task origin scaffolding added default-off but production queue stays serialized because OpenCode 1.19.6 shares one MCP child without session identity (probe evidence).
+- Optional Florence-2 captioner integrated at detector level with verified external weights/CPU; icon-only real detector located synthetic icon but click delivery blocked by suppressed desktop input; Aivela 288 / Freefall 162 / Rust 138 tests passed; portable bundle + release notes rebuilt.

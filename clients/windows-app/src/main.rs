@@ -48,7 +48,8 @@ use interaction::{ControlKind, InteractionEvent, Notice, Surface, TaskPhase, Tas
 use session::{AppInfo, Capabilities as TaskCaps, Configure, ExternalTask, SessionEvent, TaskOp, UiCommand};
 use settings::{
     KEY_ACCOUNTS, PROVIDERS, Settings, consent_path, delete_key, hotkey_clash_with_freefall, normalize_entry_style,
-    normalize_language, normalize_live_provider, set_launch_at_login, settings_for_ui, store_key,
+    normalize_language, normalize_live_provider, normalize_ui_style, parse_ui_style, set_launch_at_login,
+    settings_for_ui, store_key,
 };
 use tray::{Tray, TrayEvent};
 
@@ -116,6 +117,11 @@ struct TranscriptUi {
 struct UiState {
     settings: Settings,
     brain_state: String,
+    /// V3 unified EventStream snapshot tail from the control bridge (already
+    /// sanitized and bounded there). Reset when the runtime generation changes.
+    events: Vec<Value>,
+    events_seq: u64,
+    events_resync_count: u64,
     brain_error: Option<String>,
     brain_notes: Vec<String>,
     session_phase: String,
@@ -152,6 +158,9 @@ impl UiState {
         UiState {
             settings,
             brain_state: "starting".into(),
+            events: Vec::new(),
+            events_seq: 0,
+            events_resync_count: 0,
             brain_error: None,
             brain_notes: Vec::new(),
             session_phase: "waiting".into(),
@@ -226,6 +235,7 @@ impl UiState {
                 "visual_fallback": self.settings.visual_fallback,
                 "browser_authorized_domains": self.settings.browser_authorized_domains,
                 "parallel_scheduling": self.settings.parallel_scheduling,
+                "omniparser_v3": self.settings.omniparser_v3,
             },
             "session": {
                 "phase": self.session_phase,
@@ -242,6 +252,9 @@ impl UiState {
                 "error": self.live_error,
             },
             "transcripts": self.transcripts,
+            "events": self.events,
+            "events_seq": self.events_seq,
+            "events_resync_count": self.events_resync_count,
             "ptt": {"recording": self.ptt, "error": self.ptt_error},
             "tasks": self.tasks,
             "current_task": self.current_task,
@@ -317,6 +330,30 @@ fn push_main(webview: &WebView, state: &UiState, last: &mut String, ready: bool)
 /// allowed these additive fields.
 static FLOAT_RICH: std::sync::OnceLock<std::sync::Mutex<Value>> = std::sync::OnceLock::new();
 
+/// The current UI style for the floating and confirmation windows. The
+/// presentation settings owned by `interaction` cover theme/material/motion
+/// only, so the UI-only `ui_style` preference lives here and is merged into
+/// `floating_snapshot` and the confirmation payload.
+static UI_STYLE: std::sync::OnceLock<std::sync::Mutex<String>> = std::sync::OnceLock::new();
+
+fn set_current_ui_style(style: &str) {
+    let normalized = normalize_ui_style(style);
+    if let Some(slot) = UI_STYLE.get() {
+        if let Ok(mut guard) = slot.lock() {
+            *guard = normalized;
+        }
+    } else {
+        let _ = UI_STYLE.set(std::sync::Mutex::new(normalized));
+    }
+}
+
+fn current_ui_style() -> String {
+    UI_STYLE
+        .get()
+        .and_then(|slot| slot.lock().ok().map(|guard| guard.clone()))
+        .unwrap_or_else(|| settings::UI_STYLE_APPLE_GLASS.to_string())
+}
+
 fn refresh_float_rich(state: &UiState) {
     let rich = json!({
         "run": state.run,
@@ -332,6 +369,14 @@ fn refresh_float_rich(state: &UiState) {
         "live_error": state.live_error,
         "session_detail": state.session_detail,
         "psn_apps": state.apps,
+        // V3 voice captions + unified event tail for the floating shell.
+        "transcripts": state.transcripts,
+        "live": {"on": state.live, "provider": state.live_provider, "error": state.live_error},
+        "ptt": {"recording": state.ptt, "error": state.ptt_error},
+        "session_phase": state.session_phase,
+        "events": state.events,
+        "events_seq": state.events_seq,
+        "events_resync_count": state.events_resync_count,
     });
     if let Some(slot) = FLOAT_RICH.get() {
         if let Ok(mut g) = slot.lock() {
@@ -362,6 +407,7 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
             "feedback_mode".into(),
             Value::String(prefs.feedback_mode.as_str().to_string()),
         );
+        obj.insert("ui_style".into(), Value::String(current_ui_style()));
         if let Some(slot) = FLOAT_RICH.get()
             && let Ok(g) = slot.lock()
             && let Some(extra) = g.as_object()
@@ -374,13 +420,28 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
     snap
 }
 
-fn push_confirm(webview: &WebView, confirm: Option<&ConfirmUi>, ready: bool, language: &str) {
+fn push_confirm(
+    webview: &WebView,
+    confirm: Option<&ConfirmUi>,
+    ready: bool,
+    language: &str,
+    ui_style: &str,
+    theme: &str,
+) {
     if !ready {
         return;
     }
     let payload = match confirm {
-        Some(c) => json!({"show": true, "id": c.id, "summary": c.summary, "countdown_s": c.countdown_s, "language": language}),
-        None => json!({"show": false}),
+        Some(c) => json!({
+            "show": true,
+            "id": c.id,
+            "summary": c.summary,
+            "countdown_s": c.countdown_s,
+            "language": language,
+            "ui_style": ui_style,
+            "theme": theme,
+        }),
+        None => json!({"show": false, "ui_style": ui_style, "theme": theme}),
     };
     let script = format!("window.__ffConfirm && window.__ffConfirm({});", payload);
     let _ = webview.evaluate_script(&script);
@@ -982,6 +1043,7 @@ fn main() {
     }
 
     let settings = Settings::load();
+    set_current_ui_style(&settings.ui_style);
     let force_show = args.iter().any(|a| a == "--settings" || a == "--show");
     // v2: the main window is a settings / history window. It opens itself only
     // for a fresh profile's one-time setup (or an explicit --show/--settings).
@@ -1420,6 +1482,22 @@ fn main() {
                         SessionEvent::TaskRun(task) => {
                             state.run = task;
                         }
+                        SessionEvent::Events {
+                            events,
+                            seq,
+                            resync_count,
+                        } => {
+                            // The bridge already validated and sanitized these;
+                            // keep only the bounded tail as a second guard.
+                            let mut events = events;
+                            if events.len() > control_bridge::EVENT_LIST_MAX {
+                                let drain = events.len() - control_bridge::EVENT_LIST_MAX;
+                                events.drain(..drain);
+                            }
+                            state.events = events;
+                            state.events_seq = seq;
+                            state.events_resync_count = resync_count;
+                        }
                         SessionEvent::Label { label, detail } => {
                             if let Some(d) = detail {
                                 state.session_detail = d;
@@ -1515,7 +1593,7 @@ fn main() {
                             position_confirm_window(&confirm_window, &main_window);
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
                         }
                         SessionEvent::ConfirmDone {
                             confirm_id,
@@ -1525,7 +1603,7 @@ fn main() {
                             if state.confirm.as_ref().is_some_and(|c| c.id == confirm_id) {
                                 state.confirm = None;
                                 confirm_window.set_visible(false);
-                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language);
+                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
                                 if timed_out {
                                     state.entry("system", "Confirmation timed out: denied.");
                                 } else if approved {
@@ -1895,7 +1973,7 @@ fn main() {
                     MainMsg::IpcConfirm(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("confirm_ready") => {
                             confirm_ready = true;
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
                         }
                         Some("confirm_answer") => {
                             let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
@@ -2395,6 +2473,7 @@ fn main() {
                             Ok(brain_changed) => {
                                 show_feedback = state.settings.show_screen_feedback;
                                 feedback_mode = state.settings.feedback_mode.clone();
+                                set_current_ui_style(&state.settings.ui_style);
                                 let prefs = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&state.settings));
                                 if let Some(f) = &floating {
                                     f.apply_material(&prefs);
@@ -2661,6 +2740,12 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         Some(domains) => Some(settings::normalize_browser_domains(domains)?),
         None => None,
     };
+    // Validate the UI style before mutating anything too: an unknown style
+    // rejects the whole save instead of partially applying other fields.
+    let parsed_ui_style = match v.get("ui_style").and_then(Value::as_str) {
+        Some(raw) => Some(parse_ui_style(raw)?),
+        None => None,
+    };
     let before = (
         settings.provider.clone(),
         settings.model.clone(),
@@ -2673,6 +2758,7 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.visual_fallback,
         settings.browser_authorized_domains.clone(),
         settings.parallel_scheduling,
+        settings.omniparser_v3,
     );
     let mut key_changed = false;
 
@@ -2814,6 +2900,14 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("parallel_scheduling").and_then(Value::as_bool) {
         settings.parallel_scheduling = b;
     }
+    if let Some(b) = v.get("omniparser_v3").and_then(Value::as_bool) {
+        settings.omniparser_v3 = b;
+    }
+    // V3-UI: interface style is a UI preference only, so it never restarts the
+    // brain; an unknown value was rejected above before any mutation.
+    if let Some(style) = parsed_ui_style {
+        settings.ui_style = style.to_string();
+    }
     if let Some(app) = v.get("private_app").and_then(Value::as_str) {
         settings.private_app = app.trim().to_string();
     }
@@ -2888,6 +2982,7 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.visual_fallback,
         settings.browser_authorized_domains.clone(),
         settings.parallel_scheduling,
+        settings.omniparser_v3,
     );
     Ok(key_changed || before != after)
 }
@@ -3034,5 +3129,36 @@ mod tests {
         let ui = settings_for_ui(&old);
         assert_eq!(ui["material"], "auto");
         assert_eq!(ui["feedback_mode"], "collaborative");
+    }
+
+    #[test]
+    fn apply_settings_validates_ui_style_atomically_and_persists_omniparser() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        assert_eq!(s.ui_style, "apple-glass");
+        assert!(!s.omniparser_v3);
+        // A valid UI style change is stored without restarting the brain.
+        assert!(!apply_settings(&mut s, &json!({"ui_style": "google-material"})).unwrap());
+        assert_eq!(s.ui_style, "google-material");
+        assert_eq!(settings_for_ui(&s)["ui_style"], "google-material");
+        assert!(!apply_settings(&mut s, &json!({"ui_style": " Apple-Glass "})).unwrap());
+        assert_eq!(s.ui_style, "apple-glass");
+        // An unknown style rejects the whole save atomically.
+        let err = apply_settings(
+            &mut s,
+            &json!({"ui_style": "neon", "theme": "dark", "omniparser_v3": true}),
+        )
+        .unwrap_err();
+        assert!(err.contains("unknown ui_style"), "{err}");
+        assert_eq!(s.ui_style, "apple-glass");
+        assert_eq!(s.theme, "system");
+        assert!(!s.omniparser_v3);
+        // OmniParser v3 reaches the brain via env, so changing it restarts it.
+        assert!(apply_settings(&mut s, &json!({"omniparser_v3": true})).unwrap());
+        assert!(s.omniparser_v3);
+        assert_eq!(settings_for_ui(&s)["omniparser_v3"], true);
+        assert!(!apply_settings(&mut s, &json!({"omniparser_v3": true})).unwrap());
+        assert!(apply_settings(&mut s, &json!({"omniparser_v3": false})).unwrap());
+        assert!(!s.omniparser_v3);
     }
 }

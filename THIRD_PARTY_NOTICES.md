@@ -85,6 +85,18 @@
   with `AIVELA_OMNIPARSER_V3=1` for the local visual fallback. Inference runs
   locally on CPU via optional PyTorch (installed in development venvs only,
   not bundled in the portable package); no cloud upload.
-- Florence-2 `icon_caption` (MIT) is not downloaded or bundled (about 1.09 GB
-  plus transformers); without a captioner, icon regions carry the generic
-  label `icon`. Model card license table checked 2026-12-24.
+- Florence-2 `icon_caption` captioner: `microsoft/OmniParser-v2.0/icon_caption`,
+  MIT (LICENSE 1140 bytes, SHA-256
+  `d9a1b1e30d633d5732ea18e3cba9538d293ebc53e1a9e4e96ab739e0c5c4f1cb`);
+  `model.safetensors` 1,083,916,964 bytes, SHA-256
+  `01b934b0fe2d07b181e2d07752f16ae27c9d0ea88ddffe13a9a003aa9680f233`
+  (verified size + SHA-256). Tokenizer/processor/modeling code comes from
+  `microsoft/Florence-2-base-ft` revision `f6c1a258...` (MIT repo LICENSE;
+  source headers also carry Apache-2.0 notices). NOT bundled in the repository
+  or portable package; only read from
+  `~/.cache/aivela/omniparser/icon_caption` (or an explicit env path) when the
+  user enables OmniParser v3 and optional `torch`/`torchvision` (BSD-3-Clause),
+  `transformers` (Apache-2.0), `tokenizers` (Apache-2.0), `timm`
+  (Apache-2.0), `einops` (MIT), `safetensors` (Apache-2.0) are installed in
+  the local Python environment. Without captioner assets/deps, icon regions
+  carry the generic label `icon`; no cloud upload.

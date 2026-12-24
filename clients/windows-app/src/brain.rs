@@ -211,6 +211,7 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
     // V3: explicit visual opt-in, managed-browser domain allowlist and the
     // experimental gateway scheduling switch reach the Python runtime here.
     cmd.env("AIVELA_VISUAL_FALLBACK", if settings.visual_fallback { "1" } else { "0" });
+    cmd.env("AIVELA_OMNIPARSER_V3", if settings.omniparser_v3 { "1" } else { "0" });
     cmd.env("AIVELA_BROWSER_AUTHORIZED_DOMAINS", settings.browser_authorized_domains.trim());
     cmd.env("AIVELA_PARALLEL_SCHEDULING", if settings.parallel_scheduling { "1" } else { "0" });
     // Keep the brain's SQLite store and notes inside Aivela's own folder.
@@ -247,6 +248,7 @@ mod tests {
             visual_fallback: true,
             browser_authorized_domains: "example.com,docs.example.org".into(),
             parallel_scheduling: true,
+            omniparser_v3: true,
             provider: "openai".into(),
             model: "gpt-6-luna".into(),
             stt: "openai:gpt-4o-mini-transcribe".into(),
@@ -300,6 +302,7 @@ mod tests {
         );
         // V3 controls reach the brain through the same environment channel.
         assert!(envs.iter().any(|(k, v)| k == "AIVELA_VISUAL_FALLBACK" && v.as_deref() == Some("1")));
+        assert!(envs.iter().any(|(k, v)| k == "AIVELA_OMNIPARSER_V3" && v.as_deref() == Some("1")));
         assert!(
             envs.iter()
                 .any(|(k, v)| k == "AIVELA_BROWSER_AUTHORIZED_DOMAINS"
@@ -345,5 +348,7 @@ mod tests {
             envs.iter()
                 .any(|(k, v)| k == "FREEFALL_TASK_CONTROL" && v.as_deref() == Some("1"))
         );
+        // Opt-in switches are always present, 0 when off.
+        assert!(envs.iter().any(|(k, v)| k == "AIVELA_OMNIPARSER_V3" && v.as_deref() == Some("0")));
     }
 }

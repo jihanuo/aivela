@@ -1,8 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ui-style="apple-glass">
 <head>
 <meta charset="utf-8">
 <title>Aivela</title>
+<script>
+// Apply the saved interface style before the first style calculation so the
+// window opens in the chosen look without a flash. The host snapshot remains
+// authoritative and re-applies it on the first state push.
+(function () {
+  var style = 'apple-glass';
+  try {
+    var saved = localStorage.getItem('ff-ui-style');
+    if (saved === 'google-material' || saved === 'apple-glass') style = saved;
+  } catch (e) {}
+  document.documentElement.setAttribute('data-ui-style', style);
+})();
+</script>
 <style>
 /*__APP_CSS__*/
 </style>
@@ -95,6 +108,23 @@
       <div class="m-note" data-i18n="set.closeNote">Closing this window does not quit Aivela. The floating entry stays on your desktop until you choose Quit from the tray.</div>
     </nav>
     <main class="m-content">
+      <!-- V3: live captions + unified event activity (rendered by core.js; hidden when empty) -->
+      <section id="liveDock" class="live-dock hidden" aria-label="Live transcript and activity" data-i18n-aria-label="live.dock">
+        <div id="liveTranscript" class="live-block live-transcript hidden" aria-live="polite">
+          <div class="live-head">
+            <span class="live-title" data-i18n="live.transcript">Live transcript</span>
+            <span id="liveTranscriptMeta" class="live-meta"></span>
+          </div>
+          <div id="liveTranscriptList" class="live-transcript-list"></div>
+        </div>
+        <div id="liveActivity" class="live-block live-activity">
+          <div class="live-head">
+            <span class="live-title" data-i18n="live.activity">Activity</span>
+            <span id="liveActivityMeta" class="live-meta"></span>
+          </div>
+          <div id="liveActivityList" class="live-activity-list"></div>
+        </div>
+      </section>
       <div id="settingsMount"></div>
     </main>
   </div>

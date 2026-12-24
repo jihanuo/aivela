@@ -36,6 +36,7 @@ from ..tasks.actions import (
     NoActiveTask,
     ResultUnknown,
     StaleRevision,
+    split_task_origin,
 )
 from ..tasks.controller import PAUSED, PAUSING, TERMINAL, UPDATING
 from ..tasks.recovery import EXECUTE, SKIP, Recovery
@@ -121,6 +122,7 @@ class TaskControlServer:
         recovery: Recovery | None = None,
         computer_use=None,
         events: EventStream | None = None,
+        allow_task_origins: bool = False,
     ):
         self.runtime = runtime
         # V3 unified event stream (in-memory, sequenced) exposed to trusted
@@ -130,6 +132,11 @@ class TaskControlServer:
         self.session = session
         self.bindings = bindings if bindings is not None else ActiveWriteBindings()
         self.expected_session = expected_session
+        # Off by default: the entry accepts only the exact Brain session id.
+        # When on, it also accepts make_task_origin(expected, token) so two
+        # concurrent tasks of one Brain session each resolve their own exact
+        # binding; the bare Brain session still resolves no scoped binding.
+        self.allow_task_origins = bool(allow_task_origins)
         self.host = host
         # UI v1.2: the objects the read/control ops act on. They are attached
         # optionally so the previous assembly (and its tests) is unchanged.
@@ -329,11 +336,21 @@ class TaskControlServer:
         if not isinstance(presented, str) or not hmac.compare_digest(presented.encode(), self.token.encode()):
             raise PermissionDenied("the task-control token does not match this run")
         origin = request.get("origin")
-        if self.expected_session is not None:
-            if not isinstance(origin, str) or not hmac.compare_digest(origin.encode(), self.expected_session.encode()):
-                raise PermissionDenied("the call does not name the expected Brain session")
+        if self.expected_session is None:
+            raise PermissionDenied("this task-control entry is bound to one Brain session and refuses an unnamed call")
+        if not isinstance(origin, str) or not origin:
+            raise PermissionDenied("the call does not name the expected Brain session")
+        if hmac.compare_digest(origin.encode(), self.expected_session.encode()):
             return origin
-        raise PermissionDenied("this task-control entry is bound to one Brain session and refuses an unnamed call")
+        if not self.allow_task_origins:
+            raise PermissionDenied("the call does not name the expected Brain session")
+        try:
+            base, task_session = split_task_origin(origin, self.expected_session)
+        except ValueError:
+            raise PermissionDenied("the call does not name the expected Brain session") from None
+        if base != self.expected_session or task_session is None:
+            raise PermissionDenied("the call does not name the expected Brain session")
+        return origin
 
     async def _run_action(self, origin: str, request: dict) -> Any:
         pair = self.bindings.active(origin)

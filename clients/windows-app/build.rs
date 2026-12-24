@@ -61,7 +61,14 @@ fn build_main_html(out: &Path) {
             return;
         }
     };
-    let css = fs::read_to_string(ui.join("app.css")).unwrap_or_default();
+    let mut css = fs::read_to_string(ui.join("app.css")).unwrap_or_default();
+    match fs::read_to_string(ui.join("theme.css")) {
+        Ok(part) => {
+            css.push_str("\n");
+            css.push_str(&part);
+        }
+        Err(e) => println!("cargo:warning=cannot read ui/theme.css: {e}"),
+    }
     let mut js = String::new();
     for name in [
         "i18n.js", "core.js", "history.js", "settings.js", "onboarding.js", "modals.js", "events.js",
@@ -85,6 +92,7 @@ fn build_main_html(out: &Path) {
 fn main() {
     println!("cargo:rerun-if-changed=ui/index.html");
     println!("cargo:rerun-if-changed=ui/app.css");
+    println!("cargo:rerun-if-changed=ui/theme.css");
     println!("cargo:rerun-if-changed=ui/js/i18n.js");
     println!("cargo:rerun-if-changed=ui/js/core.js");
     println!("cargo:rerun-if-changed=ui/js/history.js");

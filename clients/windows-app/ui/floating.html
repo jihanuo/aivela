@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-ui-style="apple-glass">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -71,6 +71,18 @@
     </section>
   </div>
 
+  <!-- V3 live captions: current partial + latest final, auto-hides when idle -->
+  <section id="subtitleStrip" class="subtitle-strip hidden" role="region" aria-live="polite" aria-label="Live captions">
+    <div id="subtitleFinal" class="subtitle-line final hidden" data-role="assistant">
+      <span class="subtitle-role" id="subtitleFinalRole"></span>
+      <span class="subtitle-text" id="subtitleFinalText"></span>
+    </div>
+    <div id="subtitlePartial" class="subtitle-line partial hidden" data-role="user">
+      <span class="subtitle-role" id="subtitlePartialRole"></span>
+      <span class="subtitle-text" id="subtitlePartialText"></span>
+    </div>
+  </section>
+
   <div class="pill-row" id="pillRow">
     <button id="iconBtn" class="icon-btn hidden" type="button" aria-label="Ask Aivie">
       <span class="brand-tile"><svg><use href="#sail"/></svg></span>
@@ -79,6 +91,8 @@
     <button id="barPill" class="pill pill-bar" type="button" aria-label="Ask Aivie">
       <span class="brand-tile sm"><svg><use href="#sail"/></svg></span>
       <span class="bar-text" id="barText"></span>
+      <span class="status-chip hidden" id="barStatusChip"></span>
+      <span class="status-chip barge hidden" id="barBargeChip" role="status" aria-live="polite"></span>
       <span class="capture-chip hidden" id="cap-screen" aria-label="Screen capture active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
       </span>
@@ -93,6 +107,10 @@
       <button class="task-copy" id="taskCopy" type="button" aria-label="Task details">
         <span class="task-title" id="taskTitle"></span>
         <span class="task-sub"><span class="sub-dot" id="taskDot"></span><span id="taskSubText"></span></span>
+        <span class="task-statuses hidden" id="taskStatusRow">
+          <span class="status-chip hidden" id="taskStatusChip" role="status" aria-live="polite"></span>
+          <span class="status-chip barge hidden" id="taskBargeChip" role="status" aria-live="polite"></span>
+        </span>
       </button>
       <div class="task-actions">
         <button id="taskPause" class="round-btn" type="button" aria-label="Pause">

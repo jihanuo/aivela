@@ -189,6 +189,9 @@ pub struct Settings {
     /// V3: limit the gateway global machine write lease to physical-input
     /// actions (experimental; default off; task queue remains serialized).
     pub parallel_scheduling: bool,
+    /// V3: explicit opt-in for the OmniParser v3 icon detector used by the
+    /// local visual fallback (default off).
+    pub omniparser_v3: bool,
     /// Provider id from [`PROVIDERS`].
     pub provider: String,
     /// Model name for the provider (without the `vendor:` prefix).
@@ -246,6 +249,8 @@ pub struct Settings {
     pub material: String,
     /// V2-UI: action feedback density ("quiet", "collaborative", "guided").
     pub feedback_mode: String,
+    /// V3-UI: visual style ("apple-glass" default or "google-material").
+    pub ui_style: String,
     /// V2-UI: automatically reduce per-action overlay feedback while another
     /// app is fullscreen (presentation/presentation/video). Risk confirmations
     /// and Stop are never reduced. Can be turned off when detection is wrong.
@@ -262,6 +267,7 @@ impl Default for Settings {
             visual_fallback: false,
             browser_authorized_domains: String::new(),
             parallel_scheduling: false,
+            omniparser_v3: false,
             provider: "deepseek".into(),
             model: "deepseek-flash".into(),
             stt: "deepseek:asr".into(),
@@ -288,6 +294,7 @@ impl Default for Settings {
             material: "auto".into(),
             feedback_mode: "collaborative".into(),
             auto_quiet_fullscreen: true,
+            ui_style: UI_STYLE_APPLE_GLASS.into(),
         }
     }
 }
@@ -463,6 +470,7 @@ impl Settings {
             "quiet" | "guided" => settings.feedback_mode.trim().to_ascii_lowercase(),
             _ => "collaborative".to_string(),
         };
+        settings.ui_style = normalize_ui_style(&settings.ui_style);
         settings.fill_discovered_opencode();
         settings
     }
@@ -822,6 +830,31 @@ pub fn normalize_feedback_mode(value: &str) -> String {
     }
 }
 
+/// The two runtime-switchable interface styles.
+pub const UI_STYLE_APPLE_GLASS: &str = "apple-glass";
+pub const UI_STYLE_GOOGLE_MATERIAL: &str = "google-material";
+
+/// Normalize a UI style id. Unknown stored values fall back to the default
+/// "apple-glass" so an older or hand-edited settings file always renders.
+pub fn normalize_ui_style(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "google-material" => UI_STYLE_GOOGLE_MATERIAL.to_string(),
+        _ => UI_STYLE_APPLE_GLASS.to_string(),
+    }
+}
+
+/// Parse a UI style id for save validation. Unknown values are an error so a
+/// rejected save never silently changes the interface style.
+pub fn parse_ui_style(raw: &str) -> Result<&'static str, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "apple-glass" => Ok(UI_STYLE_APPLE_GLASS),
+        "google-material" => Ok(UI_STYLE_GOOGLE_MATERIAL),
+        _ => Err(format!(
+            "unknown ui_style {raw:?}: expected apple-glass or google-material"
+        )),
+    }
+}
+
 pub fn normalize_entry_style(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
         "icon" => "icon",
@@ -877,6 +910,7 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "material": normalize_material(&s.material),
         "feedback_mode": normalize_feedback_mode(&s.feedback_mode),
         "auto_quiet_fullscreen": s.auto_quiet_fullscreen,
+        "ui_style": normalize_ui_style(&s.ui_style),
         "provider_name": p.name,
         "provider_key_env": p.key_env,
         "key_saved": p.key_env.map(|e| load_key(e).is_some()).unwrap_or(false),
@@ -891,6 +925,7 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "visual_fallback": s.visual_fallback,
         "browser_authorized_domains": s.browser_authorized_domains,
         "parallel_scheduling": s.parallel_scheduling,
+        "omniparser_v3": s.omniparser_v3,
     })
 }
 
@@ -974,6 +1009,9 @@ mod tests {
         assert!(!s.visual_fallback);
         assert!(s.browser_authorized_domains.is_empty());
         assert!(!s.parallel_scheduling);
+        assert!(!s.omniparser_v3);
+        // V3-UI: Apple-like glass style is the default.
+        assert_eq!(s.ui_style, "apple-glass");
         assert_eq!(s.hotkey, "alt+shift+space");
         // Discovery happens in load(); until a path exists, validation names
         // the missing executable instead of falling back.
@@ -996,6 +1034,8 @@ mod tests {
         assert_eq!(s.model, "deepseek-flash");
         assert_eq!(s.stt, "deepseek:asr");
         assert_eq!(s.hotkey, "alt+shift+space");
+        assert_eq!(s.ui_style, "apple-glass");
+        assert!(!s.omniparser_v3);
         // A path that does not exist is an error, not a fallback.
         let err = s.validate().unwrap_err();
         assert!(err.contains("OpenCode executable not found"), "{err}");
@@ -1060,12 +1100,16 @@ mod tests {
         s.visual_fallback = true;
         s.browser_authorized_domains = "example.com,docs.example.org".into();
         s.parallel_scheduling = true;
+        s.omniparser_v3 = true;
+        s.ui_style = "google-material".into();
         let text = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(back.backend_id(), "opencode");
         assert_eq!(back.opencode_bin, s.opencode_bin);
         assert!(back.desktop_state && back.task_control);
         assert!(back.visual_fallback && back.parallel_scheduling);
+        assert!(back.omniparser_v3);
+        assert_eq!(back.ui_style, "google-material");
         assert_eq!(back.browser_authorized_domains, "example.com,docs.example.org");
     }
 
@@ -1088,10 +1132,29 @@ mod tests {
         s.visual_fallback = true;
         s.browser_authorized_domains = "example.com".into();
         s.parallel_scheduling = true;
+        s.omniparser_v3 = true;
+        s.ui_style = "google-material".into();
         let snap = settings_for_ui(&s);
         assert_eq!(snap["visual_fallback"], true);
         assert_eq!(snap["browser_authorized_domains"], "example.com");
         assert_eq!(snap["parallel_scheduling"], true);
+        assert_eq!(snap["omniparser_v3"], true);
+        assert_eq!(snap["ui_style"], "google-material");
+        // Unknown stored values normalize to the default style in the snapshot.
+        let mut old = Settings::default();
+        old.ui_style = "neon".into();
+        assert_eq!(settings_for_ui(&old)["ui_style"], "apple-glass");
+        assert_eq!(settings_for_ui(&old)["omniparser_v3"], false);
+    }
+
+    #[test]
+    fn ui_style_parses_and_normalizes() {
+        assert_eq!(parse_ui_style("apple-glass").unwrap(), "apple-glass");
+        assert_eq!(parse_ui_style(" Google-Material ").unwrap(), "google-material");
+        assert!(parse_ui_style("neon").is_err());
+        assert_eq!(normalize_ui_style("GOOGLE-MATERIAL"), "google-material");
+        assert_eq!(normalize_ui_style("neon"), "apple-glass");
+        assert_eq!(normalize_ui_style(""), "apple-glass");
     }
 
     #[test]

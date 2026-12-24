@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-24",
+  "kind": "parallel-origin-opencode-1196-static-and-loopback-probe",
+  "scope": "No model, no paid API, no external network; real local OpenCode 1.19.6 server with fake MCP child.",
+  "opencode": "D:\\tools\\opencode-1.19.6\\opencode.exe",
+  "binary": {
+    "exists": true,
+    "size_bytes": 213026184,
+    "sha256": "9a735720499bfaed8fc62db6f45123aebff929f33af885038068e8068da51cf5",
+    "mcp_call_tool_without_session_field": true,
+    "mcp_tools_call_method_present": true,
+    "pure_flag_disables_external_plugins": true
+  },
+  "runtime": {
+    "started": true,
+    "sessions": 2,
+    "mcp_child_starts": 1,
+    "mcp_methods": [
+      "initialize",
+      "notifications/initialized",
+      "tools/list"
+    ],
+    "version": "1.19.6",
+    "session_ids": [
+      "ses_d57507509ffeYFWo1YwaS4ESdj",
+      "ses_d575074fcffeT3g6Rw4csuBlZ2"
+    ],
+    "mcp_status": {
+      "aivela-desktop": {
+        "status": "connected"
+      }
+    },
+    "mcp_child_pids": [
+      "26584"
+    ]
+  },
+  "blocker": {
+    "single_mcp_child_per_opencode_server": true,
+    "mcp_tools_call_has_no_opencode_session_id": true,
+    "external_plugins_disabled_by_pure": true,
+    "conclusion": "Two concurrent OpenCode sessions share one MCP child whose tools/call carries no OpenCode session id, and --pure disables external plugins; per-task MCP origin delivery is therefore unavailable without runtime/server changes. Production queue stays serialized behind the default-off, prerequisite-gated switch."
+  }
+}

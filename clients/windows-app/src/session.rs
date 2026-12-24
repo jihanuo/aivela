@@ -227,6 +227,14 @@ pub enum UiCommand {
     /// runtime (already translated from a `watch` presentation event). Emitted
     /// as SessionEvent::Overlay after bounded validation.
     PublishPresentation(Value),
+    /// V3: bounded, already-sanitized recent unified events from the Aivela
+    /// bridge's EventStream poller. Forwarded to the Manager and floating
+    /// snapshots; the worker keeps no copy.
+    PublishEvents {
+        events: Vec<Value>,
+        seq: u64,
+        resync_count: u64,
+    },
     Shutdown,
 }
 
@@ -338,6 +346,12 @@ pub enum SessionEvent {
     /// The richer Task Run View of an external task (same source as TaskState;
     /// None when there is no external task).
     TaskRun(Option<ExternalTask>),
+    /// V3: recent unified events (already validated/sanitized by the bridge).
+    Events {
+        events: Vec<Value>,
+        seq: u64,
+        resync_count: u64,
+    },
     /// Answer to a [`UiCommand::TaskControl`]. `accepted` means the
     /// controller was called; it does not mean the op is done.
     TaskControl {
@@ -982,6 +996,9 @@ impl Worker {
             }
             UiCommand::PublishAnnotation { annotation_id, update } => self.publish_annotation(annotation_id, update),
             UiCommand::PublishPresentation(value) => self.publish_presentation(value),
+            UiCommand::PublishEvents { events, seq, resync_count } => {
+                self.emit(SessionEvent::Events { events, seq, resync_count });
+            }
             UiCommand::PublishCapabilities(c) => self.publish_capabilities(c),
             UiCommand::ControlResult {
                 task_id,

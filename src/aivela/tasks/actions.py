@@ -15,6 +15,51 @@ from dataclasses import dataclass
 from typing import Any
 
 
+# A per-task origin scopes one Brain session to one task session. Two tasks
+# belonging to the same Brain session may run at once only when each one has
+# its own task session (an unguessable token minted by the trusted controller)
+# and the MCP call path names that exact scoped origin. The base Brain session
+# alone never resolves an active task when scoped bindings exist.
+TASK_ORIGIN_SEP = "#task:"
+_TASK_SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+
+
+def make_task_origin(origin: str, task_session: str) -> str:
+    """Return the scoped origin for one task session of a Brain session.
+
+    ``task_session`` is a trusted, unguessable token minted by the controller;
+    it is never supplied by the model. The base origin must be non-empty and
+    must not itself contain the separator, and the token has a bounded ASCII
+    alphabet so one origin cannot be confused with another.
+    """
+    if not isinstance(origin, str) or not origin.strip() or TASK_ORIGIN_SEP in origin:
+        raise ValueError("the base active-write origin must be a non-empty session id without the task separator")
+    if not isinstance(task_session, str) or not _TASK_SESSION_RE.match(task_session):
+        raise ValueError("a task session token must be 8..128 characters of [A-Za-z0-9_-]")
+    return f"{origin}{TASK_ORIGIN_SEP}{task_session}"
+
+
+def split_task_origin(origin: str, expected_session: str) -> tuple[str, str | None]:
+    """Split an authenticated origin into ``(base, task_session)``.
+
+    ``origin == expected_session`` is the legacy unscoped form. Any other
+    value must be exactly ``expected_session + separator + valid token``;
+    anything else raises ValueError so a malformed or foreign origin is
+    refused instead of being matched by prefix.
+    """
+    if not isinstance(origin, str) or not isinstance(expected_session, str):
+        raise ValueError("origin and expected session must be strings")
+    if origin == expected_session:
+        return expected_session, None
+    prefix = expected_session + TASK_ORIGIN_SEP
+    if not origin.startswith(prefix):
+        raise ValueError("the call does not name the expected Brain session")
+    token = origin[len(prefix):]
+    if not _TASK_SESSION_RE.match(token):
+        raise ValueError("the task session part of the origin is not a valid token")
+    return expected_session, token
+
+
 class ActionRefused(RuntimeError):
     """The action was refused before anything reached the desktop."""
 
@@ -62,16 +107,25 @@ class WriteBinding:
     scope_generation: int = 0
     owner_generation: int = 0
     frozen: bool = False
+    task_session: str | None = None
 
 
 class ActiveWriteBindings:
     """Which task an MCP origin (a Brain/app session) may write for.
 
-    One origin has at most one active write task. The task id comes from the
-    controller that started it, and the revision is the one that start (or a
-    trusted modification) recorded — never a revision the model sent. A late
-    request after the task ended finds no binding and is refused; it is never
-    attached to whatever task happens to be newest.
+    One origin string has at most one active write task. The task id comes
+    from the controller that started it, and the revision is the one that
+    start (or a trusted modification) recorded — never a revision the model
+    sent. A late request after the task ended finds no binding and is refused;
+    it is never attached to whatever task happens to be newest.
+
+    For bounded parallel execution a task is bound under a scoped origin
+    ``make_task_origin(origin, task_session)`` instead of the bare Brain
+    session. Each scoped origin still maps to exactly one task, so two tasks
+    for the same Brain session are isolated: one task's pause/freeze/release
+    never touches the other and a call naming the bare Brain session resolves
+    no scoped binding (no ambiguity fallback). The default single-task path
+    keeps using the bare origin unchanged.
 
     Each bind creates a new immutable :class:`WriteBinding` (new attempt id).
     ``freeze`` withdraws write permission for the current attempt without
@@ -91,15 +145,23 @@ class ActiveWriteBindings:
         task_id: str,
         revision: int = 0,
         *,
+        task_session: str | None = None,
         scope_generation: int = 0,
         owner_generation: int = 0,
         attempt_id: str | None = None,
     ) -> WriteBinding:
         if not isinstance(origin, str) or not origin:
             raise ValueError("an active-write origin must be a non-empty session id")
+        if task_session is not None:
+            origin = make_task_origin(origin, task_session)
+        elif TASK_ORIGIN_SEP in origin:
+            raise ValueError("a scoped task origin needs its task_session argument, not a free-form origin")
         current = self._by_origin.get(origin)
         if current is not None and current != task_id:
             raise OriginBusy(f"the Brain session {origin} already has an active write task ({current})")
+        existing = self._by_task.get(task_id)
+        if existing is not None and existing.origin != origin:
+            raise OriginBusy(f"task {task_id} is already bound to another origin")
         attempt = attempt_id or f"att_{next(self._attempt_seq):04d}_{secrets.token_hex(4)}"
         binding = WriteBinding(
             origin=origin,
@@ -108,6 +170,7 @@ class ActiveWriteBindings:
             attempt_id=attempt,
             scope_generation=int(scope_generation),
             owner_generation=int(owner_generation),
+            task_session=task_session,
         )
         self._by_origin[origin] = task_id
         self._by_task[task_id] = binding
@@ -125,9 +188,14 @@ class ActiveWriteBindings:
         self._by_task.pop(task_id, None)
 
     def busy(self, origin: str) -> bool:
-        return self._by_origin.get(origin) is not None
+        """True when this exact origin or any task-scoped origin under it is bound."""
+        if self._by_origin.get(origin) is not None:
+            return True
+        prefix = origin + TASK_ORIGIN_SEP
+        return any(o.startswith(prefix) for o in self._by_origin)
 
     def active(self, origin: str) -> tuple[str, int] | None:
+        """The binding for this exact origin only (never a prefix fallback)."""
         task_id = self._by_origin.get(origin)
         if task_id is None:
             return None
@@ -137,6 +205,7 @@ class ActiveWriteBindings:
         return task_id, binding.task_revision
 
     def binding(self, origin: str) -> WriteBinding | None:
+        """The binding for this exact origin only (never a prefix fallback)."""
         task_id = self._by_origin.get(origin)
         if task_id is None:
             return None
@@ -144,6 +213,11 @@ class ActiveWriteBindings:
 
     def binding_for_task(self, task_id: str) -> WriteBinding | None:
         return self._by_task.get(task_id)
+
+    def task_origins(self, origin: str) -> list[str]:
+        """Every active exact origin under a base Brain session (read-only)."""
+        prefix = origin + TASK_ORIGIN_SEP
+        return sorted(o for o in self._by_origin if o == origin or o.startswith(prefix))
 
     def is_current(
         self,
@@ -218,5 +292,8 @@ __all__ = [
     "OriginBusy",
     "ResultUnknown",
     "StaleRevision",
+    "TASK_ORIGIN_SEP",
     "classify_action_result",
+    "make_task_origin",
+    "split_task_origin",
 ]

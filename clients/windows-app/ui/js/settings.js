@@ -77,16 +77,34 @@ function generalPaneHtml(s, ds) {
   const entry = ds.idle_visibility;
   const lang = currentLanguageSetting();
   const theme = ds.theme;
+  const uiStyleChoice = ds.ui_style || 'apple-glass';
   const card = (key, title, desc, visual) => `
     <button class="choice-card${entry === key ? ' on' : ''}" type="button" data-entry="${key}">
       <div class="choice-visual">${visual}</div>
       <b>${esc(t(title))}</b><small>${esc(t(desc))}</small>
     </button>`;
+  const styleCard = (key, title, desc) => {
+    const on = uiStyleChoice === key;
+    const preview = key === 'google-material'
+      ? '<span class="style-preview material" aria-hidden="true"><span class="mp-nav"><i></i><i></i><i></i></span><span class="mp-card"><i></i><i></i><i class="mp-chip"></i></span></span>'
+      : '<span class="style-preview glass" aria-hidden="true"><span class="gp"><i></i><span></span><span></span></span><span class="gp2"></span></span>';
+    return `<button class="style-card${on ? ' on' : ''}" type="button" role="radio" aria-checked="${on ? 'true' : 'false'}" data-ui-style-option="${key}">
+      <span class="style-check" aria-hidden="true">✓</span>
+      ${preview}
+      <b>${esc(t(title))}</b><small>${esc(t(desc))}</small>
+    </button>`;
+  };
   const miniPill = '<span class="mini-pill"><i></i><span></span></span>';
   const miniIcon = '<span class="mini-icon"></span>';
   const miniTray = '<span class="mini-tray"><i></i></span>';
   return `<h2>${esc(t('set.general.title'))}</h2>
     <p class="lead">${esc(t('set.general.lead'))}</p>
+    <div class="sec-label">${esc(t('set.appearanceStyle'))}</div>
+    <p class="hint" style="margin:-2px 0 8px">${esc(t('set.uiStyleHint'))}</p>
+    <div class="style-choice" id="stUiStyle" role="radiogroup" aria-label="${esc(t('set.uiStyle'))}">
+      ${styleCard('apple-glass', 'set.uiStyleApple', 'set.uiStyleAppleDesc')}
+      ${styleCard('google-material', 'set.uiStyleMaterial', 'set.uiStyleMaterialDesc')}
+    </div>
     <div class="sec-label">${esc(t('set.entryStyle'))}</div>
     <div class="pill-choice" id="stEntryChoice">
       ${card('bar', 'set.entry.bar', 'set.entry.barDesc', miniPill)}
@@ -253,6 +271,7 @@ function advancedPaneHtml(s, ds) {
     ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state !== false)}
     ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control !== false)}
     ${switchRow('stVisualFallback', t('set.visualFallback'), t('set.visualFallbackDesc'), s.visual_fallback === true)}
+    ${switchRow('stOmniParserV3', t('set.omniparserV3'), t('set.omniparserV3Desc'), s.omniparser_v3 === true)}
     <div class="setting-row"><div class="copy"><b>${esc(t('set.browserDomains'))}</b><small>${esc(t('set.browserDomainsDesc'))}</small></div>
       <div class="setting-field" style="width:280px"><input id="stBrowserDomains" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" aria-label="${esc(t('set.browserDomains'))}" autocomplete="off" spellcheck="false"><small id="stBrowserDomainsError" class="field-error" style="display:none;color:#dc2626;margin-top:4px"></small></div></div>
     ${switchRow('stParallelScheduling', t('set.parallelScheduling'), t('set.parallelSchedulingDesc'), s.parallel_scheduling === true)}
@@ -268,6 +287,18 @@ function wirePane(tab, mount) {
   const s = S.settings || {};
   const ds = desktopSettings();
   if (tab === 'general') {
+    mount.querySelectorAll('#stUiStyle .style-card').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = b.dataset.uiStyleOption === 'google-material' ? 'google-material' : 'apple-glass';
+        mount.querySelectorAll('#stUiStyle .style-card').forEach((x) => {
+          const on = x === b;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        applyUiStyle(next);
+        saveSettings({ close: false });
+      });
+    });
     mount.querySelectorAll('#stEntryChoice .choice-card').forEach((b) => {
       b.addEventListener('click', () => {
         idleChoice = b.dataset.entry;
@@ -331,7 +362,7 @@ function wirePane(tab, mount) {
     });
     $('stDraw').addEventListener('change', () => saveSettings({ close: false }));
   } else if (tab === 'advanced') {
-    ['stDesktopState', 'stTaskControl', 'stVisualFallback', 'stParallelScheduling', 'stShowScreen', 'stLogin', 'stAlways'].forEach((id) => {
+    ['stDesktopState', 'stTaskControl', 'stVisualFallback', 'stOmniParserV3', 'stParallelScheduling', 'stShowScreen', 'stLogin', 'stAlways'].forEach((id) => {
       const el = $(id);
       if (el) el.addEventListener('change', () => saveSettings({ close: false }));
     });
@@ -365,6 +396,7 @@ function collectSettings() {
     desktop_state: chk('stDesktopState', s.desktop_state !== false),
     task_control: chk('stTaskControl', s.task_control !== false),
     visual_fallback: chk('stVisualFallback', s.visual_fallback === true),
+    omniparser_v3: chk('stOmniParserV3', s.omniparser_v3 === true),
     browser_authorized_domains: val('stBrowserDomains', s.browser_authorized_domains || ''),
     parallel_scheduling: chk('stParallelScheduling', s.parallel_scheduling === true),
     api_key: val('stApiKey', ''),
@@ -390,6 +422,10 @@ function collectSettings() {
     language: val('stLanguage', s.language || currentLanguageSetting()),
     reduced_motion: chk('stReduced', ds.reduced_motion),
     material: val('stMaterial', ds.material || 'auto'),
+    ui_style: (() => {
+      const choice = $('stUiStyle') && $('stUiStyle').querySelector('.style-card.on');
+      return choice && choice.dataset.uiStyleOption ? choice.dataset.uiStyleOption : (ds.ui_style || 'apple-glass');
+    })(),
     feedback_mode: val('stFeedback', ds.feedback_mode || 'collaborative'),
     auto_quiet_fullscreen: chk('stAutoQuiet', ds.auto_quiet_fullscreen !== false),
     mode: modeChoice,
@@ -439,6 +475,7 @@ function saveSettings(opts) {
   if (domainInput) domainInput.value = domains.value;
   sendIpc(payload);
   if (payload.theme) setThemeMode(payload.theme);
+  if (payload.ui_style) applyUiStyle(payload.ui_style);
   if (payload.language) setLanguageSetting(payload.language);
   const saved = $('stSaved');
   if (saved) {

@@ -62,6 +62,27 @@ function saveTheme(mode) {
   }
 })();
 
+/* ---------------- interface style ----------------
+   `S.settings.ui_style` is the source of truth: "apple-glass" (default) or
+   "google-material". The same root attribute drives theme.css and is read by
+   the floating/confirmation windows through their own snapshots. */
+const UI_STYLES = ['apple-glass', 'google-material'];
+let uiStyle = 'apple-glass';
+function normalizeUiStyle(raw) {
+  return raw === 'google-material' ? 'google-material' : 'apple-glass';
+}
+function applyUiStyle(style) {
+  uiStyle = normalizeUiStyle(style);
+  document.documentElement.setAttribute('data-ui-style', uiStyle);
+  try { if (localStorage.getItem('ff-ui-style') !== uiStyle) localStorage.setItem('ff-ui-style', uiStyle); } catch (e) {}
+}
+function setUiStyle(style) { applyUiStyle(style); }
+(function initUiStyle() {
+  let saved = 'apple-glass';
+  try { saved = localStorage.getItem('ff-ui-style') || 'apple-glass'; } catch (e) {}
+  applyUiStyle(normalizeUiStyle(saved));
+})();
+
 function desktopSettings() {
   const s = (S && S.settings) || {};
   return {
@@ -71,6 +92,10 @@ function desktopSettings() {
     auto_hide_result: s.auto_hide_result !== false,
     theme: THEME_MODES.includes(s.theme) ? s.theme : 'system',
     reduced_motion: s.reduced_motion === true,
+    material: (s.material === 'acrylic' || s.material === 'mica' || s.material === 'tint' || s.material === 'solid') ? s.material : 'auto',
+    feedback_mode: (s.feedback_mode === 'quiet' || s.feedback_mode === 'guided') ? s.feedback_mode : 'collaborative',
+    auto_quiet_fullscreen: s.auto_quiet_fullscreen !== false,
+    ui_style: UI_STYLES.includes(s.ui_style) ? s.ui_style : 'apple-glass',
   };
 }
 
@@ -97,6 +122,10 @@ function render() {
     if (ds.theme !== themeMode) setThemeMode(ds.theme);
     else if (themeMode === 'system') applyTheme();
   } else { applyTheme(); }
+  if (S.settings && typeof S.settings.ui_style === 'string') {
+    if (normalizeUiStyle(S.settings.ui_style) !== uiStyle) applyUiStyle(S.settings.ui_style);
+    else applyUiStyle(uiStyle);
+  } else { applyUiStyle(uiStyle); }
   document.body.dataset.reducedMotion = ds.reduced_motion ? 'true' : 'false';
   const st = headerStatus();
   const dot = $('dot');
@@ -133,4 +162,154 @@ function renderWorkspace() {
     if (typeof switchManagerTab === 'function') switchManagerTab(wantTab === 'history' ? 'history' : 'general');
   }
   if (typeof renderManager === 'function') renderManager();
+  renderLiveDock();
+}
+
+/* ---------------- V3 live captions + unified event activity ----------------
+   A compact Manager/Run-view dock rendered above the active pane. Both
+   sections read only additive snapshot fields: `transcripts` (brain Live
+   captions) and the bridge's sanitized `events` tail. Every value is inserted
+   with esc(); only an allowlist of payload fields is ever displayed so a
+   secret that somehow reached the snapshot still never renders. */
+function liveRoleInfo(role) {
+  const r = String(role == null ? '' : role).toLowerCase();
+  if (r.indexOf('user') >= 0 || r.indexOf('you') >= 0 || r === 'me') {
+    return { cls: 'user', label: t('live.roleYou') };
+  }
+  if (r.indexOf('assist') >= 0 || r.indexOf('agent') >= 0 || r.indexOf('aivie') >= 0 || r.indexOf('model') >= 0) {
+    return { cls: 'assistant', label: t('live.roleAssistant') };
+  }
+  return { cls: 'other', label: t('live.roleOther') };
+}
+
+function liveSafeText(v, max) {
+  let s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  if (!s) return '';
+  if (/(^|[\s:="'(])sk-[A-Za-z0-9]/i.test(s) || /\bbearer\s/i.test(s) ||
+      /\bapi[_-]?key\s*[:=]/i.test(s) || /\btoken\s*[:=]/i.test(s) ||
+      /\bsecret\s*[:=]/i.test(s) || /\bpassword\s*[:=]/i.test(s) ||
+      /[A-Za-z]:[\\/]/.test(s) || s.indexOf('\\') >= 0 || s.indexOf('/home/') >= 0 || s.indexOf('/Users/') >= 0) {
+    return '[redacted]';
+  }
+  return s.slice(0, max);
+}
+
+function liveEventPayload(ev) {
+  return ev && ev.payload && typeof ev.payload === 'object' ? ev.payload : {};
+}
+
+function liveEventStatus(ev) {
+  const p = liveEventPayload(ev);
+  for (const k of ['outcome', 'status', 'phase', 'result', 'reason']) {
+    if (!Object.prototype.hasOwnProperty.call(p, k)) continue;
+    const v = p[k];
+    if (typeof v === 'string' || typeof v === 'number') {
+      const s = liveSafeText(v, 32);
+      if (s) return s;
+    }
+  }
+  return '';
+}
+
+function liveEventDetail(ev) {
+  const p = liveEventPayload(ev);
+  for (const k of ['label', 'action', 'text']) {
+    if (!Object.prototype.hasOwnProperty.call(p, k)) continue;
+    const v = p[k];
+    if (typeof v === 'string') {
+      const s = liveSafeText(v, 80);
+      if (s) return s;
+    }
+  }
+  return '';
+}
+
+function liveEventTask(ev) {
+  const id = liveSafeText(ev && ev.task_id != null ? ev.task_id : '', 24);
+  return id ? t('live.task', { id }) : '';
+}
+
+function liveEventAttempt(ev) {
+  const raw = ev && ev.attempt_id != null ? String(ev.attempt_id) : '';
+  if (!raw) return '';
+  const suffix = raw.length > 6 ? raw.slice(-6) : raw;
+  return t('live.attempt', { id: suffix });
+}
+
+function liveTaskActive() {
+  const active = ['planning', 'running', 'waiting', 'needs_approval', 'revising', 'pausing', 'paused',
+    'recovering', 'cancelling', 'updating', 'active', 'queued'];
+  const run = S && S.run && typeof S.run === 'object' ? S.run : null;
+  if (run && active.includes(String(run.phase || '').toLowerCase())) return true;
+  const deskTask = S && S.desktop && S.desktop.task && typeof S.desktop.task === 'object' ? S.desktop.task : null;
+  if (deskTask && active.includes(String(deskTask.phase || '').toLowerCase())) return true;
+  const phase = S && S.session && typeof S.session.phase === 'string' ? S.session.phase : '';
+  return phase === 'busy';
+}
+
+function renderLiveDock() {
+  const dock = $('liveDock');
+  if (!dock || !S) return;
+  const onboard = !S.settings || !S.settings.onboarded;
+  const transcripts = Array.isArray(S.transcripts)
+    ? S.transcripts.filter((x) => x && typeof x === 'object' && String(x.text || '').trim())
+    : [];
+  const events = Array.isArray(S.events) ? S.events.filter((x) => x && typeof x === 'object') : [];
+  if (onboard || (!transcripts.length && !events.length && !liveTaskActive())) {
+    dock.classList.add('hidden');
+    return;
+  }
+  dock.classList.remove('hidden');
+  dock.setAttribute('aria-label', t('live.dock'));
+
+  const tBlock = $('liveTranscript');
+  const tList = $('liveTranscriptList');
+  const tMeta = $('liveTranscriptMeta');
+  if (tBlock && tList) {
+    tBlock.classList.toggle('hidden', !transcripts.length);
+    if (transcripts.length) {
+      const rows = transcripts.slice(-6).map((it) => {
+        const info = liveRoleInfo(it.role);
+        const final = it.is_final === true;
+        const cls = 'live-line ' + info.cls + (final ? ' final' : ' partial');
+        return `<div class="${cls}" data-role="${esc(info.cls)}" data-final="${final ? 'true' : 'false'}">` +
+          `<span class="live-role">${esc(info.label)}</span>` +
+          `<span class="live-text">${esc(liveSafeText(it.text, 400))}</span></div>`;
+      }).join('');
+      tList.innerHTML = rows;
+      if (tMeta) tMeta.textContent = String(transcripts.length);
+    }
+  }
+
+  const aBlock = $('liveActivity');
+  const aList = $('liveActivityList');
+  const aMeta = $('liveActivityMeta');
+  if (aList) {
+    aBlock.classList.remove('hidden');
+    const resyncs = Number.isFinite(Number(S.events_resync_count)) ? Number(S.events_resync_count) : 0;
+    if (aMeta) {
+      aMeta.textContent = events.length
+        ? t('live.eventsCount', { n: events.length }) + (resyncs > 0 ? ' · ' + t('live.resyncCount', { n: resyncs }) : '')
+        : '';
+    }
+    if (!events.length) {
+      aList.innerHTML = `<div class="live-empty">${esc(t('live.activityEmpty'))}</div>`;
+    } else {
+      const rows = events.slice(-24).reverse().map((ev) => {
+        const kind = liveSafeText(ev.kind, 80) || 'event';
+        const status = liveEventStatus(ev);
+        const attempt = liveEventAttempt(ev);
+        const task = liveEventTask(ev);
+        const detail = liveEventDetail(ev);
+        return `<div class="live-event" data-kind="${esc(kind)}">` +
+          `<span class="live-ev-kind">${esc(kind)}</span>` +
+          (status ? `<span class="live-ev-status">${esc(status)}</span>` : '') +
+          (attempt ? `<span class="live-ev-attempt">${esc(attempt)}</span>` : '') +
+          (task ? `<span class="live-ev-task">${esc(task)}</span>` : '') +
+          (detail ? `<span class="live-ev-detail">${esc(detail)}</span>` : '') +
+          `</div>`;
+      }).join('');
+      aList.innerHTML = rows;
+    }
+  }
 }

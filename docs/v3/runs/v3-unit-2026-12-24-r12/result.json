@@ -1,0 +1,32 @@
+{
+  "run_id": "v3-unit-2026-12-24-r12",
+  "date": "2026-12-24",
+  "kind": "parallel-subagent-round-ui-styles-voice-event-ui-browser-multitab-crossprocess-origin-refactor-omniparser-florence",
+  "result": {
+    "aivela_python": "288 passed",
+    "freefall_shared": "162 passed",
+    "rust_freefall_app": "138 passed, 0 failed, 1 ignored",
+    "ui_settings_smoke": "11/11 required + 2/2 optional",
+    "ui_styles_smoke": "18/18 required + 1/2 optional (confirm card skipped)",
+    "voice_events_ui_smoke": "16/16 required",
+    "browser_tests": "15 passed",
+    "browser_multitab_external": "pass (local fixture + public practice-site demo login)",
+    "visual_tests": "43 passed (incl. Florence captioner 25 mocked/unit)",
+    "icon_only_smoke": "blocked at click delivery (detector located icon mark m2 conf 0.349, center 1.1px)",
+    "florence_probe": "pass (real synthetic captions + redaction)",
+    "cross_process_resources": "pass (real two-process)",
+    "parallel_tasks": "origin refactor default-off; production blocked by OpenCode single shared MCP child (probe evidence)",
+    "release_exe_sha256": "f3d4aea2a8f2be66b5d810ebd057e002b9ee4b765127af6a50846ba314784076",
+    "portable_bundle": "rebuilt locally with final UI/V3 code and [browser,visual]"
+  },
+  "evidence": [
+    "docs/v3/runs/v3-ui-styles-2026-12-24/evidence.json",
+    "docs/v3/runs/v3-voice-events-ui-2026-12-24/evidence.json",
+    "docs/v3/runs/v3-browser-multitab-2026-12-24.json",
+    "docs/v3/runs/v3-visual-icon-2026-12-24.json",
+    "docs/v3/runs/v3-florence-captioner-2026-12-24.json",
+    "docs/v3/runs/v3-cross-process-resources-2026-12-24.json",
+    "docs/v3/runs/v3-parallel-tasks-2026-12-24.json",
+    "docs/v3/runs/v3-parallel-tasks-2026-12-24-probe.json"
+  ]
+}

@@ -36,6 +36,14 @@ const IDLE_INTERVAL: Duration = Duration::from_millis(500);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(3);
 /// One status/watch poll's budget.
 const POLL_TIMEOUT: Duration = Duration::from_secs(2);
+/// V3: how many recent unified events are kept for the UI snapshot.
+pub const EVENT_LIST_MAX: usize = 60;
+/// Per-event text bounds (payloads are untrusted data, never rendered as HTML).
+const EVENT_TEXT_MAX: usize = 160;
+const EVENT_ID_MAX: usize = 128;
+const EVENT_PAYLOAD_KEYS_MAX: usize = 16;
+const EVENT_PAYLOAD_DEPTH_MAX: usize = 3;
+const EVENT_PAYLOAD_CHARS_MAX: usize = 1200;
 
 /// A loopback task-control endpoint for exactly one runtime generation.
 /// `Debug` redacts the token so it cannot leak into logs.
@@ -58,6 +66,344 @@ impl std::fmt::Debug for Endpoint {
             .field("generation", &self.generation)
             .finish()
     }
+}
+
+/// Whether a payload key names a secret or a raw local path/machine detail
+/// that must never reach the UI snapshot.
+fn event_secret_key(key: &str) -> bool {
+    let l = key.trim().to_ascii_lowercase();
+    if l.is_empty() {
+        return true;
+    }
+    matches!(
+        l.as_str(),
+        "key"
+            | "keys"
+            | "token"
+            | "tokens"
+            | "secret"
+            | "secrets"
+            | "password"
+            | "passwd"
+            | "pwd"
+            | "authorization"
+            | "auth"
+            | "cookie"
+            | "cookies"
+            | "credential"
+            | "credentials"
+            | "bearer"
+            | "path"
+            | "paths"
+            | "file"
+            | "files"
+            | "filename"
+            | "filepath"
+            | "cwd"
+            | "dir"
+            | "directory"
+            | "argv"
+            | "cmdline"
+            | "command"
+            | "raw_path"
+    ) || l.contains("token")
+        || l.contains("secret")
+        || l.contains("password")
+        || l.contains("passwd")
+        || l.contains("api_key")
+        || l.contains("apikey")
+        || l.contains("credential")
+        || l.contains("authorization")
+        || l.contains("cookie")
+        || l.contains("private_key")
+        || l.ends_with("_path")
+        || l.ends_with("_dir")
+        || l.ends_with("_file")
+}
+
+/// Conservative text check: credentials, bearer tokens and absolute local
+/// paths are replaced with a marker instead of being shown.
+fn sensitive_text(raw: &str) -> bool {
+    let l = raw.to_ascii_lowercase();
+    if l.starts_with("sk-")
+        || l.contains("bearer ")
+        || l.contains("api_key=")
+        || l.contains("apikey=")
+        || l.contains("token=")
+        || l.contains("secret=")
+        || l.contains("password=")
+        || l.contains("authorization:")
+    {
+        return true;
+    }
+    if raw.contains('\\') {
+        return true;
+    }
+    let bytes = raw.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'/' || bytes[2] == b'\\') {
+        return true;
+    }
+    if raw.starts_with('/') && raw.len() > 1 {
+        return true;
+    }
+    if l.contains("/users/") || l.contains("/home/") || l.contains("/tmp/") || l.contains("file://") {
+        return true;
+    }
+    false
+}
+
+fn sanitize_event_text(raw: &str, max: usize) -> String {
+    if sensitive_text(raw) {
+        return "[redacted]".into();
+    }
+    raw.chars().filter(|c| !c.is_control()).take(max).collect()
+}
+
+fn safe_payload_key(key: &str) -> Option<String> {
+    if event_secret_key(key) {
+        return None;
+    }
+    let cleaned: String = key
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .take(40)
+        .collect();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
+fn sanitize_payload_value(value: &Value, depth: usize) -> Value {
+    if depth > EVENT_PAYLOAD_DEPTH_MAX {
+        return Value::Null;
+    }
+    match value {
+        Value::Null | Value::Bool(_) => value.clone(),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                json!(i)
+            } else if let Some(u) = n.as_u64() {
+                json!(u)
+            } else {
+                n.as_f64().filter(|f| f.is_finite()).map(Value::from).unwrap_or(Value::Null)
+            }
+        }
+        Value::String(s) => Value::String(sanitize_event_text(s, EVENT_TEXT_MAX)),
+        Value::Array(items) => {
+            Value::Array(items.iter().take(EVENT_PAYLOAD_KEYS_MAX).map(|v| sanitize_payload_value(v, depth + 1)).collect())
+        }
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map.iter().take(EVENT_PAYLOAD_KEYS_MAX) {
+                let Some(key) = safe_payload_key(k) else { continue };
+                out.insert(key, sanitize_payload_value(v, depth + 1));
+            }
+            Value::Object(out)
+        }
+    }
+}
+
+fn sanitize_payload(value: &Value) -> Value {
+    if !value.is_object() {
+        return json!({});
+    }
+    let clean = sanitize_payload_value(value, 0);
+    if clean.to_string().chars().count() > EVENT_PAYLOAD_CHARS_MAX {
+        json!({"truncated": true})
+    } else {
+        clean
+    }
+}
+
+fn optional_event_id(value: Option<&Value>) -> Result<Value, String> {
+    match value {
+        None | Some(Value::Null) => Ok(Value::Null),
+        Some(Value::String(s)) => {
+            let cleaned = sanitize_event_text(s, EVENT_ID_MAX);
+            Ok(if cleaned.is_empty() { Value::Null } else { Value::String(cleaned) })
+        }
+        Some(_) => Err("bad event identity".into()),
+    }
+}
+
+/// Validate and sanitize one EventStream envelope into the UI-facing shape.
+/// Only the documented, bounded fields survive; anything malformed is an
+/// error so the caller can fail closed instead of showing partial data.
+fn sanitize_event(value: &Value) -> Result<Value, String> {
+    let obj = value.as_object().ok_or("event is not an object")?;
+    if obj.get("schema_version").and_then(Value::as_u64) != Some(1) {
+        return Err("event schema_version is not 1".into());
+    }
+    let seq = obj
+        .get("seq")
+        .and_then(Value::as_u64)
+        .filter(|s| *s > 0)
+        .ok_or("event seq is not a positive integer")?;
+    let kind = obj.get("kind").and_then(Value::as_str).ok_or("event kind is missing")?;
+    if kind.is_empty()
+        || kind.len() > 80
+        || !kind.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err("event kind is malformed".into());
+    }
+    let task_id = optional_event_id(obj.get("task_id"))?;
+    let revision = match obj.get("revision") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v) => Value::Number(v.as_u64().ok_or("event revision is not an unsigned integer")?.into()),
+    };
+    let attempt_id = optional_event_id(obj.get("attempt_id"))?;
+    if matches!(kind, "action.started" | "action.result") && attempt_id.is_null() {
+        return Err("execution event without attempt_id".into());
+    }
+    let payload = match obj.get("payload") {
+        None | Some(Value::Null) => json!({}),
+        Some(v) if v.is_object() => sanitize_payload(v),
+        Some(_) => return Err("event payload is not an object".into()),
+    };
+    Ok(json!({
+        "schema_version": 1,
+        "seq": seq,
+        "kind": kind,
+        "task_id": task_id,
+        "revision": revision,
+        "attempt_id": attempt_id,
+        "payload": payload,
+    }))
+}
+
+fn parse_snapshot(value: &Value) -> Result<(u64, Vec<Value>), String> {
+    let obj = value.as_object().ok_or("events_snapshot: not an object")?;
+    if obj.get("schema_version").and_then(Value::as_u64) != Some(1) {
+        return Err("events_snapshot: bad schema_version".into());
+    }
+    let seq = obj.get("seq").and_then(Value::as_u64).ok_or("events_snapshot: bad seq")?;
+    let first_seq = obj.get("first_seq").and_then(Value::as_u64).ok_or("events_snapshot: bad first_seq")?;
+    if first_seq > seq {
+        return Err("events_snapshot: first_seq beyond seq".into());
+    }
+    let arr = obj.get("events").and_then(Value::as_array).ok_or("events_snapshot: bad events")?;
+    let mut sanitized = Vec::with_capacity(arr.len());
+    let mut prev = 0u64;
+    for ev in arr {
+        let clean = sanitize_event(ev)?;
+        let ev_seq = clean.get("seq").and_then(Value::as_u64).ok_or("events_snapshot: bad event seq")?;
+        if ev_seq > seq {
+            return Err("events_snapshot: event beyond stream seq".into());
+        }
+        if prev == 0 {
+            if ev_seq < first_seq {
+                return Err("events_snapshot: event older than first_seq".into());
+            }
+        } else if ev_seq != prev.saturating_add(1) {
+            return Err("events_snapshot: out-of-order events".into());
+        }
+        prev = ev_seq;
+        sanitized.push(clean);
+    }
+    if sanitized.len() > EVENT_LIST_MAX {
+        let drain = sanitized.len() - EVENT_LIST_MAX;
+        sanitized.drain(..drain);
+    }
+    Ok((seq, sanitized))
+}
+
+/// The bridge's cursor over the unified EventStream. It is pure: responses
+/// are validated before any local state changes, so malformed or stale data
+/// can never leave stale events on screen.
+#[derive(Default)]
+struct EventStreamClient {
+    events: Vec<Value>,
+    seq: u64,
+    resync_count: u64,
+    ready: bool,
+}
+
+impl EventStreamClient {
+    fn reset(&mut self) {
+        *self = EventStreamClient::default();
+    }
+
+    /// Drop the visible events and require a fresh snapshot next poll.
+    fn clear(&mut self) {
+        self.events.clear();
+        self.seq = 0;
+        self.ready = false;
+    }
+
+    fn apply_snapshot(&mut self, value: &Value) -> Result<(), String> {
+        let (seq, events) = parse_snapshot(value)?;
+        self.events = events;
+        self.seq = seq;
+        self.ready = true;
+        Ok(())
+    }
+
+    /// Apply one `events_since` answer. Returns true when the stream asked
+    /// for a resync and the local list was replaced from its snapshot.
+    fn apply_delta(&mut self, value: &Value) -> Result<bool, String> {
+        let obj = value.as_object().ok_or("events_since: not an object")?;
+        if obj.get("schema_version").and_then(Value::as_u64) != Some(1) {
+            return Err("events_since: bad schema_version".into());
+        }
+        if let Some(from) = obj.get("from_seq") {
+            let from = from.as_u64().ok_or("events_since: bad from_seq")?;
+            if from != self.seq {
+                return Err("events_since: from_seq does not match the cursor".into());
+            }
+        }
+        let resync = obj
+            .get("resync_required")
+            .and_then(Value::as_bool)
+            .ok_or("events_since: bad resync_required")?;
+        if resync {
+            let snap = obj.get("snapshot").ok_or("events_since: resync without snapshot")?;
+            let (seq, events) = parse_snapshot(snap)?;
+            self.events = events;
+            self.seq = seq;
+            self.resync_count = self.resync_count.saturating_add(1);
+            self.ready = true;
+            return Ok(true);
+        }
+        let resp_seq = obj.get("seq").and_then(Value::as_u64).ok_or("events_since: bad seq")?;
+        if resp_seq < self.seq {
+            return Err("events_since: stale stream seq".into());
+        }
+        let arr = obj.get("events").and_then(Value::as_array).ok_or("events_since: bad events")?;
+        if arr.is_empty() {
+            if resp_seq != self.seq {
+                return Err("events_since: newer seq without events".into());
+            }
+            return Ok(false);
+        }
+        let mut prev = self.seq;
+        let mut clean_events = Vec::with_capacity(arr.len());
+        for ev in arr {
+            let clean = sanitize_event(ev)?;
+            let ev_seq = clean.get("seq").and_then(Value::as_u64).ok_or("events_since: bad event seq")?;
+            if ev_seq != prev.saturating_add(1) {
+                return Err("events_since: out-of-order event seq".into());
+            }
+            prev = ev_seq;
+            clean_events.push(clean);
+        }
+        if prev > resp_seq {
+            return Err("events_since: event newer than stream seq".into());
+        }
+        self.seq = prev;
+        self.events.extend(clean_events);
+        if self.events.len() > EVENT_LIST_MAX {
+            let drain = self.events.len() - EVENT_LIST_MAX;
+            self.events.drain(..drain);
+        }
+        Ok(false)
+    }
+}
+
+fn push_events(session_tx: &Sender<UiCommand>, client: &EventStreamClient) {
+    let _ = session_tx.send(UiCommand::PublishEvents {
+        events: client.events.clone(),
+        seq: client.seq,
+        resync_count: client.resync_count,
+    });
 }
 
 /// Session worker -> bridge: a validated runtime endpoint became ready, or
@@ -484,6 +830,7 @@ impl Bridge {
                     let mut last_pres_generation: u64 = 0;
                     let mut failed = false;
                     let mut active = false;
+                    let mut events_client = EventStreamClient::default();
                     let mut next_poll = Instant::now();
 
                     let publish_failure = |session_tx: &Sender<UiCommand>,
@@ -534,6 +881,11 @@ impl Bridge {
                                     last_pres_generation = 0;
                                     failed = false;
                                     active = false;
+                                    // A new runtime generation starts a fresh
+                                    // event cursor: the old stream's events
+                                    // must not leak into the new one.
+                                    events_client.reset();
+                                    push_events(&session_tx, &events_client);
                                     next_poll = Instant::now();
                                 }
                             }
@@ -560,6 +912,8 @@ impl Bridge {
                                     last_watch_seq = 0;
                                     active = false;
                                     failed = false;
+                                    events_client.reset();
+                                    push_events(&session_tx, &events_client);
                                     publish_failure(&session_tx, &mut last_annotation, last_pres_generation);
                                     // Worker clears its own external_task on
                                     // runtime.stopped as well; a duplicate
@@ -718,6 +1072,43 @@ impl Bridge {
                                         }
                                     }
                                 }
+
+                                // V3 unified EventStream: the first poll after
+                                // endpoint ready takes a snapshot; every later
+                                // poll advances from the cursor. Malformed or
+                                // out-of-order answers clear the visible list
+                                // and force a fresh snapshot next poll (fail
+                                // closed: no stale events shown).
+                                let since = events_client.seq;
+                                let snapshot_next = !events_client.ready;
+                                let fetched = if snapshot_next {
+                                    call(&ep, "events_snapshot", json!({}), POLL_TIMEOUT)
+                                } else {
+                                    call(&ep, "events_since", json!({"since": since}), POLL_TIMEOUT)
+                                };
+                                let current = shared.lock().ok().and_then(|g| g.endpoint.clone());
+                                if current.as_ref().map(|e| e.generation) == Some(ep.generation) {
+                                    let applied = match fetched {
+                                        Ok(value) => {
+                                            if snapshot_next {
+                                                events_client.apply_snapshot(&value)
+                                            } else {
+                                                events_client.apply_delta(&value).map(|_| ())
+                                            }
+                                        }
+                                        Err(e) => Err(e),
+                                    };
+                                    match applied {
+                                        Ok(()) => push_events(&session_tx, &events_client),
+                                        Err(e) => {
+                                            if let Ok(mut slot) = last_error.lock() {
+                                                *slot = Some(e);
+                                            }
+                                            events_client.clear();
+                                            push_events(&session_tx, &events_client);
+                                        }
+                                    }
+                                }
                             }
                             Err(e) => {
                                 if let Ok(mut slot) = last_error.lock() {
@@ -729,6 +1120,8 @@ impl Bridge {
                                     last_caps = Some(Capabilities::NONE);
                                     last_task_key = None;
                                     active = false;
+                                    events_client.clear();
+                                    push_events(&session_tx, &events_client);
                                     publish_failure(&session_tx, &mut last_annotation, last_pres_generation);
                                 }
                             }
@@ -862,5 +1255,518 @@ mod tests {
         assert_eq!(cmd["label"], "可能有问题");
         assert_eq!(cmd["category"], "annotation");
         assert_eq!(presentation_overlay_command("unknown.kind", &ann), None);
+    }
+
+    // ---------------------------------------------------------------- V3 events
+    use std::collections::VecDeque;
+    use std::net::{TcpListener, TcpStream};
+    use std::thread;
+
+    struct FakeShared {
+        snapshot: String,
+        since: VecDeque<String>,
+        snapshot_calls: usize,
+        since_seen: Vec<u64>,
+    }
+
+    struct FakeServer {
+        port: u16,
+        shared: Arc<Mutex<FakeShared>>,
+        stop: Arc<AtomicBool>,
+        join: Option<thread::JoinHandle<()>>,
+    }
+
+    fn ok_line(value: Value) -> String {
+        json!({"ok": true, "value": value}).to_string()
+    }
+
+    fn env(seq: u64, kind: &str, task_id: Value, revision: Value, attempt_id: Value, payload: Value) -> Value {
+        json!({
+            "schema_version": 1,
+            "event_id": format!("evt_{seq}"),
+            "seq": seq,
+            "session_id": "s_1",
+            "task_id": task_id,
+            "revision": revision,
+            "attempt_id": attempt_id,
+            "monotonic_ms": 1000.0 + seq as f64,
+            "utc_ms": 2000.0 + seq as f64,
+            "kind": kind,
+            "payload": payload,
+        })
+    }
+
+    fn snapshot(seq: u64, first_seq: u64, events: Vec<Value>) -> Value {
+        json!({
+            "schema_version": 1,
+            "session_id": "s_1",
+            "seq": seq,
+            "first_seq": first_seq,
+            "events": events,
+        })
+    }
+
+    fn handle_fake_conn(mut stream: TcpStream, shared: &Arc<Mutex<FakeShared>>) {
+        stream.set_read_timeout(Some(Duration::from_millis(800))).ok();
+        let mut reader = BufReader::new(match stream.try_clone() {
+            Ok(s) => s,
+            Err(_) => return,
+        });
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
+            return;
+        }
+        let Ok(req) = serde_json::from_str::<Value>(line.trim()) else { return };
+        let op = req.get("op").and_then(Value::as_str).unwrap_or("");
+        let response = match op {
+            "status" => ok_line(json!({
+                "seq": 1,
+                "capabilities": {"pause": true, "resume": true, "revise": true, "cancel": true, "target_tracking": false},
+                "task": null,
+                "steps": [],
+            })),
+            "watch" => ok_line(json!({"seq": 0, "events": []})),
+            "events_snapshot" => {
+                let mut s = shared.lock().unwrap();
+                s.snapshot_calls += 1;
+                s.snapshot.clone()
+            }
+            "events_since" => {
+                let since = req.get("since").and_then(Value::as_u64).unwrap_or(u64::MAX);
+                let mut s = shared.lock().unwrap();
+                s.since_seen.push(since);
+                s.since.pop_front().unwrap_or_else(|| {
+                    ok_line(json!({
+                        "schema_version": 1,
+                        "session_id": "s_1",
+                        "from_seq": since,
+                        "seq": since,
+                        "events": [],
+                        "resync_required": false,
+                    }))
+                })
+            }
+            _ => json!({"ok": false, "kind": "invalid", "error": "unknown op"}).to_string(),
+        };
+        let _ = stream.write_all(response.as_bytes());
+        let _ = stream.write_all(b"\n");
+        let _ = stream.flush();
+    }
+
+    impl FakeServer {
+        fn start(snapshot_value: Value) -> FakeServer {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("fake control entry bind");
+            listener.set_nonblocking(true).expect("fake control entry nonblocking");
+            let port = listener.local_addr().unwrap().port();
+            let shared = Arc::new(Mutex::new(FakeShared {
+                snapshot: ok_line(snapshot_value),
+                since: VecDeque::new(),
+                snapshot_calls: 0,
+                since_seen: Vec::new(),
+            }));
+            let stop = Arc::new(AtomicBool::new(false));
+            let st = Arc::clone(&shared);
+            let sp = Arc::clone(&stop);
+            let join = thread::spawn(move || {
+                while !sp.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _)) => handle_fake_conn(stream, &st),
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+            FakeServer {
+                port,
+                shared,
+                stop,
+                join: Some(join),
+            }
+        }
+
+        fn endpoint(&self, generation: u64) -> Endpoint {
+            Endpoint {
+                host: "127.0.0.1".into(),
+                port: self.port,
+                token: "t".repeat(32),
+                origin: "s_1".into(),
+                generation,
+            }
+        }
+
+        fn set_snapshot(&self, value: Value) {
+            self.shared.lock().unwrap().snapshot = ok_line(value);
+        }
+
+        fn set_snapshot_raw(&self, raw: String) {
+            self.shared.lock().unwrap().snapshot = raw;
+        }
+
+        fn push_since(&self, value: Value) {
+            self.shared.lock().unwrap().since.push_back(ok_line(value));
+        }
+
+        fn push_since_raw(&self, raw: String) {
+            self.shared.lock().unwrap().since.push_back(raw);
+        }
+
+        fn since_seen(&self) -> Vec<u64> {
+            self.shared.lock().unwrap().since_seen.clone()
+        }
+
+        fn snapshot_calls(&self) -> usize {
+            self.shared.lock().unwrap().snapshot_calls
+        }
+    }
+
+    impl Drop for FakeServer {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Relaxed);
+            if let Some(j) = self.join.take() {
+                let _ = j.join();
+            }
+        }
+    }
+
+    fn recv_events(
+        rx: &Receiver<UiCommand>,
+        timeout: Duration,
+        pred: impl Fn(&[Value], u64, u64) -> bool,
+    ) -> Option<(Vec<Value>, u64, u64)> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            match rx.recv_timeout(left.min(Duration::from_millis(50))) {
+                Ok(UiCommand::PublishEvents {
+                    events,
+                    seq,
+                    resync_count,
+                }) if pred(&events, seq, resync_count) => return Some((events, seq, resync_count)),
+                Ok(_) => continue,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+    }
+
+    fn wait_for_snapshot_calls(server: &FakeServer, at_least: usize, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if server.snapshot_calls() >= at_least {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn event_sanitizer_drops_secrets_keys_and_raw_paths() {
+        let raw = env(
+            7,
+            "action.result",
+            json!("t1"),
+            json!(2),
+            json!("attempt-1234567890ab"),
+            json!({
+                "outcome": "verified",
+                "label": "Click Save",
+                "token": "sk-live-secret",
+                "api_key": "another-secret",
+                "password": "hunter2",
+                "file": "C:\\Users\\alice\\secret.txt",
+                "note": "saved to C:\\Users\\alice\\Desktop\\x.txt",
+                "nested": {"authorization": "Bearer abc", "ok": true, "secret_value": "shh"},
+            }),
+        );
+        let clean = sanitize_event(&raw).unwrap();
+        assert_eq!(clean["schema_version"], 1);
+        assert_eq!(clean["seq"], 7);
+        assert_eq!(clean["kind"], "action.result");
+        assert_eq!(clean["task_id"], "t1");
+        assert_eq!(clean["revision"], 2);
+        assert_eq!(clean["attempt_id"], "attempt-1234567890ab");
+        let payload = clean["payload"].as_object().unwrap();
+        assert_eq!(payload.get("outcome"), Some(&json!("verified")));
+        assert_eq!(payload.get("label"), Some(&json!("Click Save")));
+        for forbidden in ["token", "api_key", "password", "file", "secret_value"] {
+            assert!(!payload.contains_key(forbidden), "secret key {forbidden} leaked: {payload:?}");
+        }
+        assert_eq!(payload.get("note"), Some(&json!("[redacted]")));
+        assert!(payload["nested"].get("authorization").is_none());
+        assert_eq!(payload["nested"]["ok"], json!(true));
+        let text = clean.to_string();
+        assert!(!text.contains("secret.txt") && !text.contains("sk-live") && !text.contains("hunter2"));
+        // Execution events need an attempt identity; malformed envelopes fail.
+        let mut no_attempt = raw.clone();
+        no_attempt["attempt_id"] = Value::Null;
+        assert!(sanitize_event(&no_attempt).is_err());
+        let mut bad_schema = raw.clone();
+        bad_schema["schema_version"] = json!(2);
+        assert!(sanitize_event(&bad_schema).is_err());
+        let mut bad_kind = raw;
+        bad_kind["kind"] = json!("action started / nope");
+        assert!(sanitize_event(&bad_kind).is_err());
+    }
+
+    #[test]
+    fn bridge_events_snapshot_delta_resync_and_endpoint_replacement() {
+        let server_a = FakeServer::start(snapshot(
+            2,
+            1,
+            vec![
+                env(
+                    1,
+                    "task.updated",
+                    json!("t1"),
+                    json!(1),
+                    Value::Null,
+                    json!({"phase": "running", "token": "sk-hidden-token", "api_key": "hidden-key",
+                           "file": "C:\\Users\\me\\private.txt", "label": "Start task"}),
+                ),
+                env(
+                    2,
+                    "action.started",
+                    json!("t1"),
+                    json!(1),
+                    json!("attempt-abcdef123456"),
+                    json!({"action_id": "a1", "action": "click", "label": "Click Save", "path": "/home/me/x"}),
+                ),
+            ],
+        ));
+        let (session_tx, session_rx) = std::sync::mpsc::channel();
+        let (_control_tx, control_rx) = std::sync::mpsc::channel::<ControlRequest>();
+        let (runtime_tx, runtime_rx) = std::sync::mpsc::channel();
+        let bridge = Bridge::start(session_tx, control_rx, runtime_rx).unwrap();
+        runtime_tx.send(BridgeUpdate::Ready(server_a.endpoint(1))).unwrap();
+
+        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 2
+        })
+        .expect("snapshot applied");
+        assert_eq!((events.len(), seq, resyncs), (2, 2, 0));
+        assert_eq!(events[0]["kind"], "task.updated");
+        assert_eq!(events[1]["kind"], "action.started");
+        assert_eq!(events[1]["attempt_id"], "attempt-abcdef123456");
+        let text = Value::Array(events.clone()).to_string();
+        assert!(!text.contains("sk-hidden-token"), "{text}");
+        assert!(!text.contains("hidden-key"), "{text}");
+        assert!(!text.contains("private.txt"), "{text}");
+        assert!(!text.contains("/home/me/x"), "{text}");
+        assert_eq!(events[0]["payload"]["label"], "Start task");
+
+        // Delta from cursor 2.
+        server_a.push_since(json!({
+            "schema_version": 1,
+            "session_id": "s_1",
+            "from_seq": 2,
+            "seq": 4,
+            "events": [
+                env(3, "entity.updated", json!("t1"), json!(1), Value::Null, json!({"entity_id": "e1"})),
+                env(4, "control.revoked", json!("t1"), json!(2), Value::Null, json!({"reason": "user"})),
+            ],
+            "resync_required": false,
+        }));
+        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 4 && e.len() == 4
+        })
+        .expect("delta applied");
+        assert_eq!((events.len(), seq, resyncs), (4, 4, 0));
+        assert_eq!(events[2]["kind"], "entity.updated");
+        assert_eq!(events[3]["kind"], "control.revoked");
+        assert!(server_a.since_seen().contains(&2), "since carried the cursor: {:?}", server_a.since_seen());
+
+        // A gap answer asks for a resync; the list is replaced from snapshot.
+        server_a.push_since(json!({
+            "schema_version": 1,
+            "session_id": "s_1",
+            "from_seq": 4,
+            "seq": 6,
+            "events": [],
+            "resync_required": true,
+            "snapshot": snapshot(6, 6, vec![env(
+                6,
+                "speech.final",
+                json!("t1"),
+                json!(2),
+                Value::Null,
+                json!({"text": "Hello there", "interrupted": false}),
+            )]),
+        }));
+        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, r| {
+            s == 6 && r == 1 && e.len() == 1
+        })
+        .expect("resync replaced the list");
+        assert_eq!((events.len(), seq, resyncs), (1, 6, 1));
+        assert_eq!(events[0]["kind"], "speech.final");
+        assert_eq!(events[0]["payload"]["text"], "Hello there");
+        assert!(server_a.since_seen().contains(&4));
+
+        // A new endpoint generation starts a fresh event list and cursor.
+        let server_b = FakeServer::start(snapshot(
+            1,
+            1,
+            vec![env(1, "speech.partial", Value::Null, Value::Null, Value::Null, json!({"text": "Hi"}))],
+        ));
+        runtime_tx.send(BridgeUpdate::Ready(server_b.endpoint(2))).unwrap();
+        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, r| {
+            s == 1 && r == 0 && e.len() == 1
+        })
+        .expect("new generation snapshot");
+        assert_eq!(events[0]["kind"], "speech.partial");
+        assert_eq!((seq, resyncs), (1, 0));
+        assert!(wait_for_snapshot_calls(&server_b, 1, Duration::from_secs(3)));
+        // The old generation's cursor (6) was never sent to the new endpoint.
+        assert!(
+            server_b.since_seen().iter().all(|&s| s <= 1),
+            "old cursor leaked into the new generation: {:?}",
+            server_b.since_seen()
+        );
+        bridge.stop();
+        drop(runtime_tx);
+    }
+
+    #[test]
+    fn bridge_events_fail_closed_on_malformed_and_out_of_order_answers() {
+        let server = FakeServer::start(snapshot(
+            1,
+            1,
+            vec![env(1, "task.updated", json!("t1"), json!(1), Value::Null, json!({"phase": "running"}))],
+        ));
+        let (session_tx, session_rx) = std::sync::mpsc::channel();
+        let (_control_tx, control_rx) = std::sync::mpsc::channel::<ControlRequest>();
+        let (runtime_tx, runtime_rx) = std::sync::mpsc::channel();
+        let bridge = Bridge::start(session_tx, control_rx, runtime_rx).unwrap();
+        runtime_tx.send(BridgeUpdate::Ready(server.endpoint(1))).unwrap();
+        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 1
+        })
+        .expect("initial snapshot");
+        assert_eq!((events.len(), seq, resyncs), (1, 1, 0));
+
+        // 1. Undecodable response: clear the list, never keep stale events.
+        server.set_snapshot(snapshot(
+            2,
+            2,
+            vec![env(2, "task.updated", json!("t1"), json!(2), Value::Null, json!({"phase": "running"}))],
+        ));
+        server.push_since_raw("this is not json".into());
+        recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
+            .expect("malformed delta clears the list");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 2
+        })
+        .expect("snapshot recovers after malformed delta");
+        assert_eq!((events.len(), seq), (1, 2));
+        assert_eq!(events[0]["seq"], 2);
+
+        // 2. Malformed snapshot (out-of-order events) plus an out-of-order
+        // delta: fail closed, stay empty, then recover from a valid snapshot.
+        server.set_snapshot(snapshot(
+            2,
+            1,
+            vec![
+                env(2, "task.updated", json!("t1"), json!(2), Value::Null, json!({})),
+                env(1, "task.updated", json!("t1"), json!(1), Value::Null, json!({})),
+            ],
+        ));
+        server.push_since(json!({
+            "schema_version": 1,
+            "from_seq": 2,
+            "seq": 4,
+            "events": [env(4, "task.updated", json!("t1"), json!(4), Value::Null, json!({}))],
+            "resync_required": false,
+        }));
+        recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
+            .expect("gap delta clears the list");
+        let before = server.snapshot_calls();
+        assert!(wait_for_snapshot_calls(&server, before + 1, Duration::from_secs(3)));
+        // The malformed snapshot failed closed too (still empty). Give the
+        // next poll a valid snapshot to recover from.
+        server.set_snapshot(snapshot(
+            4,
+            4,
+            vec![env(4, "task.updated", json!("t1"), json!(4), Value::Null, json!({}))],
+        ));
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 4 && e[0]["seq"] == 4
+        })
+        .expect("recovery snapshot after malformed snapshot");
+        assert_eq!((events.len(), seq), (1, 4));
+
+        // 3. Out-of-order delta (skips seq 5) clears the list and resyncs.
+        server.set_snapshot(snapshot(
+            5,
+            5,
+            vec![env(5, "control.revoked", json!("t1"), json!(5), Value::Null, json!({}))],
+        ));
+        server.push_since(json!({
+            "schema_version": 1,
+            "from_seq": 4,
+            "seq": 6,
+            "events": [env(6, "control.revoked", json!("t1"), json!(6), Value::Null, json!({}))],
+            "resync_required": false,
+        }));
+        recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
+            .expect("out-of-order delta clears the list");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 5
+        })
+        .expect("recovery snapshot after out-of-order delta");
+        assert_eq!((events.len(), seq), (1, 5));
+
+        // 4. A malformed envelope (execution event without an attempt
+        // identity) also fails closed.
+        server.set_snapshot(snapshot(
+            6,
+            6,
+            vec![env(6, "action.result", json!("t1"), json!(6), json!("attempt-1"), json!({"outcome": "verified"}))],
+        ));
+        server.push_since(json!({
+            "schema_version": 1,
+            "from_seq": 5,
+            "seq": 6,
+            "events": [env(6, "action.started", json!("t1"), json!(6), Value::Null, json!({"action": "click"}))],
+            "resync_required": false,
+        }));
+        recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
+            .expect("malformed envelope clears the list");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 6
+        })
+        .expect("recovery snapshot after malformed envelope");
+        assert_eq!(events[0]["kind"], "action.result");
+        assert_eq!(seq, 6);
+
+        // 5. A resync flag without its snapshot is malformed too; the bridge
+        // still recovers with a fresh snapshot on the next poll.
+        server.set_snapshot(snapshot(
+            7,
+            7,
+            vec![env(7, "speech.final", Value::Null, Value::Null, Value::Null, json!({"text": "Done"}))],
+        ));
+        server.push_since(json!({
+            "schema_version": 1,
+            "from_seq": 6,
+            "seq": 7,
+            "events": [],
+            "resync_required": true,
+        }));
+        recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
+            .expect("resync without snapshot clears the list");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
+            !e.is_empty() && s == 7
+        })
+        .expect("recovers after malformed resync");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["kind"], "speech.final");
+        assert_eq!(seq, 7);
+        bridge.stop();
+        drop(runtime_tx);
     }
 }

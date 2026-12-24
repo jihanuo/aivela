@@ -1,0 +1,58 @@
+{
+  "run_id": "v3-parallel-tasks-2026-12-24",
+  "date": "2026-12-24",
+  "kind": "parallel-task-origin-refactor-blocker-report-and-default-off-queue-gate",
+  "result": {
+    "required_pytest_subset": "88 passed",
+    "new_refactor_tests": "12 passed (included in the 88; tests/aivela/test_v3_parallel_tasks_refactor.py)",
+    "related_task_mcp_production_tests": "139 passed",
+    "real_opencode_probe": "completed: OpenCode 1.19.6 loopback server, 2 sessions, 1 shared fake MCP child, no model/network"
+  },
+  "decision": {
+    "parallel_execution_implemented": false,
+    "reason": "Unsafe attribution with existing OpenCode 1.19.6 integration: one MCP child per OpenCode server serves all sessions and tools/call carries no OpenCode session id, so TaskControl cannot disambiguate two same-origin tasks without trusting model-supplied data.",
+    "delivered": [
+      "Safe per-task-origin/task-session primitives in tasks/actions.py (make_task_origin/split_task_origin, scoped ActiveWriteBindings with per-task isolation and no bare-origin fallback).",
+      "Opt-in (default off) TaskController per_task_origins: unguessable token per started task, same scoped origin kept across pause/update/confirm/resume, per-task freeze/release; default mode still refuses a second start before submit with OriginBusy.",
+      "Opt-in (default off) TaskControlServer allow_task_origins: authenticates only exact expected_session or expected_session + '#task:' + validated token; both legacy act and structured desktop ops resolve the exact scoped binding; bare origin resolves no scoped binding; model-supplied task_id/revision remain ignored.",
+      "Production AIVELA_PARALLEL_TASKS switch parsed with default OFF and honest prerequisite-gated plan (max_active 2 only when delivery + controller + entry support all exist; otherwise serialized at max_active 1).",
+      "Bounded FIFO queue mechanics refactored for capacity 1..2 and max 4 queued: start next when any active task finishes and capacity is available; stop clears queue as before.",
+      "Tests with fake backend/driver/controller covering default serialized behavior, two-task isolation under scoped origins, update/confirm rebind, model-id non-authorization, structured gateway context/freeze per task, and queue capacity/FIFO/bound."
+    ]
+  },
+  "blocker": {
+    "probe_evidence": "docs/v3/runs/v3-parallel-tasks-2026-12-24-probe.json",
+    "probe_script": "scripts/acceptance/v3_parallel_origin_probe.py",
+    "facts": [
+      "OpenCode 1.19.6 binary (D:/tools/opencode-1.19.6/opencode.exe, sha256 9a735720499bfaed8fc62db6f45123aebff929f33af885038068e8068da51cf5) embeds client.callTool({name,arguments}) with no session id parameter.",
+      "A real isolated OpenCode 1.19.6 loopback server created two sessions (ses_...) while exactly one MCP child process started and reported connected (/mcp); MCP traffic was initialize/notifications/tools/list.",
+      "OpenCodeServer passes --pure (server.py, not in the owned set); the binary documents --pure as 'run without external plugins', so the only would-be hook to inject a signed OpenCode session id into MCP args (tool.execute.before) is unavailable.",
+      "MCP server env/config is static per OpenCode process, read once at boot; there is no per-session MCP origin environment.",
+      "Separate OpenCode server/runtime per task would require bootstrap.py/runtime/UI changes and separate ComputerUseGateway instances would no longer share one ResourceScheduler/machine lease, breaking same-resource serialization."
+    ],
+    "not_changed_owned_boundary": [
+      "src/aivela/integration/bootstrap.py constructs TaskController/TaskControlServer with new features default off; enabling them requires a future bootstrap change once a safe per-task MCP origin transport exists.",
+      "src/aivela/integration/selflock.py TaskRuntime.active_writer remains a single task id and the desktop writer lock is global; per-task pause waiting semantics for truly concurrent legacy act writes need a follow-up there.",
+      "Rust/UI were not touched; runtime.ready control origin remains the single Brain session id."
+    ]
+  },
+  "files_changed": [
+    "src/aivela/tasks/actions.py",
+    "src/aivela/tasks/controller.py",
+    "src/aivela/integration/task_control.py",
+    "src/aivela/integration/production.py"
+  ],
+  "files_created": [
+    "tests/aivela/test_v3_parallel_tasks_refactor.py",
+    "scripts/acceptance/v3_parallel_origin_probe.py",
+    "docs/v3/runs/v3-parallel-tasks-2026-12-24-probe.json",
+    "docs/v3/runs/v3-parallel-tasks-2026-12-24.json"
+  ],
+  "honest_limitations": [
+    "Production still runs at most one active task: AIVELA_PARALLEL_TASKS alone does not enable parallel execution because no trusted per-task MCP origin delivery exists.",
+    "No two real concurrent OpenCode tasks or model-driven tool calls were run; tests use fake backends/driver/controller and the probe uses a fake MCP child with no model.",
+    "The queue gate supports a future per_task_origin_delivery callable in slot.holder; no production code sets it yet, so the parallel path is exercised only by unit tests with a fake delivery.",
+    "Same-resource write serialization/physical-input exclusivity remains provided by the existing gateway ResourceScheduler tests; no new live two-task gateway conflict run was added because production parallel routing is not active.",
+    "No git commit/push was performed."
+  ]
+}

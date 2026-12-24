@@ -678,6 +678,8 @@ async def bootstrap(
                 visual_authorized=visual_authorized,
                 parallel_scheduling=os.environ.get("AIVELA_PARALLEL_SCHEDULING", "").strip().lower()
                 in ("1", "true", "yes", "on"),
+                cross_process_resources=os.environ.get("AIVELA_CROSS_PROCESS_RESOURCES", "").strip().lower()
+                in ("1", "true", "yes", "on"),
             )
             await gateway.start()
             gateway.start_refresh()
