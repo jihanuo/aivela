@@ -188,3 +188,9 @@ Constructor: `ComputerUseGateway(..., scheduler: ResourceScheduler | None = None
 Derived resources (trusted target only): `act` → `derive_action_resources(action, window_id=model_id, app=state.app_name, physical=True)` (window read+write, document write if resolved, `physical:input` write for invoke/click/press_key/hotkey/scroll/drag/type_text); `browser_open` → `browser:managed` write; `office_act` → `office:<app>` write plus `document:<normalized path>` write for `save_as`; `visual_act` → `window:<model_id>` write plus `physical:input` write. ResourceScheduler lease ids are assigned before reservation and released by id.
 
 Bootstrap passes `parallel_scheduling` from `AIVELA_PARALLEL_SCHEDULING=1|true|yes|on` (default False); the production queue remains serialized in this preview.
+
+## 27. Desktop settings → brain environment (V3 controls)
+
+Settings JSON / `save_settings` keys: `visual_fallback` (bool, default false), `browser_authorized_domains` (comma-separated exact hostnames; lower-cased/deduplicated; empty = loopback-only; wildcard/scheme/port/whitespace rejected by `normalize_browser_domains`), `parallel_scheduling` (bool, default false). `settings_for_ui` and the `brain` status snapshot include all three. Changing any of them marks the brain configuration changed so the app restarts the brain.
+
+Environment passed by the desktop app to the Python brain: `AIVELA_VISUAL_FALLBACK=1|0`, `AIVELA_BROWSER_AUTHORIZED_DOMAINS=<normalized list, possibly empty>` (always present), `AIVELA_PARALLEL_SCHEDULING=1|0`. Python `browser_policy_from_config` precedence: `AIVELA_BROWSER_POLICY_FILE` → `AIVELA_BROWSER_AUTHORIZED_DOMAINS` (present key, even empty, overrides data-dir file) → `<data_dir>/browser-policy.json` → default loopback policy. Bootstrap reads `AIVELA_VISUAL_FALLBACK` (creates local RapidOCR VisualFallback when enabled) and `AIVELA_PARALLEL_SCHEDULING` (gateway `parallel_scheduling`).

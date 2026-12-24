@@ -208,6 +208,11 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
     cmd.env("FREEFALL_OPENCODE_BIN", settings.opencode_bin.trim());
     cmd.env("FREEFALL_DESKTOP_STATE", if settings.desktop_state { "1" } else { "0" });
     cmd.env("FREEFALL_TASK_CONTROL", if settings.task_control { "1" } else { "0" });
+    // V3: explicit visual opt-in, managed-browser domain allowlist and the
+    // experimental gateway scheduling switch reach the Python runtime here.
+    cmd.env("AIVELA_VISUAL_FALLBACK", if settings.visual_fallback { "1" } else { "0" });
+    cmd.env("AIVELA_BROWSER_AUTHORIZED_DOMAINS", settings.browser_authorized_domains.trim());
+    cmd.env("AIVELA_PARALLEL_SCHEDULING", if settings.parallel_scheduling { "1" } else { "0" });
     // Keep the brain's SQLite store and notes inside Aivela's own folder.
     cmd.env("FREEFALL_DATA_DIR", brain_data_dir());
     // R1: load the Aivela production runtime hook. The public brain only
@@ -239,6 +244,9 @@ mod tests {
             backend: "native".into(),
             desktop_state: false,
             task_control: false,
+            visual_fallback: true,
+            browser_authorized_domains: "example.com,docs.example.org".into(),
+            parallel_scheduling: true,
             provider: "openai".into(),
             model: "gpt-6-luna".into(),
             stt: "openai:gpt-4o-mini-transcribe".into(),
@@ -290,6 +298,14 @@ mod tests {
                 .any(|(k, v)| k == "FREEFALL_RUNTIME_HOOK"
                     && v.as_deref() == Some("aivela.integration.production:hook"))
         );
+        // V3 controls reach the brain through the same environment channel.
+        assert!(envs.iter().any(|(k, v)| k == "AIVELA_VISUAL_FALLBACK" && v.as_deref() == Some("1")));
+        assert!(
+            envs.iter()
+                .any(|(k, v)| k == "AIVELA_BROWSER_AUTHORIZED_DOMAINS"
+                    && v.as_deref() == Some("example.com,docs.example.org"))
+        );
+        assert!(envs.iter().any(|(k, v)| k == "AIVELA_PARALLEL_SCHEDULING" && v.as_deref() == Some("1")));
     }
 
     #[test]

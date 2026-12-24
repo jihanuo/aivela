@@ -252,6 +252,10 @@ function advancedPaneHtml(s, ds) {
       <div class="setting-field" style="width:280px"><input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false"></div></div>
     ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state !== false)}
     ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control !== false)}
+    ${switchRow('stVisualFallback', t('set.visualFallback'), t('set.visualFallbackDesc'), s.visual_fallback === true)}
+    <div class="setting-row"><div class="copy"><b>${esc(t('set.browserDomains'))}</b><small>${esc(t('set.browserDomainsDesc'))}</small></div>
+      <div class="setting-field" style="width:280px"><input id="stBrowserDomains" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" autocomplete="off" spellcheck="false"></div></div>
+    ${switchRow('stParallelScheduling', t('set.parallelScheduling'), t('set.parallelSchedulingDesc'), s.parallel_scheduling === true)}
     ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
     <div class="sec-label">${esc(t('set.startup'))}</div>
     ${switchRow('stLogin', t('set.login'), t('set.loginDesc'), s.launch_at_login === true)}
@@ -327,11 +331,14 @@ function wirePane(tab, mount) {
     });
     $('stDraw').addEventListener('change', () => saveSettings({ close: false }));
   } else if (tab === 'advanced') {
-    ['stDesktopState', 'stTaskControl', 'stShowScreen', 'stLogin', 'stAlways'].forEach((id) => {
+    ['stDesktopState', 'stTaskControl', 'stVisualFallback', 'stParallelScheduling', 'stShowScreen', 'stLogin', 'stAlways'].forEach((id) => {
       const el = $(id);
       if (el) el.addEventListener('change', () => saveSettings({ close: false }));
     });
-    $('stOpencodeBin').addEventListener('change', () => saveSettings({ close: false }));
+    ['stOpencodeBin', 'stBrowserDomains'].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('change', () => saveSettings({ close: false }));
+    });
   }
   const saveBtn = $('stSave');
   if (saveBtn) saveBtn.addEventListener('click', () => saveSettings({ close: false }));
@@ -355,6 +362,9 @@ function collectSettings() {
     opencode_bin: val('stOpencodeBin', s.opencode_bin || ''),
     desktop_state: chk('stDesktopState', s.desktop_state !== false),
     task_control: chk('stTaskControl', s.task_control !== false),
+    visual_fallback: chk('stVisualFallback', s.visual_fallback === true),
+    browser_authorized_domains: val('stBrowserDomains', s.browser_authorized_domains || ''),
+    parallel_scheduling: chk('stParallelScheduling', s.parallel_scheduling === true),
     api_key: val('stApiKey', ''),
     openai_key: val('stOpenAiKey', ''),
     deepgram_key: val('stDeepgramKey', ''),

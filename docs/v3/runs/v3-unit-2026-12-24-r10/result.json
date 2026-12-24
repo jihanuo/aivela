@@ -1,0 +1,21 @@
+{
+  "run_id": "v3-unit-2026-12-24-r10",
+  "date": "2026-12-24",
+  "kind": "desktop-settings-v3-controls",
+  "result": "Rust freefall-app tests: 133 passed, 0 failed, 1 ignored; release exe rebuilt; Python browser tests 10 passed; Aivela V3/V2 regression 176 passed; Freefall shared 116 passed",
+  "new_settings": [
+    "visual_fallback",
+    "browser_authorized_domains",
+    "parallel_scheduling"
+  ],
+  "env_contract": [
+    "AIVELA_VISUAL_FALLBACK",
+    "AIVELA_BROWSER_AUTHORIZED_DOMAINS",
+    "AIVELA_PARALLEL_SCHEDULING"
+  ],
+  "notes": [
+    "Defaults remain off/empty; invalid domain lists are refused and leave settings unchanged.",
+    "Settings changes trigger brain restart through the existing apply_settings change tuple.",
+    "No UI screenshot E2E of new settings; portable bundle not rebuilt this round."
+  ]
+}

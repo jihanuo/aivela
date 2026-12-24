@@ -106,3 +106,9 @@ WAV replay / capture callback
 - Gateway write actions derive resource leases from the actual target and acquire them before the machine input lease; conflicts return a clean `resource_busy` refusal without journal/dispatch.
 - Default scheduling keeps prior global machine-lease behavior; opt-in `AIVELA_PARALLEL_SCHEDULING` limits the machine lease to physical-input actions (`parallel:input` still exclusive) for future independent tasks; production queue stays serialized.
 - Fixed re-entrant lease release matching; Aivela regression 176 passed, Freefall shared suite 116 passed. V311/V312 remain partial (no two real simultaneous tasks or cross-process per-resource mutex yet).
+
+## Round 10 update (desktop settings for V3 controls)
+
+- Desktop Settings (Rust + WebView UI, EN/zh) now exposes visual fallback opt-in, managed-browser authorized domains and the experimental parallel scheduling switch; values are validated in Rust, passed to the brain via `AIVELA_VISUAL_FALLBACK` / `AIVELA_BROWSER_AUTHORIZED_DOMAINS` / `AIVELA_PARALLEL_SCHEDULING`, and trigger a brain restart when changed.
+- Python browser policy consumes the env domain list with present-empty override semantics.
+- Rust app tests 133 passed; release exe rebuilt; Python regression 176/116. Portable bundle rebuild and UI screenshot E2E remain pending.

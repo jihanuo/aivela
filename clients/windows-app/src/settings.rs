@@ -142,6 +142,33 @@ pub fn normalize_live_provider(raw: &str) -> Result<&'static str, String> {
 pub const BACKEND_NATIVE: &str = "native";
 pub const BACKEND_OPENCODE: &str = "opencode";
 
+/// Normalize the comma-separated managed-browser domain allowlist.
+///
+/// Exact hostnames only: no wildcard, scheme, path, port or whitespace;
+/// lower-cased, deduplicated, joined with commas. Empty input means the
+/// loopback-only default. Python applies the same closed validation.
+pub fn normalize_browser_domains(raw: &str) -> Result<String, String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in raw.split(',') {
+        let d = part.trim().trim_end_matches('.').to_ascii_lowercase();
+        if d.is_empty() {
+            continue;
+        }
+        if d.contains('*') || d.contains('/') || d.contains(':') || d.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(format!(
+                "invalid browser domain {part:?}: use exact hostnames separated by commas (no wildcard, scheme or port)"
+            ));
+        }
+        if !d.contains('.') && d != "localhost" {
+            return Err(format!("invalid browser domain {part:?}: expected a dotted hostname such as example.com"));
+        }
+        if !out.contains(&d) {
+            out.push(d);
+        }
+    }
+    Ok(out.join(","))
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -154,6 +181,14 @@ pub struct Settings {
     pub desktop_state: bool,
     /// Enable the background task table and its action journal.
     pub task_control: bool,
+    /// V3: explicit opt-in for the local OCR visual fallback (default off).
+    pub visual_fallback: bool,
+    /// V3: exact domains the managed browser may open (comma separated;
+    /// empty = localhost/loopback test pages only; no wildcards).
+    pub browser_authorized_domains: String,
+    /// V3: limit the gateway global machine write lease to physical-input
+    /// actions (experimental; default off; task queue remains serialized).
+    pub parallel_scheduling: bool,
     /// Provider id from [`PROVIDERS`].
     pub provider: String,
     /// Model name for the provider (without the `vendor:` prefix).
@@ -224,6 +259,9 @@ impl Default for Settings {
             opencode_bin: String::new(),
             desktop_state: true,
             task_control: true,
+            visual_fallback: false,
+            browser_authorized_domains: String::new(),
+            parallel_scheduling: false,
             provider: "deepseek".into(),
             model: "deepseek-flash".into(),
             stt: "deepseek:asr".into(),
@@ -850,6 +888,9 @@ pub fn settings_for_ui(s: &Settings) -> serde_json::Value {
         "opencode_bin": s.opencode_bin,
         "desktop_state": s.desktop_state,
         "task_control": s.task_control,
+        "visual_fallback": s.visual_fallback,
+        "browser_authorized_domains": s.browser_authorized_domains,
+        "parallel_scheduling": s.parallel_scheduling,
     })
 }
 
@@ -929,6 +970,10 @@ mod tests {
         assert!(s.opencode_bin.is_empty());
         assert!(s.desktop_state);
         assert!(s.task_control);
+        // V3 additions stay opt-in/off by default.
+        assert!(!s.visual_fallback);
+        assert!(s.browser_authorized_domains.is_empty());
+        assert!(!s.parallel_scheduling);
         assert_eq!(s.hotkey, "alt+shift+space");
         // Discovery happens in load(); until a path exists, validation names
         // the missing executable instead of falling back.
@@ -1012,11 +1057,41 @@ mod tests {
         s.opencode_bin = "C:\\OC\\opencode.exe".into();
         s.desktop_state = true;
         s.task_control = true;
+        s.visual_fallback = true;
+        s.browser_authorized_domains = "example.com,docs.example.org".into();
+        s.parallel_scheduling = true;
         let text = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(back.backend_id(), "opencode");
         assert_eq!(back.opencode_bin, s.opencode_bin);
         assert!(back.desktop_state && back.task_control);
+        assert!(back.visual_fallback && back.parallel_scheduling);
+        assert_eq!(back.browser_authorized_domains, "example.com,docs.example.org");
+    }
+
+    #[test]
+    fn browser_domain_allowlist_is_normalized_and_validated() {
+        assert_eq!(
+            normalize_browser_domains(" Example.COM, docs.example.org, example.com , ").unwrap(),
+            "example.com,docs.example.org"
+        );
+        assert_eq!(normalize_browser_domains("").unwrap(), "");
+        assert_eq!(normalize_browser_domains(" localhost ").unwrap(), "localhost");
+        for bad in ["*.example.com", "https://example.com", "example.com:443", "exa mple.com", "intranet"] {
+            assert!(normalize_browser_domains(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn settings_snapshot_exposes_the_v3_controls() {
+        let mut s = Settings::default();
+        s.visual_fallback = true;
+        s.browser_authorized_domains = "example.com".into();
+        s.parallel_scheduling = true;
+        let snap = settings_for_ui(&s);
+        assert_eq!(snap["visual_fallback"], true);
+        assert_eq!(snap["browser_authorized_domains"], "example.com");
+        assert_eq!(snap["parallel_scheduling"], true);
     }
 
     #[test]

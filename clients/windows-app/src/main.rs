@@ -1,4 +1,6 @@
 #![windows_subsystem = "windows"]
+// The settings snapshot is one large json! object; give macro expansion room.
+#![recursion_limit = "256"]
 
 //! Aivela for Windows: the desktop app.
 //!
@@ -221,6 +223,9 @@ impl UiState {
                 "opencode_bin": self.settings.opencode_bin,
                 "desktop_state": self.settings.desktop_state,
                 "task_control": self.settings.task_control,
+                "visual_fallback": self.settings.visual_fallback,
+                "browser_authorized_domains": self.settings.browser_authorized_domains,
+                "parallel_scheduling": self.settings.parallel_scheduling,
             },
             "session": {
                 "phase": self.session_phase,
@@ -2659,6 +2664,9 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.opencode_bin.clone(),
         settings.desktop_state,
         settings.task_control,
+        settings.visual_fallback,
+        settings.browser_authorized_domains.clone(),
+        settings.parallel_scheduling,
     );
     let mut key_changed = false;
 
@@ -2789,6 +2797,17 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
     if let Some(b) = v.get("task_control").and_then(Value::as_bool) {
         settings.task_control = b;
     }
+    // V3 controls: explicit visual opt-in, browser domain allowlist and the
+    // experimental gateway scheduling switch. All reach the brain via env.
+    if let Some(b) = v.get("visual_fallback").and_then(Value::as_bool) {
+        settings.visual_fallback = b;
+    }
+    if let Some(domains) = v.get("browser_authorized_domains").and_then(Value::as_str) {
+        settings.browser_authorized_domains = settings::normalize_browser_domains(domains)?;
+    }
+    if let Some(b) = v.get("parallel_scheduling").and_then(Value::as_bool) {
+        settings.parallel_scheduling = b;
+    }
     if let Some(app) = v.get("private_app").and_then(Value::as_str) {
         settings.private_app = app.trim().to_string();
     }
@@ -2860,6 +2879,9 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
         settings.opencode_bin.clone(),
         settings.desktop_state,
         settings.task_control,
+        settings.visual_fallback,
+        settings.browser_authorized_domains.clone(),
+        settings.parallel_scheduling,
     );
     Ok(key_changed || before != after)
 }
@@ -2894,6 +2916,21 @@ mod tests {
         assert!(!s.task_control);
         assert!(apply_settings(&mut s, &json!({"task_control": true})).unwrap());
         assert!(s.task_control);
+        // V3 controls are validated, stored and restart the brain when changed.
+        assert!(apply_settings(&mut s, &json!({"visual_fallback": true})).unwrap());
+        assert!(s.visual_fallback);
+        assert!(!apply_settings(&mut s, &json!({"visual_fallback": true})).unwrap());
+        assert!(apply_settings(&mut s, &json!({"parallel_scheduling": true})).unwrap());
+        assert!(s.parallel_scheduling);
+        assert!(
+            apply_settings(&mut s, &json!({"browser_authorized_domains": "Example.com, docs.example.org"}))
+                .unwrap()
+        );
+        assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
+        assert!(!apply_settings(&mut s, &json!({"browser_authorized_domains": "example.com, docs.example.org"})).unwrap());
+        let err = apply_settings(&mut s, &json!({"browser_authorized_domains": "*.example.com"})).unwrap_err();
+        assert!(err.contains("invalid browser domain"), "{err}");
+        assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
     }
 
     #[test]
