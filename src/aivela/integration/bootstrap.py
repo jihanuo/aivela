@@ -602,7 +602,16 @@ async def bootstrap(
                     session_label=expected_session or "aivela",
                 )
                 profile_root = (Path(data_dir) / "browser-profiles") if data_dir else None
-                driver = HybridDriver(primary, BrowserAdapter(profile_root=profile_root))
+                from freefall.computer_use.drivers.browser import (
+                    BrowserUrlPolicy, browser_policy_from_config,
+                )
+
+                try:
+                    browser_policy = browser_policy_from_config(data_dir)
+                except Exception as exc:  # noqa: BLE001 - invalid user config falls back to loopback-only
+                    browser_policy = BrowserUrlPolicy()
+                    rt.note(f"browser policy config ignored: {str(exc)[:120]}")
+                driver = HybridDriver(primary, BrowserAdapter(profile_root=profile_root, url_policy=browser_policy))
             gateway = ComputerUseGateway(
                 driver,
                 authorize=policy.authorize,

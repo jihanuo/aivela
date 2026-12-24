@@ -86,3 +86,10 @@ WAV replay / capture callback
 - Office writes go through authorization/write gate/lease/journal/one-time save confirmation/dispatch fence/read-back verification; journal stores shapes/lengths only.
 - Real isolated hidden Office smoke through the Gateway path passes (`docs/v3/runs/v3-office-gateway-2026-12-24.json`); Aivela regression 158 passed, Freefall shared suite 101 passed.
 - Next: live model loop on a real Office document, visual fallback pipeline, real authorized-site browser E2E, V3 UI event consumption/settings.
+
+## Round 7 update (authorized-domain browser)
+
+- Browser policy now loads from explicit local user config (`AIVELA_BROWSER_POLICY_FILE` or `<data_dir>/browser-policy.json`) with loopback-only default and closed keys; gateway capabilities expose policy diagnostics.
+- Navigation after click/key actions is rechecked; out-of-scope navigation drops the temporary browser session and returns a refusal. Real example.com smoke via Gateway passed (`docs/v3/runs/v3-browser-authorized-2026-12-24.json`).
+- Aivela regression 160 passed; Freefall shared suite 103 passed.
+- Next: authenticated real-site form flows, real download/upload guards, frame/tab revision binding; then visual fallback, ResourceScheduler production wiring, V3 UI.

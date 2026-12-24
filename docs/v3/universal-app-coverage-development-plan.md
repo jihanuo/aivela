@@ -386,4 +386,5 @@ Profile 持久化在 `docs/v3/app-profiles.json`（或用户本地 `%APPDATA%\Ai
 - Phase 0 WP-A：已完成（AppProfile/Probe/Registry，`docs/v3/app-profiles.json`、`app-coverage.json`）。
 - Round 5：EventStream 接入 TaskControl（`events_snapshot`/`events_since`，presentation action attempt_id）。
 - Phase 1 WP-B1 Office 工具面：已完成——`office_tools.py` 封闭契约、Gateway `office_read`/`office_act`（授权/写门/租约/预写 Journal/保存一次性确认/派发栅栏/回读核验）、`ContextProjection.sync_office`（“这个公式”指代）、MCP `desktop_office_read`/`desktop_office_act`、TaskControl 入口、真实隔离 Gateway 冒烟证据（`docs/v3/runs/v3-office-gateway-2026-12-24.json`）；Aivela 回归 158 passed，Freefall 共享 101 passed。
-- 仍未完成：Office 真实用户打开文档与实时模型闭环、Excel 选区实时监听→LiveTurnController；WP-C 视觉兜底；WP-B2 真实授权站点浏览器 E2E；WP-E V3 UI/设置；WP-D 并行调度生产接线；WP-F 真实大模型 E2E/性能/发布。
+- Round 7 WP-B2（部分）：浏览器策略用户配置（`AIVELA_BROWSER_POLICY_FILE` / `<data_dir>/browser-policy.json`，默认仍仅 loopback）、动作后导航越界检查与会话重置、真实 `example.com` Gateway 冒烟（授权打开/DOM 观察/越界跳转拒绝并重置/重开）；Aivela 160 passed，Freefall 共享 103 passed。
+- 仍未完成：Office 真实用户打开文档与实时模型闭环、Excel 选区实时监听→LiveTurnController；WP-C 视觉兜底；WP-B2 登录/复杂表单、下载/上传真实 E2E、frame/tab revision；WP-E V3 UI/设置；WP-D 并行调度生产接线；WP-F 真实大模型 E2E/性能/发布。

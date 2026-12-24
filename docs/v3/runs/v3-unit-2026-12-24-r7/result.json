@@ -1,0 +1,26 @@
+{
+  "run_id": "v3-unit-2026-12-24-r7",
+  "date": "2026-12-24",
+  "kind": "browser-authorized-domain-config-and-navigation-guard",
+  "result": "160 passed (Aivela V3/V2 regression)",
+  "freefall_shared_tests": "103 passed",
+  "new_tests": {
+    "v3_browser_policy_added": 2
+  },
+  "real_smoke": {
+    "script": "scripts/acceptance/v3_browser_authorized_smoke.py",
+    "evidence": "docs/v3/runs/v3-browser-authorized-2026-12-24.json",
+    "status": "pass",
+    "target": "https://example.com (public harmless page, temporary isolated profile)",
+    "unlisted_domain_refused": true,
+    "dom_link": "Learn more",
+    "revision_stable_on_repeat": true,
+    "out_of_scope_navigation": "refused; temp session dropped; managed window closed",
+    "reopen_after_reset": "verified"
+  },
+  "notes": [
+    "Browser policy loads from explicit user config file; loopback-only default preserved; malformed config fails closed.",
+    "Navigation/redirect/press-key navigation is rechecked after the action; out-of-scope navigation drops the session.",
+    "No user browser profile, account, form submission or payment touched."
+  ]
+}
