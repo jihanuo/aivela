@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-25",
+  "kind": "v3.2-ptt-streaming-smoke",
+  "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
+  "executable_sha256": "ca3d6ce75efb5af9c9f092b82b1479e822503d804ac67acf2a3e6b5f967e9c89",
+  "brain_python": "D:\\freefall\\.venv\\Scripts\\python.exe",
+  "command": "scripts/acceptance/v3_2_ptt_streaming_smoke.py",
+  "checks": [
+    {
+      "name": "brain_started_on_loopback_with_sherpa",
+      "ok": true,
+      "required": true,
+      "details": {
+        "port": 63775
+      }
+    },
+    {
+      "name": "session_created_reports_local_streaming_stt",
+      "ok": true,
+      "required": true,
+      "details": {
+        "stt": "sherpa",
+        "voice_local": true
+      }
+    },
+    {
+      "name": "real_brain_emits_partial_transcripts_while_speaking",
+      "ok": true,
+      "required": true,
+      "details": {
+        "partial_count": 9
+      }
+    },
+    {
+      "name": "real_brain_emits_one_final_after_partials",
+      "ok": true,
+      "required": true,
+      "details": {
+        "final_count": 1,
+        "events": 10
+      }
+    },
+    {
+      "name": "real_model_final_text_matches_bilingual_fixture",
+      "ok": true,
+      "required": true,
+      "details": {
+        "final_text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么"
+      }
+    },
+    {
+      "name": "center_and_floating_v31_ui_ready",
+      "ok": true,
+      "required": true,
+      "details": {
+        "center": true,
+        "floating": true
+      }
+    },
+    {
+      "name": "voice_page_shows_local_streaming_sherpa_selected",
+      "ok": true,
+      "required": true,
+      "details": {
+        "trigger": "Local streaming — sherpa-onnx"
+      }
+    },
+    {
+      "name": "command_bar_submit_sent_to_replay_brain",
+      "ok": true,
+      "required": true,
+      "details": {
+        "quick": true
+      }
+    },
+    {
+      "name": "app_connects_to_loopback_brain_with_session_create",
+      "ok": true,
+      "required": true,
+      "details": {
+        "connected": true,
+        "create_type": "session.create"
+      }
+    },
+    {
+      "name": "floating_shows_live_partial_subtitle",
+      "ok": true,
+      "required": true,
+      "details": {
+        "partial": "You\n这是",
+        "anyTranscript": true,
+        "width": 77
+      }
+    },
+    {
+      "name": "floating_replaces_partial_with_final_subtitle",
+      "ok": true,
+      "required": true,
+      "details": {
+        "final": "You\n这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+        "partialGone": true,
+        "width": 335
+      }
+    },
+    {
+      "name": "subtitle_window_expands_for_long_transcript",
+      "ok": true,
+      "required": true,
+      "details": {
+        "width": 335
+      }
+    }
+  ],
+  "screenshots": [
+    "center-voice-sherpa.png",
+    "floating-ptt-partial.png",
+    "floating-ptt-final.png"
+  ],
+  "limitations": [
+    "Stage A replays the Apache-2.0 bilingual model's public fixture WAV as 20 ms / 24 kHz WebSocket frames; it is not a physical microphone capture, so mic device selection, levels and acoustic echo cancellation are not claimed.",
+    "Stage B replays Stage A's real live.transcript wire data to the real host/WebView2 UI; no talk key or microphone is pressed in Stage B (PTT host input is covered by the V3.1 host smoke/Rust tests).",
+    "No cloud speech/planner, OpenCode, API key or external network is used; only isolated loopback and temp profiles."
+  ],
+  "stage_a": {
+    "brain_port": 63775,
+    "brain_command": [
+      "python.exe",
+      "-m",
+      "freefall.cli",
+      "serve",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "63775",
+      "--provider",
+      "fake",
+      "--decider",
+      "fake",
+      "--stt",
+      "sherpa"
+    ],
+    "model_dir": "D:\\tools\\sherpa-onnx\\models\\csukuangfj\\sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+    "audio_fixture": "test_wavs/1.wav",
+    "audio_seconds": 5.1,
+    "audio_sample_rate": 24000,
+    "chunks": 255,
+    "session_created": {
+      "stt": "sherpa",
+      "voice_local": true,
+      "provider": "fake",
+      "decider": "fake"
+    },
+    "transcript_count": 10,
+    "partial_count": 9,
+    "final_count": 1,
+    "final_text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+    "partial_texts": [
+      "这是",
+      "这是第一种",
+      "这是第一种第第二种",
+      "这是第一种第第二种叫",
+      "这是第一种第第二种叫呃",
+      "这是第一种第第二种叫呃与",
+      "这是第一种第第二种叫呃与 ALWAYS",
+      "这是第一种第第二种叫呃与 ALWAYS ALWAYS"
+    ],
+    "first_partial_after_audio_start_ms": 1387.5,
+    "final_after_release_ms": 0.9,
+    "transcript_events": [
+      {
+        "at": 67649.4455,
+        "data": {
+          "role": "user",
+          "text": "这是",
+          "final": false
+        }
+      },
+      {
+        "at": 67649.7472,
+        "data": {
+          "role": "user",
+          "text": "这是第一种",
+          "final": false
+        }
+      },
+      {
+        "at": 67650.0923,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种",
+          "final": false
+        }
+      },
+      {
+        "at": 67650.7271,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫",
+          "final": false
+        }
+      },
+      {
+        "at": 67651.3471,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃",
+          "final": false
+        }
+      },
+      {
+        "at": 67652.015,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与",
+          "final": false
+        }
+      },
+      {
+        "at": 67652.3145,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与 ALWAYS",
+          "final": false
+        }
+      },
+      {
+        "at": 67652.648,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS",
+          "final": false
+        }
+      },
+      {
+        "at": 67652.9486,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+          "final": false
+        }
+      },
+      {
+        "at": 67653.1629,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+          "final": true
+        }
+      }
+    ],
+    "brain_log_tail": "brain python: D:\\freefall\\.venv\\Scripts\\python.exe (Python 3.12.16, venv D:\\freefall\\.venv)\nnote: speech-to-text sherpa: local streaming on this device (sherpa-onnx), partials live\nbrain listening on ws://127.0.0.1:63775/v1/session (provider=fake decider=fake)\n"
+  },
+  "stage_b": {
+    "replay_port": 63795,
+    "cdp_port": 63796,
+    "replay_data": [
+      {
+        "role": "user",
+        "text": "这是",
+        "final": false
+      },
+      {
+        "role": "user",
+        "text": "这是第一种第第二种叫呃",
+        "final": false
+      },
+      {
+        "role": "user",
+        "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+        "final": true
+      }
+    ],
+    "settings_stt": "sherpa",
+    "sent_events": [
+      {
+        "type": "live.transcript",
+        "id": "evt_t1",
+        "session": "s_replay",
+        "ts": 0.3,
+        "data": {
+          "role": "user",
+          "text": "这是",
+          "final": false
+        }
+      },
+      {
+        "type": "live.transcript",
+        "id": "evt_t2",
+        "session": "s_replay",
+        "ts": 0.4,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃",
+          "final": false
+        }
+      },
+      {
+        "type": "live.transcript",
+        "id": "evt_t3",
+        "session": "s_replay",
+        "ts": 0.5,
+        "data": {
+          "role": "user",
+          "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+          "final": true
+        }
+      }
+    ],
+    "partial_seen": {
+      "partial": "You\n这是",
+      "anyTranscript": true,
+      "width": 77
+    },
+    "final_seen": {
+      "final": "You\n这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
+      "partialGone": true,
+      "width": 335
+    }
+  },
+  "status": "passed"
+}

@@ -246,3 +246,29 @@ selects the embedded V3.0 shell. The trusted confirmation window keeps its
 `confirm_ready`/`confirm_answer` protocol and only changes its visual tokens
 (`data-ui-style="aivie"`); `ui_style` remains stored for the legacy UI but is
 not exposed in the V3.1 Control Center.
+
+## V3.2 local streaming push-to-talk note (2026-12-25)
+
+- STT spec: `sherpa` or `sherpa:<model dir>` (`SHERPA_VENDOR`); local, keyless,
+  audio never leaves the device. `session.created.stt = "sherpa"` and
+  `voice_local = true`; missing runtime/model produces a `LocalSpeechError`
+  surfaced as the existing push-to-talk audio error (`speech_fallback=true`).
+- Wire reuse (no new event type): while push-to-talk audio arrives, changed
+  partial text is sent as `live.transcript` with
+  `data = {"role":"user","text":"...","final":false}` (coalesced, ≥80 ms
+  between events); on release exactly one `data = {"role":"user",
+  "text":"...","final":true}` is sent before any task/stop/error event for
+  that utterance. Dropped/cancelled audio emits no stale partial; partials of
+  the same speaker are superseded by that final. No utterance ID or separate
+  RMS field is added yet.
+- Rust snapshot: `transcripts` holds at most 40 entries; `record_transcript`
+  replaces/moves a speaker's pending partial to the tail and removes it when
+  that speaker's final arrives. V3.1 adapter/SubtitleStrip behavior is
+  unchanged (`projectTranscripts` shows latest final + current partial), but
+  the subtitle strip uses `w-max max-w-[440px]` so the host's `resize_pill`
+  expands the floating window for long captions.
+- Verified by `tests/test_ptt_streaming_sherpa.py` (11 tests) and
+  `scripts/acceptance/v3_2_ptt_streaming_smoke.py` (12/12; real brain process
+  with the public bilingual fixture WAV, and real host/WebView2 replay of the
+  captured wire events). Physical microphone/AEC, device selection and local
+  streaming for continuous Live voice remain out of scope.

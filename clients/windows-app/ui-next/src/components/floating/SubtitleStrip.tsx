@@ -95,7 +95,7 @@ export function SubtitleStrip() {
       role="region"
       aria-live="polite"
       aria-label={t("voice.captions")}
-      className="aivie-glass-strong w-fit max-w-[440px] rounded-2xl px-3.5 py-2.5 text-[13px]"
+      className="aivie-glass-strong w-max max-w-[440px] rounded-2xl px-3.5 py-2.5 text-[13px]"
       data-reduced-motion={usePresentationStore.getState().state.reducedMotion ? "true" : "false"}
     >
       {showFinal && (

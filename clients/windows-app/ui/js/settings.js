@@ -503,6 +503,7 @@ function sttLabels() {
     deepseek: t('stt.deepseek'),
     openai: t('stt.openai'),
     deepgram: t('stt.deepgram'),
+    sherpa: t('stt.sherpa'),
     fake: t('stt.fake'),
   };
 }
@@ -511,6 +512,7 @@ function sttKey(spec) {
   if (spec.startsWith('deepseek')) return 'deepseek';
   if (spec.startsWith('openai')) return 'openai';
   if (spec.startsWith('deepgram')) return 'deepgram';
+  if (spec.startsWith('sherpa')) return 'sherpa';
   if (spec.startsWith('fake')) return 'fake';
   return 'off';
 }

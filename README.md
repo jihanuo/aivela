@@ -54,7 +54,7 @@ Supporting component evidence: structured gateway probe D01&ndash;D11 (including
 - **MSI packaging, code signing or a signed installer**; no download button is offered until a real build exists.
 - **Parallel resource-tag scheduling**; tasks are serialized and Aivie does not perform parallel writes to apps.
 - **Arbitrary websites or Office apps** (Word, Excel, PowerPoint). The managed browser adapter was verified against a localhost test page only; the website's business-table case is a structured fixture, not an Excel capability.
-- **Real voice collaboration / full-duplex audio** and real-microphone acceptance (deferred); the legacy push-to-talk path is recorded in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
+- **Real voice collaboration / full-duplex audio** and physical-microphone acceptance (deferred); local streaming push-to-talk (`sherpa-onnx`) partial/final captions are verified on recorded fixture audio through the real brain/host ([V3.2 evidence](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json)), while the legacy push-to-talk path is recorded in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
 - **End-to-end mid-task plan change and recovery on real apps**; change handling, revision fencing and resume are component-tested. Stop and Esc &times;2 were verified in real runs.
 - **Long cross-app document-to-brief tasks**; the verified narrow cross-app path is managed browser (localhost) &rarr; Notepad report.
 

@@ -54,7 +54,7 @@ Aivela 以 **v0.1.0 开发预览版**（`v0.1.0-dev-preview`）开启自己的�
 - **MSI 打包、代码签名或签名安装包**；在真实构建出现前不提供下载按钮。
 - **并行资源标签调度**；任务串行执行，Aivie 不会并行写入应用。
 - **任意网站或 Office 应用**（Word、Excel、PowerPoint）。受管浏览器适配器只在 localhost 测试页验证过；官网的业务表格案例是结构化示例，不代表 Excel 真机能力。
-- **真人语音协作 / 全双工音频**与真实麦克风验收（Deferred）；旧版按键说话路径记录在 [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md)。
+- **真人语音协作 / 全双工音频**与实体麦克风验收（Deferred）；本地流式按键说话（`sherpa-onnx`）的中间/最终字幕已在真实 brain 宿主上用公开录音样本验证（[V3.2 证据](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json)），旧版按键说话路径记录在 [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md)。
 - **真实应用上的完整中途修改与恢复流程**；修改处理、revision 隔离与恢复已在组件层测试。停止与 Esc ×2 已在真实运行中验证。
 - **跨应用长文档简报任务**；已验证的窄跨应用路径是受管浏览器（localhost）→ 记事本报告。
 

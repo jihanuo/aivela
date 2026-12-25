@@ -4,7 +4,7 @@
   "kind": "v3.1-ui-host-smoke",
   "status": "pass",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "a2acff3b904ecac2d19f0319e44a7b6e551321e2a3aa224c137c7e26b5557d62",
+  "executable_sha256": "ca3d6ce75efb5af9c9f092b82b1479e822503d804ac67acf2a3e6b5f967e9c89",
   "command": "scripts/acceptance/v3_1_ui_host_smoke.py",
   "checks": [
     {

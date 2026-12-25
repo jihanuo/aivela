@@ -127,6 +127,42 @@ struct TranscriptUi {
     is_final: bool,
 }
 
+/// Keep one growing partial line per speaker in the snapshot: streaming ASR
+/// sends many partials per utterance, and a final supersedes them. Finals and
+/// other speakers' lines stay in order.
+fn record_transcript(transcripts: &mut Vec<TranscriptUi>, role: &str, text: String, is_final: bool) {
+    if !is_final {
+        // Move the speaker's pending partial to the tail so the newest partial
+        // is always last, whichever speaker it belongs to.
+        if let Some(idx) = transcripts.iter().rposition(|t| t.role == role && !t.is_final) {
+            let mut line = transcripts.remove(idx);
+            line.text = text;
+            transcripts.push(line);
+            return;
+        }
+        transcripts.push(TranscriptUi {
+            role: role.to_string(),
+            text,
+            is_final: false,
+        });
+        if transcripts.len() > 40 {
+            let drain = transcripts.len() - 40;
+            transcripts.drain(..drain);
+        }
+        return;
+    }
+    transcripts.retain(|t| !(t.role == role && !t.is_final));
+    transcripts.push(TranscriptUi {
+        role: role.to_string(),
+        text,
+        is_final: true,
+    });
+    if transcripts.len() > 40 {
+        let drain = transcripts.len() - 40;
+        transcripts.drain(..drain);
+    }
+}
+
 struct UiState {
     settings: Settings,
     brain_state: String,
@@ -1651,11 +1687,7 @@ fn main() {
                             live_on = on;
                         }
                         SessionEvent::Transcript { role, text, is_final } => {
-                            state.transcripts.push(TranscriptUi { role, text, is_final });
-                            if state.transcripts.len() > 40 {
-                                let drain = state.transcripts.len() - 40;
-                                state.transcripts.drain(..drain);
-                            }
+                            record_transcript(&mut state.transcripts, &role, text, is_final);
                         }
                         SessionEvent::Apps(apps) => {
                             state.apps = apps;
@@ -2810,6 +2842,7 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
             "deepseek" => "deepseek:asr".into(),
             "openai" => "openai:gpt-4o-mini-transcribe".into(),
             "deepgram" => "deepgram:nova-3".into(),
+            "sherpa" => "sherpa".into(),
             "fake" => "fake:hello from the microphone".into(),
             other => other.to_string(),
         };
@@ -3194,5 +3227,63 @@ mod tests {
         assert!(!apply_settings(&mut s, &json!({"omniparser_v3": true})).unwrap());
         assert!(apply_settings(&mut s, &json!({"omniparser_v3": false})).unwrap());
         assert!(!s.omniparser_v3);
+    }
+
+    #[test]
+    fn apply_settings_maps_local_streaming_stt() {
+        let mut s = Settings::default();
+        s.backend = "native".into();
+        let before = s.stt.clone();
+        // New speech backend: stored as the local "sherpa" spec and restarts the brain.
+        assert!(apply_settings(&mut s, &json!({"stt": "sherpa"})).unwrap());
+        assert_eq!(s.stt, "sherpa");
+        assert_ne!(before, s.stt);
+        assert_eq!(settings_for_ui(&s)["stt"], "sherpa");
+        // Unchanged save does not restart anything.
+        assert!(!apply_settings(&mut s, &json!({"stt": "sherpa"})).unwrap());
+        assert!(apply_settings(&mut s, &json!({"stt": "deepseek"})).unwrap());
+        assert_eq!(s.stt, "deepseek:asr");
+    }
+
+    #[test]
+    fn record_transcript_coalesces_partials_and_supersedes_on_final() {
+        let mut list = Vec::new();
+        record_transcript(&mut list, "user", "open".into(), false);
+        record_transcript(&mut list, "user", "open note".into(), false);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].text, "open note");
+        record_transcript(&mut list, "user", "open notepad".into(), true);
+        assert_eq!(list.len(), 1);
+        assert!(list[0].is_final);
+        assert_eq!(list[0].text, "open notepad");
+        // A new utterance partial after the final appends; other speakers do
+        // not replace it; a final supersedes only its own speaker's partial.
+        record_transcript(&mut list, "user", "type hi".into(), false);
+        record_transcript(&mut list, "agent", "ok".into(), false);
+        record_transcript(&mut list, "user", "type hello".into(), false);
+        assert_eq!(
+            list.iter()
+                .map(|t| (t.role.as_str(), t.text.as_str(), t.is_final))
+                .collect::<Vec<_>>(),
+            vec![
+                ("user", "open notepad", true),
+                ("agent", "ok", false),
+                ("user", "type hello", false),
+            ]
+        );
+        record_transcript(&mut list, "user", "type hello".into(), true);
+        assert_eq!(list.iter().filter(|t| t.role == "user").count(), 2);
+        assert_eq!(list.last().unwrap().text, "type hello");
+        assert!(list.last().unwrap().is_final);
+        record_transcript(&mut list, "agent", "ok done".into(), true);
+        assert_eq!(list.len(), 3);
+        assert!(!list.iter().any(|t| t.role == "agent" && !t.is_final));
+        // Bounded at 40 entries.
+        let mut many = Vec::new();
+        for i in 0..60 {
+            record_transcript(&mut many, "user", format!("line {i}"), true);
+        }
+        assert_eq!(many.len(), 40);
+        assert_eq!(many.first().unwrap().text, "line 20");
     }
 }

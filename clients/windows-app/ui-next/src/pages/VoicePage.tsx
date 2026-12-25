@@ -16,6 +16,7 @@ function sttKey(spec?: string): string {
   if (s.startsWith("deepseek")) return "deepseek"
   if (s.startsWith("openai")) return "openai"
   if (s.startsWith("deepgram")) return "deepgram"
+  if (s.startsWith("sherpa")) return "sherpa"
   if (s.startsWith("fake")) return "fake"
   return "off"
 }
@@ -24,6 +25,7 @@ function sttSpecFor(key: string): string {
   if (key === "deepseek") return "deepseek"
   if (key === "openai") return "openai"
   if (key === "deepgram") return "deepgram"
+  if (key === "sherpa") return "sherpa"
   if (key === "fake") return "fake"
   return "off"
 }
@@ -49,6 +51,7 @@ export function VoicePage() {
     { value: "deepseek", label: t("voicePage.sttDeepseek") },
     { value: "openai", label: t("voicePage.sttOpenai") },
     { value: "deepgram", label: t("voicePage.sttDeepgram") },
+    { value: "sherpa", label: t("voicePage.sttSherpa") },
     { value: "fake", label: t("voicePage.sttFake") },
   ]
 
@@ -71,7 +74,10 @@ export function VoicePage() {
 
       <SectionTitle>{t("voicePage.stt")}</SectionTitle>
       <SettingsCard>
-        <SettingsRow title={t("voicePage.stt")} description={t("voicePage.pttOnlyNote")}>
+        <SettingsRow
+          title={t("voicePage.stt")}
+          description={curStt === "sherpa" ? t("voicePage.sttSherpaNote") : t("voicePage.pttOnlyNote")}
+        >
           <SelectField
             ariaLabel={t("voicePage.stt")}
             value={curStt}

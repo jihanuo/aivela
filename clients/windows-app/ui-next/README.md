@@ -67,9 +67,16 @@ for the preview). `dist/preview.html` also opens directly via `file://`.
   `mic_level`, audio-device selection or a real task queue API; the adapter uses
   only the fields the host sends and shows a static indicator when no level is
   available or `mic_level` is 0.
+- Local streaming push-to-talk (`stt=sherpa`) is wired through the real brain
+  and host: `live.transcript` partial/final events drive `SubtitleStrip`, and
+  `SubtitleStrip` uses `w-max` so `resize_pill` widens the floating window for
+  long captions. Verified with recorded fixture audio in
+  `docs/v3/runs/v3.2-ptt-streaming-2026-12-25/`; physical microphone/AEC,
+  device selection and continuous Live streaming remain unverified.
 - No model, OpenCode, microphone or paid API is called by the preview or UI
   tests. Real-host smoke uses a dead loopback brain URL to exercise windows/IPC
-  without starting the brain.
+  without starting the brain; the V3.2 streaming smoke uses an isolated
+  loopback brain and recorded fixture audio.
 - Native Acrylic/Mica, click-through, focus, DPI and trusted-confirm safety
   remain covered by the Rust/Python tests, not browser screenshots.
 - Motion is used only for card presence and the scope menu (layout/opacity);
