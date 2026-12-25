@@ -572,6 +572,7 @@ h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -.03em; line-height: 1
 .trust-item.wide { grid-column: 1 / -1; }
 .t-icon { width: 40px; height: 40px; border-radius: 12px; flex: none; display: grid; place-items: center; background: var(--accent-soft-2); border: 1px solid var(--line); color: var(--accent-2); }
 .t-icon svg { width: 19px; height: 19px; }
+.t-icon img { width: 26px; height: 26px; display: block; }
 .trust-item h3 { font-size: 15.5px; font-weight: 750; margin: 1px 0 5px; }
 .trust-item p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
 .trust-item .trust-links { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
@@ -719,7 +720,7 @@ h2 { font-size: clamp(28px, 3.4vw, 40px); letter-spacing: -.03em; line-height: 1
 .get-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .get-pills span { font-size: 11.5px; color: rgba(255, 255, 255, .88); background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .18); padding: 4px 10px; border-radius: 999px; }
 .get-art { position: relative; z-index: 1; width: 168px; height: 168px; flex: none; display: grid; place-items: center; }
-.get-art img { width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 18px 40px rgba(0, 0, 0, .22), 0 0 0 1px rgba(255, 255, 255, .35) inset; }
+.get-art img { width: 112px; height: 112px; filter: drop-shadow(0 18px 32px rgba(0, 0, 0, .28)); }
 .sail-halo { position: absolute; inset: 0; border-radius: 50%; border: 1px dashed rgba(255, 255, 255, .30); }
 .sail-halo::after { content: ""; position: absolute; inset: 22px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .16); }
 
@@ -818,7 +819,7 @@ html.js .reveal.in { opacity: 1; transform: none; }
   .trust-grid { grid-template-columns: 1fr; }
   .get-band { padding: 28px 22px; border-radius: 24px; flex-direction: column; align-items: flex-start; }
   .get-art { width: 110px; height: 110px; align-self: flex-start; }
-  .get-art img { width: 72px; height: 72px; border-radius: 22px; }
+  .get-art img { width: 80px; height: 80px; }
   .foot-links { gap: 26px; }
   .struct-demo { padding: 14px; border-radius: 22px; }
   .step-tabs { width: 100%; }

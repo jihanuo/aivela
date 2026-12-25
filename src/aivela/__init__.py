@@ -5,4 +5,4 @@ protocol code it builds on is the Freefall Windows baseline (MIT), imported
 separately under ``src/freefall``.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

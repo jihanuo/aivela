@@ -135,7 +135,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default=str(HERE / "out"))
     ap.add_argument("--product", default="Aivela")
-    ap.add_argument("--version", default="0.1.0")
+    ap.add_argument("--version", default="0.2.0")
     ap.add_argument("--channel", default="dev-preview", choices=["dev-preview", "rc", "stable"])
     ap.add_argument("--release-dir", default=str(ROOT / "clients" / "target" / "release"))
     ap.add_argument("--opencode", default=None)

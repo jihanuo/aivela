@@ -6,7 +6,7 @@
 
 🌐 **Website:** <https://jihanuo.github.io/aivela/> · [简体中文](https://jihanuo.github.io/aivela/zh/) · [Product film](https://jihanuo.github.io/aivela/#film) · [中文 README](README.zh-CN.md) · [Website claims &amp; evidence](docs/website-claims.md)
 
-📦 **Developer preview (v0.1.0, Windows x64, unsigned):** <https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview> · [Release process and reserved channels](docs/RELEASE.md)
+📦 **Developer preview (v0.2.0, Windows x64, unsigned):** <https://github.com/jihanuo/aivela/releases/tag/v0.2.0-dev-preview> · [Release notes](docs/release-notes/v0.2.0-dev-preview.md) · [Release process and reserved channels](docs/RELEASE.md)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT License">
@@ -29,9 +29,9 @@ Aivela is an independent project. It is not affiliated with, endorsed by, or rel
 
 ## Status
 
-Aivela starts its own release line with the **v0.1.0 developer preview** (`v0.1.0-dev-preview`): an unsigned Windows 10/11 x64 portable ZIP with a per-user `Install.cmd` (no admin), bundled brain and agent engine. There is still no signed installer or MSI yet; macOS and Linux builds are reserved for later releases (`docs/RELEASE.md`). Nothing is called shipped unless a build, a test or a real-device run proves it. Structured computer use is currently **opt-in** (`FREEFALL_COMPUTER_USE=structured`); the default remains the legacy surface until the product task set and packaging review are complete.
+Aivela's current release is the **v0.2.0 developer preview** (`v0.2.0-dev-preview`): an unsigned Windows 10/11 x64 portable ZIP with a per-user `Install.cmd` (no admin), bundled brain and agent engine. It ships the rebuilt **Aivie Glass interface** (React/TypeScript presentation layer), optional **local streaming push-to-talk** (`stt=sherpa`, on-device bilingual sherpa-onnx model, partial/final captions; runtime/model not bundled), the new bare gradient Aivie mark, and the V3 runtime foundation (Office COM adapters, managed-browser multi-tab policy, local OCR visual fallback, EventStream activity view, cross-process write locks). The first preview was `v0.1.0-dev-preview`; there is still no signed installer or MSI, and macOS/Linux builds are reserved for later releases (`docs/RELEASE.md`). Nothing is called shipped unless a build, a test or a real-device run proves it. Structured computer use remains **opt-in** (`FREEFALL_COMPUTER_USE=structured`).
 
-### Verified on real Windows devices (2026-12-23)
+### Verified on real Windows devices (v0.1–v0.2, 2026-12-23 → 2026-12-25)
 
 These are real-device, real-model runs on Windows 11 (OpenCode 1.19.6 + DeepSeek + Cua Driver 0.82.1 structured; managed browser via Playwright 1.56.0 and system Edge, temporary profile, loopback only).
 
@@ -44,6 +44,10 @@ These are real-device, real-model runs on Windows 11 (OpenCode 1.19.6 + DeepSeek
 | Managed browser: localhost fixture form, one-time confirmation, then Notepad report saved and exact file verified | Verified (localhost only) | [docs/v2/real-e2e-browser-2026-12-23.json](docs/v2/real-e2e-browser-2026-12-23.json) |
 | Two-task serialized queue: second task starts only after the first reaches a terminal state | Verified | [docs/v2/real-e2e-queue-2026-12-23.json](docs/v2/real-e2e-queue-2026-12-23.json) |
 | Floating task-pill Stop button and Esc &times;2 during a real task | Verified | [docs/v2/real-e2e-stopbutton-2026-12-23.json](docs/v2/real-e2e-stopbutton-2026-12-23.json), [docs/v2/real-e2e-escape-2026-12-23.json](docs/v2/real-e2e-escape-2026-12-23.json) |
+| Aivie Glass UI (V3.1) in the real Windows host + WebView2: settings, floating anchor, quick Command Bar, onboarding, legacy fallback | Verified (host smoke 14/14; preview 55/55; Vitest 32/32) | [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md), [host evidence](docs/v3/runs/v3.1-ui-2026-12-25/host/evidence.json), [preview evidence](docs/v3/runs/v3.1-ui-2026-12-25/preview/evidence.json) |
+| Local streaming push-to-talk (`stt=sherpa`, bilingual sherpa-onnx): partial → final subtitles | Verified on recorded public fixture audio through a real brain process and real host/WebView2 replay (12/12); **physical microphone/AEC not yet run** | [docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json) |
+
+V3.1 shipped on 2026-12-25 with a strict Material-3 pass followed by the unified Aivie Glass React UI (legacy V3.0 shell kept behind `AIVELA_UI_ENGINE=legacy`). V3.2 added local streaming PTT: `live.transcript` partial/final events from the on-device model drive the floating subtitle strip; see [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md) and [docs/v3/acceptance-matrix.md](docs/v3/acceptance-matrix.md).
 
 Supporting component evidence: structured gateway probe D01&ndash;D11 (including text-only observations with zero image payloads, entity follow, stale-token refusal, password redaction) is recorded in [docs/v2/v2-acceptance-matrix.md](docs/v2/v2-acceptance-matrix.md), and the V2-R1 runtime/UI reports are in [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) and [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md).
 
@@ -57,6 +61,8 @@ Supporting component evidence: structured gateway probe D01&ndash;D11 (including
 - **Real voice collaboration / full-duplex audio** and physical-microphone acceptance (deferred); local streaming push-to-talk (`sherpa-onnx`) partial/final captions are verified on recorded fixture audio through the real brain/host ([V3.2 evidence](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json)), while the legacy push-to-talk path is recorded in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
 - **End-to-end mid-task plan change and recovery on real apps**; change handling, revision fencing and resume are component-tested. Stop and Esc &times;2 were verified in real runs.
 - **Long cross-app document-to-brief tasks**; the verified narrow cross-app path is managed browser (localhost) &rarr; Notepad report.
+
+Additional V3 evidence (honest scope): Office COM adapters verified only on isolated hidden synthetic documents; managed-browser multi-tab/demo-login flows on local fixtures/public demo pages with temporary profile; local OCR visual fallback on synthetic custom-drawn controls; OmniParser v3/Florence-2 weights are external and optional (not bundled); cross-process write locks verified with two real processes; parallel task execution remains off (serialized queue). See [docs/website-claims.md](docs/website-claims.md) and [docs/v3/acceptance-matrix.md](docs/v3/acceptance-matrix.md).
 
 Exact claim-by-claim scope, allowed wording and evidence links live in [docs/website-claims.md](docs/website-claims.md). The bounded V1.2 real-device record remains in [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md).
 

@@ -12,7 +12,7 @@ if (-not (Test-Path (Join-Path $src 'Aivela.exe'))) {
   Write-Error "Aivela.exe not found beside this installer. Extract the whole ZIP first, then run Install.cmd."
   exit 1
 }
-$version = '0.1.0-dev-preview'
+$version = '0.2.0-dev-preview'
 $vf = Join-Path $src 'VERSION.txt'
 if (Test-Path $vf) {
   $first = Get-Content $vf -TotalCount 1

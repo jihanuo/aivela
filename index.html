@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aivela — Advanced Computer Use Agent for Windows</title>
-<meta name="description" content="Aivela is an advanced Computer Use Agent for Windows. Aivie reads structured app content, acts through a guarded runtime, and verifies results — with one-time approvals, visible run views and a local brain.">
+<meta name="description" content="Aivela is an advanced Computer Use Agent for Windows with a new Aivie Glass interface, local streaming voice and a guarded runtime. Aivie reads structured app content, acts through guarded actions, and verifies results — with one-time approvals and visible run views.">
 <link rel="canonical" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="en" href="https://jihanuo.github.io/aivela/">
 <link rel="alternate" hreflang="zh-Hans" href="https://jihanuo.github.io/aivela/zh/">
 <link rel="alternate" hreflang="x-default" href="https://jihanuo.github.io/aivela/">
 <meta property="og:title" content="Aivela — Advanced Computer Use Agent for Windows">
-<meta property="og:description" content="Aivela is an advanced Computer Use Agent for Windows. Aivie reads structured app content, acts through a guarded runtime, and verifies results — with one-time approvals, visible run views and a local brain.">
+<meta property="og:description" content="Aivela is an advanced Computer Use Agent for Windows with a new Aivie Glass interface, local streaming voice and a guarded runtime. Aivie reads structured app content, acts through guarded actions, and verifies results — with one-time approvals and visible run views.">
 <meta property="og:url" content="https://jihanuo.github.io/aivela/">
 <meta property="og:image" content="https://jihanuo.github.io/aivela/assets/icon-256.png">
 <meta property="og:type" content="website">
@@ -32,11 +32,12 @@ try {
   "@type": "SoftwareApplication",
   "name": "Aivela",
   "alternateName": "Aivie",
-  "description": "Aivela is an advanced Computer Use Agent for Windows. Aivie reads structured app content, acts through a guarded runtime, and verifies results — with one-time approvals, visible run views and a local brain.",
+  "description": "Aivela is an advanced Computer Use Agent for Windows with a new Aivie Glass interface, local streaming voice and a guarded runtime. Aivie reads structured app content, acts through guarded actions, and verifies results — with one-time approvals and visible run views.",
   "url": "https://jihanuo.github.io/aivela/",
   "sameAs": ["https://github.com/jihanuo/aivela"],
   "applicationCategory": "ProductivityApplication",
   "operatingSystem": "Windows 10, Windows 11 (x64)",
+  "softwareVersion": "0.2.0",
   "license": "https://opensource.org/licenses/MIT"
 }
 </script>
@@ -52,6 +53,7 @@ try {
       <span>Aivela</span>
     </a>
     <nav class="nav-links" id="site-nav" aria-label="Sections">
+      <a href="#whats-new">What's new</a>
       <a href="#film">Film</a>
       <a href="#flow">Stay in flow</a>
       <a href="#structured">Understanding</a>
@@ -87,7 +89,7 @@ try {
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <div class="eyebrow">
-          <span class="pill strong"><span class="dot"></span> Aivela V2.2 · Advanced Computer Use Agent</span>
+          <span class="pill strong"><span class="dot"></span> Aivela v0.2.0 · Advanced Computer Use Agent</span>
           <span class="pill"><span class="dot"></span> Windows 10 / 11</span>
           <span class="pill"><span class="dot"></span> Local brain · your model</span>
         </div>
@@ -96,7 +98,7 @@ try {
           Aivela turns one request into verified action across supported Windows apps &mdash; reading structured app content, acting through a guarded runtime, and checking the result.
         </p>
         <p class="lede lede-2">
-          Aivie is the assistant inside Aivela. One floating entry, no workspace switch: ask in the app you are already using, hand over a task, and stay in control with one-time approvals and a visible run view.
+          Aivie is the assistant inside Aivela. The new Aivie Glass interface keeps one floating entry, no workspace switch: ask in the app you are already using, see live captions from on-device streaming speech, hand over a task, and stay in control with one-time approvals and a visible run view.
         </p>
         <div class="cta">
           <a class="btn primary" href="#film">Watch the film</a>
@@ -107,9 +109,10 @@ try {
           <span>Windows 10 / 11</span>
           <span>Open source · MIT</span>
           <span>Local brain · bring your own model</span>
+          <span>Aivie Glass UI · local streaming voice</span>
           <span>Structured observe + guarded actions</span>
         </div>
-        <p class="hero-note">Current version: <strong>v0.1.0 developer preview</strong> (Windows x64, unsigned portable ZIP). No signed installer yet. Verified scope and limits: <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">website claims</a>.</p>
+        <p class="hero-note">Current version: <strong>v0.2.0 developer preview</strong> (Windows x64, unsigned portable ZIP). No signed installer yet. Verified scope and limits: <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">website claims</a>.</p>
       </div>
 
       <div class="hero-art">
@@ -235,7 +238,7 @@ try {
       <div class="film-copy reveal">
         <span class="kicker">Product film · 72 seconds</span>
         <h2>See a task move from one request to a verified result.</h2>
-        <p>From the floating entry to structured understanding, one-time approval, stop control and a quiet serial queue &mdash; the V2.2 film follows one task through the interface.</p>
+        <p>From the floating entry to structured understanding, one-time approval, stop control and a quiet serial queue &mdash; the V2.2 film follows one task through the earlier interface. Aivela 0.2 ships the new Aivie Glass interface shown in the new-features section above.</p>
         <ol class="film-chapters">
           <li><b>One entry</b><span>Text or optional voice, in the app you are already using.</span></li>
           <li><b>Structured understanding</b><span>App content, controls and page state; read back to verify.</span></li>
@@ -243,11 +246,11 @@ try {
           <li><b>Human in the loop</b><span>One-time approval; pause, revise and stop stay reachable.</span></li>
           <li><b>Async &amp; quiet</b><span>Serial queue, visible receipts, auto-quiet under Focus Assist.</span></li>
         </ol>
-        <p class="film-note">Real Aivela V2.2 UI assets with illustrative motion. Chinese narration and burned-in Chinese captions. Partially concept-rendered; no raw desktop recording. Verified scope: docs/website-claims.md.</p>
+        <p class="film-note">Earlier V2.2 UI assets with illustrative motion. Chinese narration and burned-in Chinese captions. Partially concept-rendered; no raw desktop recording. Verified scope: docs/website-claims.md.</p>
       </div>
       <div class="film-frame reveal">
-        <div class="film-hud"><span>Preview // Aivela V2.2</span><span>1920 × 1080 · 24 fps</span></div>
-        <video id="promo-video" controls playsinline preload="metadata" poster="assets/promo/aivela-v22-poster.jpg" aria-label="Aivela V2.2 product film (Chinese narration and burned-in Chinese captions)">
+        <div class="film-hud"><span>Archive // V2.2 film</span><span>1920 × 1080 · 24 fps</span></div>
+        <video id="promo-video" controls playsinline preload="metadata" poster="assets/promo/aivela-v22-poster.jpg" aria-label="Aivela V2.2 archive product film (Chinese narration and burned-in Chinese captions)">
           <source src="assets/promo/aivela-v22-promo.mp4" type="video/mp4">
           Your browser cannot play this video. <a class="inline-link" href="assets/promo/aivela-v22-promo.mp4">Download the MP4</a>.
         </video>
@@ -271,9 +274,53 @@ try {
           <span>Managed browser localhost &rarr; Notepad report</span>
           <span>Serialized task queue</span>
           <span>Stop &amp; Esc &times;2</span>
+          <span>Aivie Glass UI (real host smoke)</span>
+          <span>Local streaming PTT (recorded fixture)</span>
         </div>
-        <p class="proof-note">Verified scope only. Multi-monitor mixed DPI, external screen readers, MSI signing, parallel scheduling, arbitrary websites and Office are not verified yet.</p>
+        <p class="proof-note">Verified scope only, with real-device and fixture evidence kept separate: the Aivie Glass UI is verified in the real host + WebView2, and local streaming PTT on recorded public fixture audio (not a physical microphone). Multi-monitor mixed DPI, external screen readers, MSI signing, parallel scheduling, and general Office or arbitrary-website claims are not verified yet.</p>
       </div>
+    </div>
+  </section>
+
+  <!-- ============ WHAT'S NEW IN 0.2 ============ -->
+  <section class="section" id="whats-new">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="kicker">New in v0.2.0</span>
+        <h2>A calmer interface. Local streaming voice. The same guarded runtime.</h2>
+        <p>Aivela v0.2.0 is the second Windows developer preview: a rebuilt Aivie Glass interface, on-device streaming push-to-talk captions and a new Aivie mark, on top of the guarded computer-use runtime.</p>
+      </div>
+      <div class="trust-grid">
+        <div class="trust-item reveal">
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg></span>
+          <div>
+            <h3>Aivie Glass interface</h3>
+            <p>Rebuilt as a React + TypeScript presentation layer: a bare floating Idle Anchor, a focused Command Bar, a natural-step Task Capsule and an eight-page Control Center in one light/dark glass system with reduced-motion support. The earlier shell stays available only as a fallback.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <div>
+            <h3>Local streaming push-to-talk</h3>
+            <p>The optional <code>sherpa</code> speech backend runs the bilingual zh-en sherpa-onnx model on this PC: partial captions update while you hold the talk key and one final transcript replaces them on release, without sending audio to a cloud speech service. The runtime and model are not bundled in the portable ZIP; this path was verified on recorded fixture audio, not a physical microphone.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon" aria-hidden="true"><img src="assets/logo.svg" alt=""></span>
+          <div>
+            <h3>A new Aivie mark</h3>
+            <p>The A/sail mark now stands on its own &mdash; no tile or circle frame &mdash; with a larger silhouette and a blue-to-violet-to-warm gradient across the app, window icon, favicon and README.</p>
+          </div>
+        </div>
+        <div class="trust-item reveal">
+          <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4-8 4-8-4 8-4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg></span>
+          <div>
+            <h3>V3 runtime underneath</h3>
+            <p>Office COM adapters with isolated smoke evidence, managed-browser multi-tab adoption and subresource policy, local OCR visual fallback, cross-process write-resource locks and an EventStream activity view are in this build with their documented limits. Parallel task execution remains off; Office and arbitrary websites are not claimed as general.</p>
+          </div>
+        </div>
+      </div>
+      <p class="fine-note reveal">Scope and evidence: <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a> &middot; <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/release-notes/v0.2.0-dev-preview.md" target="_blank" rel="noopener">v0.2.0 release notes</a>.</p>
     </div>
   </section>
 
@@ -924,12 +971,16 @@ try {
           <p>Aivela is an advanced Computer Use Agent for Windows, and the open-source product you build or install. Aivie is the assistant inside it: you describe a task in the app you are using, and Aivie works with the content and controls that supported apps expose. One product, one assistant.</p>
         </details>
         <details>
+          <summary>What's new in v0.2.0?</summary>
+          <p>v0.2.0 is the second developer preview. It ships the rebuilt Aivie Glass interface (bare floating entry, Command Bar, Task Capsule, Control Center and onboarding), local streaming push-to-talk with the on-device sherpa-onnx bilingual model, and the new bare gradient Aivie mark across the app and site. The V3 runtime work &mdash; Office COM adapters, managed-browser multi-tab adoption, local OCR visual fallback, cross-process write locks and the EventStream activity view &mdash; is included with its documented limits. The release remains an unsigned Windows x64 portable preview.</p>
+        </details>
+        <details>
           <summary>Does Aivie rely on screenshots?</summary>
           <p>Not by default in structured mode. It works with text, controls and page information exposed by supported applications; when that information is sufficient, it can understand and act without repeatedly taking screenshots. Custom-drawn controls, image-only content and unsupported apps are outside this path, so capabilities vary by app.</p>
         </details>
         <details>
           <summary>What works on real devices today?</summary>
-          <p>Verified real-device scope includes structured Notepad replace, read-back and file save (three runs), Calculator, creating a folder in File Explorer, a managed browser localhost form with confirmation followed by a saved Notepad report, a serialized two-task queue, and Stop / Esc &times;2. See the evidence strip and <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>.</p>
+          <p>Verified real-device scope includes structured Notepad replace, read-back and file save (three runs), Calculator, creating a folder in File Explorer, a managed browser localhost form with confirmation followed by a saved Notepad report, a serialized two-task queue, and Stop / Esc &times;2. The Aivie Glass interface is verified in the real Windows host with WebView2, and local streaming push-to-talk on recorded public fixture audio &mdash; not yet on a physical microphone. See the evidence strip and <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/website-claims.md" target="_blank" rel="noopener">docs/website-claims.md</a>.</p>
         </details>
         <details>
           <summary>Is Excel, Word or any website supported?</summary>
@@ -945,7 +996,11 @@ try {
         </details>
         <details>
           <summary>What might be sent to the cloud?</summary>
-          <p>It depends on the provider you choose: speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control details. You can review the recipients and scope before you start. Cloud usage may be billed by your provider.</p>
+          <p>It depends on the provider you choose: speech recognition may receive audio, vision models may receive screen content, and the planner may receive task text and control details. You can review the recipients and scope before you start. The optional <code>sherpa</code> speech backend keeps push-to-talk audio on this PC. Cloud usage may be billed by your provider.</p>
+        </details>
+        <details>
+          <summary>Can voice stay on my PC?</summary>
+          <p>Yes, optionally. With the local streaming backend (<code>stt=sherpa</code>), the bilingual zh-en sherpa-onnx model runs on your CPU: partial captions appear while you hold the talk key and one final transcript is used on release, without sending audio to a cloud speech service. The sherpa-onnx runtime and model are not bundled in the portable ZIP; the path was verified on recorded fixture audio, and a physical-microphone/AEC run is still open. If you pick a hosted speech service instead, audio goes to that provider.</p>
         </details>
         <details>
           <summary>Can I take over at any moment?</summary>
@@ -953,7 +1008,7 @@ try {
         </details>
         <details>
           <summary>Is it free? Is there an installer?</summary>
-          <p>The source is MIT-licensed. You may pay your model provider for cloud usage; support for voice, vision and tool calls varies by model. The first developer preview is <strong>v0.1.0-dev-preview</strong>: an unsigned Windows x64 portable ZIP with a per-user <code>Install.cmd</code> and bundled runtime. There is no signed installer or MSI yet, and macOS/Linux builds are not available in this preview; see <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/RELEASE.md" target="_blank" rel="noopener">docs/RELEASE.md</a>.</p>
+          <p>The source is MIT-licensed. You may pay your model provider for cloud usage; support for voice, vision and tool calls varies by model. The current developer preview is <strong>v0.2.0-dev-preview</strong>: an unsigned Windows x64 portable ZIP with a per-user <code>Install.cmd</code>, bundled runtime, the Aivie Glass interface and local streaming push-to-talk support (the optional sherpa-onnx runtime/model is not bundled). There is still no signed installer or MSI, and macOS/Linux builds are not available in this preview; see <a class="inline-link" href="https://github.com/jihanuo/aivela/blob/main/docs/RELEASE.md" target="_blank" rel="noopener">docs/RELEASE.md</a>.</p>
         </details>
       </div>
     </div>
@@ -965,17 +1020,17 @@ try {
       <div class="get-band reveal">
         <div class="get-copy">
           <span class="get-kicker">Get started</span>
-          <h2>Try the v0.1.0 developer preview.</h2>
-          <p>Aivela is an open-source project for Windows 10 and 11 (x64). The first developer preview ships as an unsigned portable ZIP with a per-user <code>Install.cmd</code>, bundled brain and agent engine &mdash; bring your own model key. Signed installers, MSI, and macOS/Linux builds are reserved for later releases.</p>
+          <h2>Try the v0.2.0 developer preview.</h2>
+          <p>Aivela is an open-source project for Windows 10 and 11 (x64). The v0.2.0 developer preview ships as an unsigned portable ZIP with a per-user <code>Install.cmd</code>, bundled brain and agent engine, the new Aivie Glass interface and local streaming push-to-talk support &mdash; bring your own model key. Signed installers, MSI, and macOS/Linux builds are reserved for later releases.</p>
           <div class="get-actions">
-            <a class="btn light" href="https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview" target="_blank" rel="noopener">Download v0.1.0 preview</a>
+            <a class="btn light" href="https://github.com/jihanuo/aivela/releases/tag/v0.2.0-dev-preview" target="_blank" rel="noopener">Download v0.2.0 preview</a>
             <a class="btn outline-light" href="https://github.com/jihanuo/aivela" target="_blank" rel="noopener">Build from source</a>
             <a class="btn outline-light" href="https://github.com/jihanuo/aivela/blob/main/docs/RELEASE.md" target="_blank" rel="noopener">Release process</a>
           </div>
           <div class="get-pills">
             <span>MIT open source</span>
             <span>Windows 10 / 11 x64</span>
-            <span>v0.1.0 developer preview</span>
+            <span>v0.2.0 developer preview</span>
             <span>Unsigned &middot; no MSI yet</span>
           </div>
         </div>
@@ -1005,6 +1060,7 @@ try {
         </div>
         <div class="foot-col">
           <h4>Explore</h4>
+          <a href="#whats-new">What's new in 0.2</a>
           <a href="#flow">Stay in flow</a>
           <a href="#structured">Structured understanding</a>
           <a href="#async">Async collaboration</a>

@@ -14,7 +14,7 @@
 # .EXAMPLE
 #   pwsh clients/windows-app/packaging/build-portable.ps1 -OpenCode D:/tools/opencode-1.19.6/opencode.exe
 param(
-  [string] $Version = "0.1.0",
+  [string] $Version = "0.2.0",
   [string] $Product = "Aivela",
   [switch] $SkipBuild,
   [string] $OpenCode = $env:AIVELA_OPENCODE_SOURCE,

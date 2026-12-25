@@ -6,7 +6,7 @@
 
 🌐 **官网：** <https://jihanuo.github.io/aivela/zh/> · [产品宣传片](https://jihanuo.github.io/aivela/zh/#film) · [English](README.md) · [网站能力声明与证据](docs/website-claims.md)
 
-📦 **开发预览版（v0.1.0，Windows x64，未签名）：** <https://github.com/jihanuo/aivela/releases/tag/v0.1.0-dev-preview> · [发布流程与预留渠道](docs/RELEASE.md)
+📦 **开发预览版（v0.2.0，Windows x64，未签名）：** <https://github.com/jihanuo/aivela/releases/tag/v0.2.0-dev-preview> · [版本说明](docs/release-notes/v0.2.0-dev-preview.md) · [发布流程与预留渠道](docs/RELEASE.md)
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-177a72" alt="MIT 许可证">
@@ -29,9 +29,9 @@ Aivela 是独立项目，与 OpenAI 或 Freefall 项目不存在隶属、合作�
 
 ## 状态
 
-Aivela 以 **v0.1.0 开发预览版**（`v0.1.0-dev-preview`）开启自己的版本线：Windows 10/11 x64 便携 ZIP，附带当前用户级 `Install.cmd`（无需管理员权限）、内置本地大脑与 agent 引擎，未签名。目前仍没有签名安装包或 MSI；macOS 与 Linux 构建已预留（见 `docs/RELEASE.md`）。没有经过构建、测试或真机运行证明的能力，不称为已交付。结构化 computer use 当前需要**显式开启**（`FREEFALL_COMPUTER_USE=structured`）；在产品任务集与打包审查完成前，默认仍是旧版接口。
+Aivela 当前版本为 **v0.2.0 开发预览版**（`v0.2.0-dev-preview`）：Windows 10/11 x64 未签名便携 ZIP，附带当前用户级 `Install.cmd`（无需管理员权限）、内置本地大脑与 agent 引擎。本版本包含重构的 **Aivie Glass 界面**（React/TypeScript 展示层）、可选**本地流式按键说话**（`stt=sherpa`，本机中英双语 sherpa-onnx 模型，中间/最终字幕；运行时与模型未内置）、全新裸渐变 Aivie 图标，以及 V3 运行时基础（Office COM 适配器、受管浏览器多标签策略、本地 OCR 视觉回退、EventStream 活动视图、跨进程写资源锁）。首个开发预览版为 `v0.1.0-dev-preview`；目前仍没有签名安装包或 MSI，macOS 与 Linux 构建已预留（见 `docs/RELEASE.md`）。没有经过构建、测试或真机运行证明的能力，不称为已交付。结构化 computer use 仍需**显式开启**（`FREEFALL_COMPUTER_USE=structured`）。
 
-### 已在真实 Windows 设备上验证（2026-12-23）
+### 已在真实 Windows 设备上验证（v0.1–v0.2，2026-12-23 → 2026-12-25）
 
 以下为真实设备、真实模型运行结果（Windows 11；OpenCode 1.19.6 + DeepSeek + Cua Driver 0.82.1 structured；受管浏览器使用 Playwright 1.56.0 与系统 Edge、临时配置目录、仅限 localhost）。
 
@@ -44,6 +44,10 @@ Aivela 以 **v0.1.0 开发预览版**（`v0.1.0-dev-preview`）开启自己的�
 | 受管浏览器：localhost 测试表单、一次性确认，再保存并精确校验记事本报告 | 通过（仅 localhost） | [docs/v2/real-e2e-browser-2026-12-23.json](docs/v2/real-e2e-browser-2026-12-23.json) |
 | 双任务串行队列：第一个任务进入终态后第二个才开始 | 通过 | [docs/v2/real-e2e-queue-2026-12-23.json](docs/v2/real-e2e-queue-2026-12-23.json) |
 | 浮动任务条停止按钮，以及真实任务中连按 Esc ×2 | 通过 | [docs/v2/real-e2e-stopbutton-2026-12-23.json](docs/v2/real-e2e-stopbutton-2026-12-23.json)、[docs/v2/real-e2e-escape-2026-12-23.json](docs/v2/real-e2e-escape-2026-12-23.json) |
+| Aivie Glass 界面（V3.1）在真实 Windows 宿主 + WebView2 上：设置、悬浮入口、快捷命令栏、引导页、旧版回退 | 通过（真实宿主检查 14/14；预览 55/55；Vitest 32/32） | [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md)、[宿主证据](docs/v3/runs/v3.1-ui-2026-12-25/host/evidence.json)、[预览证据](docs/v3/runs/v3.1-ui-2026-12-25/preview/evidence.json) |
+| 本地流式按键说话（`stt=sherpa`，中英双语 sherpa-onnx）：中间字幕 → 最终字幕 | 在公开录音样本上经真实 brain 进程 + 真实宿主/WebView2 回放验证（12/12）；**尚未进行实体麦克风/AEC 测试** | [docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json) |
+
+V3.1 于 2026-12-25 先完成严格 Material 3 调整，再交付统一的 Aivie Glass React 界面（旧版 V3.0 壳通过 `AIVELA_UI_ENGINE=legacy` 保留）。V3.2 增加本地流式按键说话：本机模型产生的 `live.transcript` 中间/最终事件驱动悬浮字幕条；详见 [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md) 与 [docs/v3/acceptance-matrix.md](docs/v3/acceptance-matrix.md)。
 
 组件级证据：结构化网关探针 D01–D11（包括零图像负载的纯文本观测、实体跟随、过期令牌拒绝、密码字段脱敏）见 [docs/v2/v2-acceptance-matrix.md](docs/v2/v2-acceptance-matrix.md)；V2-R1 运行时与 UI 报告见 [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) 与 [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md)。
 
@@ -57,6 +61,8 @@ Aivela 以 **v0.1.0 开发预览版**（`v0.1.0-dev-preview`）开启自己的�
 - **真人语音协作 / 全双工音频**与实体麦克风验收（Deferred）；本地流式按键说话（`sherpa-onnx`）的中间/最终字幕已在真实 brain 宿主上用公开录音样本验证（[V3.2 证据](docs/v3/runs/v3.2-ptt-streaming-2026-12-25/evidence.json)），旧版按键说话路径记录在 [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md)。
 - **真实应用上的完整中途修改与恢复流程**；修改处理、revision 隔离与恢复已在组件层测试。停止与 Esc ×2 已在真实运行中验证。
 - **跨应用长文档简报任务**；已验证的窄跨应用路径是受管浏览器（localhost）→ 记事本报告。
+
+V3 补充证据（如实范围）：Office COM 适配器仅在隔离的隐藏合成文档上验证；受管浏览器多标签/公开演示登录流程使用本地夹具或公开演示页 + 临时配置目录；本地 OCR 视觉回退在合成自绘控件上验证；OmniParser v3 / Florence-2 权重为外部可选（未内置）；跨进程写锁使用两个真实进程验证；并行任务仍未开启（串行队列）。详见 [docs/website-claims.md](docs/website-claims.md) 与 [docs/v3/acceptance-matrix.md](docs/v3/acceptance-matrix.md)。
 
 逐条声明、允许文案与证据链接见 [docs/website-claims.md](docs/website-claims.md)。有边界的 V1.2 真机记录仍见 [docs/v1.2-r1-report.md](docs/v1.2-r1-report.md)。
 

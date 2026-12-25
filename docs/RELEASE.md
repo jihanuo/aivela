@@ -1,18 +1,18 @@
 # Aivela release process and channel reservation
 
-Status: **v0.1.0-dev-preview** is the first Aivela developer preview. It is a Windows x64 portable build (unsigned, per-user `Install.cmd`). It is **not** a stable release, signed installer, or MSI. Stable and multi-platform channels are reserved by the conventions below.
+Status: **v0.2.0-dev-preview** is the current Aivela developer preview (the first was `v0.1.0-dev-preview`). It is a Windows x64 portable build (unsigned, per-user `Install.cmd`) shipping the Aivie Glass UI, local streaming push-to-talk, the new bare gradient Aivie mark and the V3 runtime foundation. It is **not** a stable release, signed installer, or MSI. Stable and multi-platform channels are reserved by the conventions below.
 
-Aivela versions its own product line starting at `0.1.0`, independent of the inherited Freefall base version. The version is synced in `pyproject.toml`, `src/freefall/__init__.py`, `clients/Cargo.toml`, `clients/Cargo.lock`, the macOS plist/Swift copies, the Windows packaging defaults and the portable build default; `tests/test_version.py` checks the copies.
+Aivela versions its own product line starting at `0.1.0` (first preview), now at `0.2.0`, independent of the inherited Freefall base version. The version is synced in `pyproject.toml`, `src/freefall/__init__.py`, `clients/Cargo.toml`, `clients/Cargo.lock`, the macOS plist/Swift copies, the Windows packaging defaults and the portable build default; `tests/test_version.py` checks the copies.
 
 ## Channels and tags
 
 | Channel | Git tag | GitHub release | Artifact expectation | Allowed now |
 |---|---|---|---|---|
-| Developer preview | `v<version>-dev-preview` (future: `v<version>-dev.N`) | prerelease | Unsigned or lightly signed evaluation build; portable ZIP or preview installer | **Current: `v0.1.0-dev-preview`** |
+| Developer preview | `v<version>-dev-preview` (future: `v<version>-dev.N`) | prerelease | Unsigned or lightly signed evaluation build; portable ZIP or preview installer | **Current: `v0.2.0-dev-preview`** (first: `v0.1.0-dev-preview`) |
 | Release candidate | `v<version>-rc` (future: `-rc.N`) | prerelease | Feature-complete build passing the full release checklist with signed artifacts | Reserved |
 | Stable | `v<version>` (for example `v0.1.0`) | published, not prerelease | Signed installers for every advertised platform, upgrade path, stable notes | Reserved |
 
-`v0.1.0` (without a suffix) is deliberately **not** used by this preview so it remains available for the first stable release.
+`v0.2.0` (without a suffix) is reserved for a future stable release; preview tags always carry a channel suffix. `v0.1.0-dev-preview` remains available as the first preview.
 
 Promotion flow:
 
@@ -21,12 +21,12 @@ Promotion flow:
 3. For a stable release, freeze features, create the signed installers, pass the stable gates below, then tag `v<version>` from the validated commit.
 4. Keep `docs/release-notes/<tag>.md` in the tree for every release; the release body uses the same notes.
 
-## Current artifact contract (v0.1.0-dev-preview)
+## Current artifact contract (v0.2.0-dev-preview)
 
 | Platform | Asset | Notes |
 |---|---|---|
-| Windows x64 | `Aivela-v0.1.0-dev-preview-win-x64-portable.zip` | Contains `Aivela.exe`, bundled brain (`brain/python`), bundled `resources/opencode.exe`, `Install.cmd` per-user installer, `Uninstall.cmd`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `VERSION.txt`. Unsigned. |
-| All | `aivela-v0.1.0-dev-preview-manifest.json` | Machine-readable channel, platform availability, artifact hashes and limitations. |
+| Windows x64 | `Aivela-v0.2.0-dev-preview-win-x64-portable.zip` | Contains `Aivela.exe`, bundled brain (`brain/python`), bundled `resources/opencode.exe`, `Install.cmd` per-user installer, `Uninstall.cmd`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `VERSION.txt`. Unsigned. |
+| All | `aivela-v0.2.0-dev-preview-manifest.json` | Machine-readable channel, platform availability, artifact hashes and limitations. |
 | All | `SHA256SUMS.txt` | SHA-256 of every release asset except itself. |
 
 Installation from the ZIP: extract, then run `Install.cmd` (no admin; copies to `%LOCALAPPDATA%\Programs\Aivela`, creates Start Menu/Desktop shortcuts and an HKCU uninstall entry) or double-click `Aivela.exe` directly. Requirements: Windows 10/11 x64 and Microsoft Edge WebView2 Runtime. No API key or provider credential is bundled; the user configures their own key in Settings or the bundled agent engine. Uninstall keeps `%APPDATA%\Aivela` and Windows Credential Manager entries.
