@@ -109,6 +109,8 @@ A self-contained portable package can be produced with the scripts in `clients/w
 ## Documentation
 
 - [docs/website-claims.md](docs/website-claims.md) &mdash; claim-by-claim website and README scope with evidence paths and status
+- [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md) &mdash; V3.1 Aivie Glass React presentation layer: delivery report, real Windows host screenshots, preview/overlay/confirm smoke, perf vs V3.0, known gaps
+- [docs/v3/V3.1_IPC_MAPPING.md](docs/v3/V3.1_IPC_MAPPING.md) &mdash; V3.1 UI IPC/snapshot/window mapping (legacy V3.0 runtime kept behind `AIVELA_UI_ENGINE=legacy`)
 - [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) &mdash; V2-R1 production runtime: write safety, queue, browser adapter, presentation bridge (real E2E results)
 - [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md) &mdash; V2-UI glass, floating states and annotations
 - [docs/v2/v2-test-report.md](docs/v2/v2-test-report.md) &mdash; structured computer use implementation and probe report

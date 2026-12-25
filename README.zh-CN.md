@@ -109,6 +109,8 @@ $env:FREEFALL_COMPUTER_USE = "structured"
 ## 文档
 
 - [docs/website-claims.md](docs/website-claims.md) — 官网与 README 逐条声明、证据路径与状态
+- [docs/v3/V3.1_UI_REDESIGN_REPORT.md](docs/v3/V3.1_UI_REDESIGN_REPORT.md) — V3.1 Aivie Glass React 展示层交付报告（真实 Windows 宿主截图、预览/Overlay/确认卡自动化、与 V3.0 的性能对比、遗留问题）
+- [docs/v3/V3.1_IPC_MAPPING.md](docs/v3/V3.1_IPC_MAPPING.md) — V3.1 UI 的 IPC/快照/窗口映射（旧 V3.0 保留在 `AIVELA_UI_ENGINE=legacy` 回退路径）
 - [docs/v2/r1-development-report.md](docs/v2/r1-development-report.md) — V2-R1 生产运行时：写入安全、队列、浏览器适配器与展示桥（含真实 E2E 结果）
 - [docs/v2/ui-development-report.md](docs/v2/ui-development-report.md) — V2-UI 玻璃材质、浮窗状态与标注
 - [docs/v2/v2-test-report.md](docs/v2/v2-test-report.md) — 结构化 computer use 实现与探针报告

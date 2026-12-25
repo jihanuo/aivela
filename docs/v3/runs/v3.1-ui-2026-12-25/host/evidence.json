@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-25",
+  "kind": "v3.1-ui-host-smoke",
+  "status": "pass",
+  "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
+  "executable_sha256": "a2acff3b904ecac2d19f0319e44a7b6e551321e2a3aa224c137c7e26b5557d62",
+  "command": "scripts/acceptance/v3_1_ui_host_smoke.py",
+  "checks": [
+    {
+      "name": "new_ui_is_default_and_renders_center",
+      "ok": true,
+      "required": true,
+      "details": {
+        "title": "Aivela",
+        "engine": "next",
+        "oldNav": false,
+        "navButtons": 9,
+        "dark": true,
+        "heading": "Home",
+        "materialThemeUi": false
+      }
+    },
+    {
+      "name": "old_style_settings_migrate_without_theme_selector",
+      "ok": true,
+      "required": true,
+      "details": {
+        "dark": true,
+        "ui_style": "apple-glass"
+      }
+    },
+    {
+      "name": "floating_idle_anchor_dark_theme",
+      "ok": true,
+      "required": true,
+      "details": {
+        "title": "Aivela Floating",
+        "stage": true,
+        "anchor": true,
+        "dark": true
+      }
+    },
+    {
+      "name": "center_switch_writes_settings_and_applies_reduced_motion",
+      "ok": true,
+      "required": true,
+      "details": {
+        "settings": true,
+        "dom": true
+      }
+    },
+    {
+      "name": "reduce_motion_restores",
+      "ok": true,
+      "required": true,
+      "details": {}
+    },
+    {
+      "name": "appearance_entry_style_updates_floating_window",
+      "ok": true,
+      "required": true,
+      "details": {
+        "file": "bar",
+        "dom": true
+      }
+    },
+    {
+      "name": "appearance_returns_to_idle_anchor",
+      "ok": true,
+      "required": true,
+      "details": {
+        "file": "icon"
+      }
+    },
+    {
+      "name": "quick_command_bar_opens_with_snapshot",
+      "ok": true,
+      "required": true,
+      "details": {
+        "placeholder": "Ask Aivie to do something…",
+        "title": "Aivela Floating Quick"
+      }
+    },
+    {
+      "name": "quick_typing_scope_menu_and_escape_layering",
+      "ok": true,
+      "required": true,
+      "details": {
+        "send_enabled": true,
+        "scope_open": true,
+        "scope_closed": true,
+        "still_shown": true
+      }
+    },
+    {
+      "name": "quick_escape_closes_panel",
+      "ok": true,
+      "required": true,
+      "details": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "quick_reopen_submit_via_button_reaches_host",
+      "ok": true,
+      "required": true,
+      "details": {
+        "reopened": true,
+        "quick_hidden": true,
+        "advanced": true,
+        "logged": true,
+        "focus": "{\"hasFocus\":true,\"active\":\"TEXTAREA\"}",
+        "before": "{\"val\":\"Check the latest report\",\"taDisabled\":false,\"sendDisabled\":false,\"hasFocus\":true,\"active\":\"TEXTAREA\"}"
+      }
+    },
+    {
+      "name": "control_center_history_renders",
+      "ok": true,
+      "required": true,
+      "details": {
+        "ok": true
+      }
+    },
+    {
+      "name": "legacy_ui_fallback_available",
+      "ok": true,
+      "required": true,
+      "details": {
+        "legacy_tabs": 6
+      }
+    },
+    {
+      "name": "onboarding_renders_and_finishes_through_settings_ipc",
+      "ok": true,
+      "required": true,
+      "details": {
+        "scenes": 4,
+        "step2": true,
+        "model": "demo",
+        "step3": true,
+        "onboarded": true
+      }
+    }
+  ],
+  "screenshots": [
+    "center-home-dark.png",
+    "floating-idle-dark.png",
+    "center-appearance-dark.png",
+    "quick-empty-dark.png",
+    "quick-typed-dark.png",
+    "floating-after-submit.png",
+    "center-advanced-after-submit.png",
+    "center-history-dark.png",
+    "onboarding-finish.png"
+  ],
+  "sessions": [
+    {
+      "session": "next-default",
+      "close": {
+        "clean_quit_ipc": true,
+        "exit_code": 0
+      }
+    },
+    {
+      "session": "legacy-fallback",
+      "close": {
+        "clean_quit_ipc": true,
+        "exit_code": 0
+      }
+    },
+    {
+      "session": "onboarding",
+      "close": {
+        "clean_quit_ipc": true,
+        "exit_code": 0
+      }
+    }
+  ],
+  "limitations": [
+    "Dead loopback FREEFALL_BRAIN_URL: no Python brain, OpenCode or model API runs; task/voice state in this smoke is limited to what the host exposes with the engine offline.",
+    "Only the app's own WebView pages are driven/screenshotted; trusted confirmation, overlay and native materials are covered by separate Rust tests/preview evidence.",
+    "Quick-window IME composition is exercised in the Playwright preview/component tests; this host smoke verifies real keyboard Esc and submit IPC."
+  ]
+}

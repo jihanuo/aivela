@@ -234,3 +234,15 @@ Origin format `<base>#task:<token>` (token 8..128 `[A-Za-z0-9_-]`): `make_task_o
 ## 37. Optional Florence-2 captioner
 
 `visual/florence_captioner.py`: `Florence2Captioner` verifies `icon_caption/model.safetensors` (1,083,916,964 bytes sha256 `01b934b0fe2d07b181e2d07752f16ae27c9d0ea88ddffe13a9a003aa9680f233`) + config/LICENSE hashes, requires torch/torchvision/transformers/tokenizers/timm/einops/safetensors locally, loads `local_files_only=True` CPU float32, resizes crop to 64×64, runs `<CAPTION>` greedy max_new_tokens=20, sanitizes/redacts sensitive captions to `[redacted]` (max 80 chars). `OmniParserV3Detector` auto-attaches it only on real verified-inference path; absent assets/deps or injected callables keep generic `icon`.
+
+## V3.1 presentation-layer note (2026-12-25)
+
+The V3.1 React UI (`clients/windows-app/ui-next/`) keeps the existing Rust
+snapshot/command contract unchanged: it consumes `window.__ff.state`,
+`window.__floating.state/mode/quick_closed/prefill` and sends the commands
+listed in `docs/v3/V3.1_IPC_MAPPING.md` (including partial `save_settings`
+patches and `resize_pill` size/region reports). `AIVELA_UI_ENGINE=legacy`
+selects the embedded V3.0 shell. The trusted confirmation window keeps its
+`confirm_ready`/`confirm_answer` protocol and only changes its visual tokens
+(`data-ui-style="aivie"`); `ui_style` remains stored for the legacy UI but is
+not exposed in the V3.1 Control Center.
