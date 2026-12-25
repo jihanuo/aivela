@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2, ShieldCheck } from "lucide-r
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
-import { BrandTile } from "@/components/brand/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { sendCommand } from "@/bridge/ipc"
 import { usePresentationStore } from "@/stores/presentation"
 import { useT } from "@/hooks/useT"
@@ -101,7 +101,7 @@ export function Onboarding() {
     <div className="flex h-full min-h-0 bg-background" data-testid="onboarding">
       <aside className="flex w-[300px] shrink-0 flex-col border-r border-border bg-sidebar px-6 py-7 text-sidebar-foreground">
         <div className="flex items-center gap-2.5">
-          <BrandTile size="md" />
+          <BrandMark size="md" />
           <span className="font-heading text-[17px] font-semibold">Aivela</span>
         </div>
         <h1 className="mt-9 font-heading text-[28px] font-semibold leading-[34px] tracking-[-0.01em]">{t("onb.tagline")}</h1>

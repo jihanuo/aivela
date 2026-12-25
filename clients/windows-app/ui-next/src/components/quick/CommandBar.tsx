@@ -13,7 +13,7 @@ import {
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { PromptInput, PromptInputTextarea } from "@/components/prompt-kit/prompt-input"
-import { BrandTile } from "@/components/brand/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { sendCommand } from "@/bridge/ipc"
 import { usePresentationStore } from "@/stores/presentation"
 import { useHostThemeSync, useT } from "@/hooks/useT"
@@ -274,7 +274,7 @@ export function CommandBar() {
         data-testid="command-bar"
       >
         <div className="flex items-end gap-2 p-2 pl-2.5">
-          <BrandTile size="sm" className="mb-1 rounded-full" />
+          <BrandMark size="sm" className="mb-1" />
           <div className="flex min-w-0 flex-1 flex-col">
             <PromptInputTextarea
               data-testid="command-textarea"

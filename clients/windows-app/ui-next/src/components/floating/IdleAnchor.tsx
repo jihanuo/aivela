@@ -1,6 +1,6 @@
 import { useRef } from "react"
 import { Mic, Monitor } from "lucide-react"
-import { BrandTile } from "@/components/brand/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { sendCommand } from "@/bridge/ipc"
 import { usePresentationStore } from "@/stores/presentation"
 import { useT } from "@/hooks/useT"
@@ -61,7 +61,7 @@ export function IdleAnchor() {
             sendCommand({ cmd: "open_quick" })
           }}
         >
-          <BrandTile size="sm" className="rounded-full" />
+          <BrandMark size="sm" />
           <span className="truncate text-[13px] text-muted-foreground">{t("anchor.ask")}</span>
           {micOn && <Mic className="ml-auto size-3.5 shrink-0 text-primary" aria-label={t("anchor.privacyMic")} />}
           {screenActive && (
@@ -106,7 +106,7 @@ export function IdleAnchor() {
       type="button"
       data-shape="anchor"
       data-testid="idle-anchor"
-      className="aivie-glass relative grid size-11 place-items-center rounded-full transition-[transform,box-shadow] duration-150 hover:scale-[1.03] active:scale-95"
+      className="relative grid size-12 place-items-center rounded-full transition-transform duration-150 hover:scale-[1.05] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       aria-label={t("anchor.openInput")}
       title={t("anchor.openInput")}
       {...dragProps}
@@ -115,7 +115,7 @@ export function IdleAnchor() {
         sendCommand({ cmd: "open_quick" })
       }}
     >
-      <BrandTile size="sm" className="size-9 rounded-full" />
+      <BrandMark size="lg" className="drop-shadow-[0_5px_14px_rgba(66,133,244,0.30)]" />
       {(taskActive || micOn) && (
         <span
           className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-background bg-primary"

@@ -35,7 +35,7 @@ export function AppearancePage() {
     { value: "guided", label: t("appearance.feedbackGuided") },
   ]
   const entryOptions = [
-    { value: "icon", title: t("appearance.entryIcon"), desc: t("appearance.entryIconDesc"), icon: <SailMark className="size-4" /> },
+    { value: "icon", title: t("appearance.entryIcon"), desc: t("appearance.entryIconDesc"), icon: <SailMark className="size-5" /> },
     { value: "bar", title: t("appearance.entryBar"), desc: t("appearance.entryBarDesc"), icon: <PanelTop className="size-4" /> },
     { value: "tray", title: t("appearance.entryTray"), desc: t("appearance.entryTrayDesc"), icon: <EyeOff className="size-4" /> },
   ] as const
@@ -90,7 +90,7 @@ export function AppearancePage() {
                   : "border-border bg-card hover:bg-accent/50"
               }`}
             >
-              <span className={`inline-grid size-8 place-items-center rounded-xl ${on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+              <span className={`inline-grid size-8 place-items-center ${on ? "text-primary" : "text-muted-foreground"}`}>
                 {opt.icon}
               </span>
               <span className="mt-2.5 block text-[13px] font-medium text-foreground">{opt.title}</span>

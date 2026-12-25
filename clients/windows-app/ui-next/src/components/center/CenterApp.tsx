@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
 import { toast } from "sonner"
-import { BrandTile } from "@/components/brand/BrandMark"
+import { BrandMark } from "@/components/brand/BrandMark"
 import { sendCommand } from "@/bridge/ipc"
 import { NAV_ITEMS, type PageId } from "@/components/center/navigation"
 import { StatusDot, safeLogText } from "@/components/center/primitives"
@@ -111,7 +111,7 @@ export function CenterApp({ initialPage }: { initialPage?: PageId } = {}) {
   if (!raw) {
     return (
       <div className="flex h-full items-center justify-center gap-3 bg-background text-muted-foreground">
-        <BrandTile size="md" />
+        <BrandMark size="md" />
         <span className="text-[13px]">{t("status.starting")}</span>
       </div>
     )
@@ -151,7 +151,7 @@ export function CenterApp({ initialPage }: { initialPage?: PageId } = {}) {
           <Sidebar collapsible="icon" variant="sidebar">
             <SidebarHeader className="border-b border-sidebar-border px-3 py-3" onMouseDown={startDrag}>
               <div className="flex items-center gap-2.5 overflow-hidden">
-                <BrandTile size="sm" />
+                <BrandMark size="md" />
                 <div className="min-w-0 group-data-[collapsible=icon]:hidden">
                   <div className="truncate font-heading text-[13.5px] font-semibold text-sidebar-foreground">Aivela</div>
                   <div className="truncate text-[11px] text-muted-foreground">{t("app.subtitle")}</div>

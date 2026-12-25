@@ -3,7 +3,7 @@
   "date": "2026-12-25",
   "kind": "v3.2-ptt-streaming-smoke",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "ca3d6ce75efb5af9c9f092b82b1479e822503d804ac67acf2a3e6b5f967e9c89",
+  "executable_sha256": "902b4ec44f77d51fd201beb8e3bd4514417172b4be002a00edd57634fff21473",
   "brain_python": "D:\\freefall\\.venv\\Scripts\\python.exe",
   "command": "scripts/acceptance/v3_2_ptt_streaming_smoke.py",
   "checks": [
@@ -12,7 +12,7 @@
       "ok": true,
       "required": true,
       "details": {
-        "port": 63775
+        "port": 61154
       }
     },
     {
@@ -123,7 +123,7 @@
     "No cloud speech/planner, OpenCode, API key or external network is used; only isolated loopback and temp profiles."
   ],
   "stage_a": {
-    "brain_port": 63775,
+    "brain_port": 61154,
     "brain_command": [
       "python.exe",
       "-m",
@@ -132,7 +132,7 @@
       "--host",
       "127.0.0.1",
       "--port",
-      "63775",
+      "61154",
       "--provider",
       "fake",
       "--decider",
@@ -165,11 +165,11 @@
       "这是第一种第第二种叫呃与 ALWAYS",
       "这是第一种第第二种叫呃与 ALWAYS ALWAYS"
     ],
-    "first_partial_after_audio_start_ms": 1387.5,
-    "final_after_release_ms": 0.9,
+    "first_partial_after_audio_start_ms": 1378.9,
+    "final_after_release_ms": 0.7,
     "transcript_events": [
       {
-        "at": 67649.4455,
+        "at": 72243.3771,
         "data": {
           "role": "user",
           "text": "这是",
@@ -177,7 +177,7 @@
         }
       },
       {
-        "at": 67649.7472,
+        "at": 72243.6889,
         "data": {
           "role": "user",
           "text": "这是第一种",
@@ -185,7 +185,7 @@
         }
       },
       {
-        "at": 67650.0923,
+        "at": 72244.0103,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种",
@@ -193,7 +193,7 @@
         }
       },
       {
-        "at": 67650.7271,
+        "at": 72244.6609,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫",
@@ -201,7 +201,7 @@
         }
       },
       {
-        "at": 67651.3471,
+        "at": 72245.2843,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃",
@@ -209,7 +209,7 @@
         }
       },
       {
-        "at": 67652.015,
+        "at": 72245.9182,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃与",
@@ -217,7 +217,7 @@
         }
       },
       {
-        "at": 67652.3145,
+        "at": 72246.2595,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃与 ALWAYS",
@@ -225,7 +225,7 @@
         }
       },
       {
-        "at": 67652.648,
+        "at": 72246.5791,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS",
@@ -233,7 +233,7 @@
         }
       },
       {
-        "at": 67652.9486,
+        "at": 72246.8837,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
@@ -241,7 +241,7 @@
         }
       },
       {
-        "at": 67653.1629,
+        "at": 72247.0996,
         "data": {
           "role": "user",
           "text": "这是第一种第第二种叫呃与 ALWAYS ALWAYS什么",
@@ -249,11 +249,11 @@
         }
       }
     ],
-    "brain_log_tail": "brain python: D:\\freefall\\.venv\\Scripts\\python.exe (Python 3.12.16, venv D:\\freefall\\.venv)\nnote: speech-to-text sherpa: local streaming on this device (sherpa-onnx), partials live\nbrain listening on ws://127.0.0.1:63775/v1/session (provider=fake decider=fake)\n"
+    "brain_log_tail": "brain python: D:\\freefall\\.venv\\Scripts\\python.exe (Python 3.12.16, venv D:\\freefall\\.venv)\nnote: speech-to-text sherpa: local streaming on this device (sherpa-onnx), partials live\nbrain listening on ws://127.0.0.1:61154/v1/session (provider=fake decider=fake)\n"
   },
   "stage_b": {
-    "replay_port": 63795,
-    "cdp_port": 63796,
+    "replay_port": 61171,
+    "cdp_port": 61172,
     "replay_data": [
       {
         "role": "user",
