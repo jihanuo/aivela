@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-25",
+  "kind": "aivela-release-upload",
+  "status": "passed",
+  "tag": "v0.2.0-dev-preview",
+  "release_title": "Aivela v0.2.0 — Developer Preview (Windows x64)",
+  "release_url": "https://github.com/jihanuo/aivela/releases/tag/v0.2.0-dev-preview",
+  "commit": "de4adacf6b257f4a8e7b2937e53bbab50048e576",
+  "prerelease": true,
+  "draft": false,
+  "assets": [
+    {
+      "name": "aivela-v0.2.0-dev-preview-manifest.json",
+      "size": 4269,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.2.0-dev-preview/aivela-v0.2.0-dev-preview-manifest.json",
+      "local_sha256": "2c2169a31c1ee3009e9e3927ddbfe02a40d49564fe87704e950dbdc8b3c9acee"
+    },
+    {
+      "name": "Aivela-v0.2.0-dev-preview-win-x64-portable.zip",
+      "size": 257654945,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.2.0-dev-preview/Aivela-v0.2.0-dev-preview-win-x64-portable.zip",
+      "local_sha256": "a15696a3a55642a5b132b374fcf8c9e850384f80714270d560611804644284d5"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 221,
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/jihanuo/aivela/releases/download/v0.2.0-dev-preview/SHA256SUMS.txt",
+      "local_sha256": "6e25201bd414a2f105e3c333cede409e93207775c2d5f82ebe1f9249e4e6e354"
+    }
+  ],
+  "verification": {
+    "api_assets_uploaded": true,
+    "remote_sha256sums_normalized_equal": true,
+    "remote_sha256sums_note": "Downloaded SHA256SUMS.txt uses CRLF line endings; LF-normalized content matches the local file exactly.",
+    "website_live": {
+      "en_url": "https://jihanuo.github.io/aivela/",
+      "zh_url": "https://jihanuo.github.io/aivela/zh/",
+      "en_markers": [
+        "v0.2.0 developer preview",
+        "New in v0.2.0",
+        "Local streaming push-to-talk"
+      ],
+      "zh_markers": [
+        "v0.2.0 开发预览版",
+        "v0.2.0 新变化",
+        "本地流式按键说话"
+      ]
+    }
+  },
+  "command": "upload_release_0_2.py (GitHub API via local proxy 127.0.0.1:7890); build_release.py --version 0.2.0 --channel dev-preview --platform windows-x64",
+  "notes": "Assets uploaded from D:/aivela-release/v0.2.0-dev-preview; release body is docs/release-notes/v0.2.0-dev-preview.md; prerelease=true; make_latest=true. No API key or credential is stored in any asset."
+}
