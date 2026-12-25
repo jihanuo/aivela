@@ -10,7 +10,7 @@ import { phaseLabelKey } from "@/bridge/adapter"
 import type { AivelaEvent } from "@/bridge/contracts"
 import { usePresentation, usePresentationStore } from "@/stores/presentation"
 import { useT } from "@/hooks/useT"
-import { PageHeader, SettingsCard, copyText, formatDuration, safeLogText } from "@/components/center/primitives"
+import { PageHeader, SettingsCard, StatusDot, copyText, formatDuration, safeLogText, stateTone, stateText } from "@/components/center/primitives"
 
 function allowedEventFields(ev: AivelaEvent) {
   const p = ev.payload && typeof ev.payload === "object" ? ev.payload : {}
@@ -54,11 +54,7 @@ export function HistoryPage() {
   const isCurrent = selected && state.task && selected.id === state.task.id ? state.task : null
   const steps = isCurrent?.steps?.length ? isCurrent.steps : []
   const runSteps = Array.isArray(run?.steps) ? run!.steps : []
-  const stateLabel = (s: string) => {
-    const key = `task.status.${String(s || "").toLowerCase().replace(/[-\s]+/g, "_")}`
-    const v = t(key)
-    return v === key ? s || t("common.unknown") : v
-  }
+  const stateLabel = (s: string) => stateText(t, s, t("common.unknown"))
   const duration = isCurrent?.startedAt
     ? formatDuration(isCurrent.startedAt, isCurrent.finishedAt)
     : run?.started_at
@@ -151,7 +147,10 @@ export function HistoryPage() {
                           aria-current={on ? "true" : undefined}
                         >
                           <div className="truncate text-[12.5px] font-medium text-foreground">{item.title || t("task.fallbackTitle")}</div>
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">{stateLabel(item.state)}</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <StatusDot tone={stateTone(item.state)} />
+                            {stateLabel(item.state)}
+                          </div>
                         </button>
                       )
                     })}
@@ -167,7 +166,7 @@ export function HistoryPage() {
                         <h2 className="truncate font-heading text-[16px] font-semibold text-foreground">{title}</h2>
                         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
                           {(isCurrent?.app || run?.app) && <Badge variant="secondary" className="rounded-md">{(isCurrent?.app || run?.app) || ""}</Badge>}
-                          {(isCurrent?.mode || run?.mode) && <Badge variant="default" className="rounded-md">{(isCurrent?.mode || run?.mode) || ""}</Badge>}
+                          {(isCurrent?.mode || run?.mode) && <Badge variant="outline" className="rounded-md">{(isCurrent?.mode || run?.mode) || ""}</Badge>}
                           <Badge variant="secondary" className="rounded-md">{stateLabel(selected.state)}</Badge>
                           {duration && (
                             <Badge variant="secondary" className="rounded-md tabular-nums">

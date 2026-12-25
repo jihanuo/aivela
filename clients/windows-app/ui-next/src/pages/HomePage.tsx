@@ -5,7 +5,7 @@ import { sendCommand } from "@/bridge/ipc"
 import { phaseLabelKey } from "@/bridge/adapter"
 import { usePresentation, usePresentationStore } from "@/stores/presentation"
 import { useT } from "@/hooks/useT"
-import { PageHeader, SectionTitle, SettingsCard, StatusDot } from "@/components/center/primitives"
+import { PageHeader, SectionTitle, SettingsCard, StatusDot, stateTone, stateText } from "@/components/center/primitives"
 import type { PageId } from "@/components/center/navigation"
 
 export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void }) {
@@ -68,7 +68,7 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
             )}
           </div>
           <div className="mt-1 truncate text-[12px] text-muted-foreground">
-            {raw?.session?.detail || raw?.session_detail || ""}
+            {state.screenActive ? t("home.screenActive") : t("home.sessionIdle")}
           </div>
         </SettingsCard>
       </div>
@@ -120,7 +120,10 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-medium text-foreground">{task.title || t("task.fallbackTitle")}</div>
-                      <div className="text-[11px] text-muted-foreground">{task.state || t("common.unknown")}</div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <StatusDot tone={stateTone(task.state)} />
+                        {stateText(t, task.state)}
+                      </div>
                     </div>
                     <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </button>

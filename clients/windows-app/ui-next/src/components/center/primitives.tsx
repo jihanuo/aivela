@@ -80,7 +80,7 @@ export function InlineSpinner({ label }: { label?: string }) {
   )
 }
 
-export function StatusDot({ tone = "muted" }: { tone?: "muted" | "success" | "warning" | "danger" | "primary" }) {
+export function StatusDot({ tone = "muted" }: { tone?: Tone }) {
   const colors = {
     muted: "bg-muted-foreground",
     success: "bg-success",
@@ -89,6 +89,30 @@ export function StatusDot({ tone = "muted" }: { tone?: "muted" | "success" | "wa
     primary: "bg-primary",
   }
   return <span className={`inline-block size-2 rounded-full ${colors[tone]}`} aria-hidden="true" />
+}
+
+type Tone = "muted" | "success" | "warning" | "danger" | "primary"
+
+/** i18n key for a task/step state string ("in-progress" → "task.status.in_progress"). */
+export function stateKey(s: string | undefined | null): string {
+  return `task.status.${String(s || "").toLowerCase().replace(/[-\s]+/g, "_")}`
+}
+
+/** Translated state label; falls back to the host string when no translation exists. */
+export function stateText(t: (key: string) => string, s: string | undefined | null, fallback = ""): string {
+  const key = stateKey(s)
+  const v = t(key)
+  return v === key ? String(s || fallback) : v
+}
+
+/** Semantic tone for a task/step state string, for status dots in lists. */
+export function stateTone(s: string | undefined | null): Tone {
+  const v = String(s || "").toLowerCase()
+  if (["succeeded", "success", "ok", "done", "completed", "verified"].includes(v)) return "success"
+  if (["failed", "error", "timeout"].includes(v)) return "danger"
+  if (["denied", "rejected"].includes(v)) return "warning"
+  if (["running", "in_progress", "awaiting_confirm", "needs_approval", "waiting"].includes(v)) return "primary"
+  return "muted"
 }
 
 /** Host/log text shown in diagnostics: redact credential-like values and user paths. */

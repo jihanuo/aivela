@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { KeyRound, Loader2, Trash2 } from "lucide-react"
+import { Check, KeyRound, Loader2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useT } from "@/hooks/useT"
@@ -54,16 +54,22 @@ export function ApiKeyField({
           />
           <KeyRound className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         </div>
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 rounded-full"
-          disabled={!value.trim() || pending}
-          onClick={commit}
-        >
-          {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-          {pending ? t("common.saving") : t("models.saveKey")}
-        </Button>
+        {/* The save button only appears while a key is typed; an empty row stays quiet. */}
+        {value.trim() && (
+          <Button type="button" size="sm" className="h-8 rounded-full" disabled={pending} onClick={commit}>
+            {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {pending ? t("common.saving") : t("models.saveKey")}
+          </Button>
+        )}
+        {saved && !value.trim() && (
+          <span
+            className="inline-flex h-8 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--success)_14%,transparent)] px-2.5 text-[11px] font-medium text-success"
+            data-testid="key-saved"
+          >
+            <Check className="size-3" aria-hidden="true" />
+            {t("models.keySaved")}
+          </span>
+        )}
         {saved && (
           <Button
             type="button"

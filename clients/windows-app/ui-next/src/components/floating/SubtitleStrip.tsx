@@ -81,12 +81,12 @@ export function SubtitleStrip() {
   const showPartial = visible ? partial : null
   if (!visible || (!showFinal && !showPartial)) return null
 
-  const roleLabel = (role: string) => {
+  const isUser = (role: string) => {
     const r = role.toLowerCase()
-    if (r.includes("user") || r.includes("you") || r === "me") return t("voice.you")
-    if (r.includes("assist") || r.includes("agent") || r.includes("aivie") || r.includes("model")) return t("voice.aivie")
-    return t("voice.other")
+    return r.includes("user") || r.includes("you") || r === "me"
   }
+  const roleLabel = (role: string) =>
+    isUser(role) ? t("voice.you") : role.toLowerCase().includes("assist") || role.toLowerCase().includes("aivie") ? t("voice.aivie") : t("voice.other")
 
   return (
     <section
@@ -95,7 +95,7 @@ export function SubtitleStrip() {
       role="region"
       aria-live="polite"
       aria-label={t("voice.captions")}
-      className="aivie-glass-strong w-max max-w-[440px] rounded-2xl px-3.5 py-2.5 text-[13px]"
+      className="aivie-glass-strong w-max max-w-[440px] rounded-2xl px-3.5 py-2.5 text-[13px] leading-5"
       data-reduced-motion={usePresentationStore.getState().state.reducedMotion ? "true" : "false"}
     >
       {showFinal && (
@@ -104,7 +104,11 @@ export function SubtitleStrip() {
           data-role={showFinal.role}
           data-testid="subtitle-final"
         >
-          <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{roleLabel(showFinal.role)}</span>
+          <span
+            className={`shrink-0 text-[11px] font-semibold ${isUser(showFinal.role) ? "text-primary" : "text-[var(--brand-secondary)]"}`}
+          >
+            {roleLabel(showFinal.role)}
+          </span>
           <span className="line-clamp-1 min-w-0 break-words text-foreground" title={showFinal.text}>
             {showFinal.text}
           </span>
@@ -116,8 +120,11 @@ export function SubtitleStrip() {
           data-role={showPartial.role}
           data-testid="subtitle-partial"
         >
-          <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{roleLabel(showPartial.role)}</span>
-          <span className="line-clamp-1 min-w-0 break-words text-muted-foreground italic" title={showPartial.text}>
+          <span className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${isUser(showPartial.role) ? "text-primary" : "text-[var(--brand-secondary)]"}`}>
+            <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
+            {roleLabel(showPartial.role)}
+          </span>
+          <span className="line-clamp-1 min-w-0 break-words text-foreground/80" title={showPartial.text}>
             {showPartial.text}
           </span>
         </div>

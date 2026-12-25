@@ -99,11 +99,12 @@ export function VoicePage() {
         <SettingsRow title={t("voicePage.lang")} htmlFor="voice-lang">
           <SelectField
             ariaLabel={t("voicePage.lang")}
-            value={String(s.stt_language || "")}
+            // Radix Select treats "" as "no selection"; "auto" stands in for the empty value.
+            value={String(s.stt_language || "auto")}
             disabled={isPending("stt_language")}
-            options={languageOptions(lang)}
+            options={languageOptions(lang).map((o) => ({ ...o, value: o.value || "auto" }))}
             onChange={(v) =>
-              save("stt_language", { stt_language: v }, (r) => String(r.settings?.stt_language || "") === v)
+              save("stt_language", { stt_language: v === "auto" ? "" : v }, (r) => String(r.settings?.stt_language || "auto") === v)
             }
             className="w-[200px]"
           />

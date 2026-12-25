@@ -254,7 +254,9 @@ export function CenterApp({ initialPage }: { initialPage?: PageId } = {}) {
             </header>
             <ScrollArea className="min-h-0 flex-1">
               <div className="mx-auto w-full max-w-[820px] px-6 py-6 pb-10" data-testid="center-page">
-                {pageFor(page, setPage)}
+                <div key={page} className="page-enter">
+            {pageFor(page, setPage)}
+          </div>
               </div>
             </ScrollArea>
           </SidebarInset>

@@ -86,7 +86,7 @@ export function TaskCapsule() {
       <span
         className={`grid size-8 shrink-0 place-items-center rounded-full ${
           task.phase === "awaiting_confirmation"
-            ? "bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] text-warning"
+            ? "animate-pulse-soft bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] text-warning"
             : "bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-primary"
         }`}
         aria-hidden="true"
@@ -110,7 +110,7 @@ export function TaskCapsule() {
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
           <span className="truncate">{t(phaseKey)}</span>
-          {task.stepText && (
+          {task.stepText && task.phase !== "awaiting_confirmation" && (
             <>
               <span aria-hidden="true">·</span>
               <span className="truncate">{task.stepText}</span>
