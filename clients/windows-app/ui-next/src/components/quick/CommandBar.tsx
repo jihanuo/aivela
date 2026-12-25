@@ -3,11 +3,15 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  CornerUpLeft,
+  ListPlus,
+  Loader2,
   Lock,
   Mic,
   Monitor,
   Radio,
   Send,
+  Square,
   WifiOff,
   X,
 } from "lucide-react"
@@ -57,6 +61,8 @@ function focusTextarea() {
  * Focusable Command Bar (quick window): brand, input, secondary scope/mode
  * menu, push-to-talk / Live, and send. Enter submits; Shift+Enter adds a line;
  * Esc closes; IME composition never submits (Prompt Kit textarea adaptation).
+ * While a task runs the bar defaults to steering that task (the `revise`
+ * contract) and can be flipped to queueing a separate task instead.
  */
 export function CommandBar() {
   const t = useT()
@@ -65,12 +71,28 @@ export function CommandBar() {
   const raw = usePresentationStore((s) => s.raw)
   const [value, setValue] = useState("")
   const [scopeOpen, setScopeOpen] = useState(false)
+  // null = follow the default for the current task; the choice resets per task.
+  const [steerChoice, setSteerChoice] = useState<boolean | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scopeButtonRef = useRef<HTMLButtonElement>(null)
   const scopePanelRef = useRef<HTMLDivElement>(null)
 
   const disconnected = state.connection === "disconnected"
   const taskActive = !!state.task?.active
+  const task = state.task
+  const pending = usePresentationStore((s) => s.pending)
+  const beginPending = usePresentationStore((s) => s.beginPending)
+  const revisePending = pending?.kind === "revise"
+  const canSteer = taskActive && task?.capabilities.revise === true && !revisePending
+  const steering = taskActive && !!task && (steerChoice ?? canSteer)
+  const canStop =
+    taskActive && !!task && task.capabilities.cancel && !disconnected && pending?.kind !== "cancel" && task.phase !== "stopping"
+  const taskId = task?.id ?? ""
+  const taskRevision = task?.revision ?? 0
+  const taskTitle = task?.title ?? ""
+  useEffect(() => {
+    if (!taskActive) setSteerChoice(null)
+  }, [taskActive])
   const audio = state.audio
   const apps = Array.isArray(raw?.apps) ? raw.apps : []
   const privateApp = state.privateApp
@@ -79,17 +101,30 @@ export function CommandBar() {
 
   const placeholder = disconnected
     ? t("command.placeholderDisconnected")
-    : taskActive
+    : steering
       ? t("command.placeholderTask")
-      : t("command.placeholder")
+      : taskActive
+        ? t("command.placeholderQueue")
+        : t("command.placeholder")
   const canSend = value.trim().length > 0 && !disconnected
 
   const submit = useCallback(() => {
     const text = value.trim()
     if (!text || disconnected) return
     setValue("")
+    if (steering && canSteer && taskId) {
+      beginPending({ kind: "revise", taskId, revision: taskRevision, sentAt: Date.now() })
+      sendCommand({ cmd: "revise", task_id: taskId, revision: taskRevision, instruction: text })
+      return
+    }
     sendCommand({ cmd: "submit", text })
-  }, [value, disconnected])
+  }, [value, disconnected, steering, canSteer, taskId, taskRevision, beginPending])
+
+  const stopTask = () => {
+    if (!canStop || !taskId) return
+    beginPending({ kind: "cancel", taskId, revision: taskRevision, sentAt: Date.now() })
+    sendCommand({ cmd: "cancel", task_id: taskId, revision: taskRevision })
+  }
 
   const close = useCallback(() => {
     setScopeOpen(false)
@@ -168,6 +203,13 @@ export function CommandBar() {
     taskActive,
     state.targetLabel,
     privateApp,
+    steering,
+    canSteer,
+    canStop,
+    revisePending,
+    pending?.kind,
+    taskTitle,
+    task?.phase,
     apps.length,
     scopeLabel,
   ].join("|")
@@ -294,8 +336,27 @@ export function CommandBar() {
                 }
               }}
             />
-            {(contextText || audio.captureActive || state.screenActive || disconnected || audio.error) && (
+            {(taskActive || contextText || audio.captureActive || state.screenActive || disconnected || audio.error) && (
               <div className="flex flex-wrap items-center gap-1.5 pb-1 pt-0.5 text-[11px] text-muted-foreground">
+                {taskActive && (
+                  <span
+                    className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-primary"
+                    data-testid="command-task-chip"
+                  >
+                    {revisePending ? (
+                      <span className="truncate">{t("task.changePending")}</span>
+                    ) : (
+                      <>
+                        {task?.phase === "awaiting_confirmation" ? (
+                          <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden="true" />
+                        ) : (
+                          <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />
+                        )}
+                        <span className="truncate">{taskTitle}</span>
+                      </>
+                    )}
+                  </span>
+                )}
                 {contextText && <span className="truncate">{contextText}</span>}
                 {audio.captureActive && (
                   <span
@@ -332,6 +393,18 @@ export function CommandBar() {
             )}
           </div>
           <div className="mb-0.5 flex shrink-0 items-center gap-1">
+            {canStop && (
+              <button
+                type="button"
+                data-testid="command-stop"
+                className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-danger disabled:pointer-events-none disabled:opacity-35"
+                aria-label={t("task.stop")}
+                title={t("task.stop")}
+                onClick={stopTask}
+              >
+                {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
+              </button>
+            )}
             <button
               ref={scopeButtonRef}
               type="button"
@@ -346,6 +419,26 @@ export function CommandBar() {
               <span className="truncate">{scopeLabel}</span>
               <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
             </button>
+            {taskActive && (
+              <button
+                type="button"
+                data-testid="steer-toggle"
+                aria-pressed={steering}
+                disabled={!canSteer && !steering}
+                className={`inline-flex h-7 max-w-[168px] items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
+                  steering ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+                title={steering ? t("command.steerHint") : t("command.queueHint")}
+                onClick={() => setSteerChoice(!steering)}
+              >
+                {steering ? (
+                  <CornerUpLeft className="size-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ListPlus className="size-3 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">{steering ? t("command.steer") : t("command.queue")}</span>
+              </button>
+            )}
             {audio.liveSupported && (
               <button
                 type="button"
@@ -394,9 +487,9 @@ export function CommandBar() {
               data-testid="send-button"
               size="icon"
               className="size-8 rounded-full"
-              disabled={!canSend}
-              aria-label={t("command.send")}
-              title={t("command.send")}
+              disabled={!canSend || (steering && !canSteer)}
+              aria-label={steering ? t("command.apply") : t("command.send")}
+              title={steering ? t("command.apply") : t("command.send")}
               onClick={submit}
             >
               <Send className="size-3.5" />

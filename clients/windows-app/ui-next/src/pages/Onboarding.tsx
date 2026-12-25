@@ -107,7 +107,7 @@ export function Onboarding() {
         <h1 className="mt-9 font-heading text-[28px] font-semibold leading-[34px] tracking-[-0.01em]">{t("onb.tagline")}</h1>
         <p className="mt-3 text-[12.5px] leading-5 text-muted-foreground">{t("onb.hero")}</p>
         <div className="mt-auto flex flex-col gap-2 pt-6">
-          {["onb.point1", "onb.point2", "onb.point3"].map((k) => (
+          {["onb.point1", "onb.point2", "onb.point3", "onb.point4"].map((k) => (
             <div key={k} className="flex items-start gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5 text-[11.5px] leading-4 text-muted-foreground">
               <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span>{t(k)}</span>

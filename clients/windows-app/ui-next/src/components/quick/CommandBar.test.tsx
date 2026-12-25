@@ -105,4 +105,43 @@ describe("CommandBar (quick window)", () => {
     expect(ta.placeholder).toBe("Reconnect to send a request")
     expect(screen.getByTestId("send-button")).toBeDisabled()
   })
+
+  it("steers the running task by default and queues a separate task when flipped", async () => {
+    apply("running-listening")
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    const send = screen.getByTestId("send-button") as HTMLButtonElement
+    const toggle = screen.getByTestId("steer-toggle")
+    expect(screen.getByTestId("command-task-chip").textContent).toContain("Type hello in Notepad")
+    expect(toggle.getAttribute("aria-pressed")).toBe("true")
+    fireEvent.change(ta, { target: { value: "Use English instead" } })
+    await waitFor(() => expect(send.disabled).toBe(false))
+    fireEvent.keyDown(ta, { key: "Enter", code: "Enter" })
+    expect(sent.filter((c) => c.cmd === "submit")).toHaveLength(0)
+    expect(sent.filter((c) => c.cmd === "revise")).toEqual([
+      { cmd: "revise", task_id: "task-1", revision: expect.any(Number), instruction: "Use English instead" },
+    ])
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute("aria-pressed")).toBe("false")
+    fireEvent.change(ta, { target: { value: "Open Calculator" } })
+    await waitFor(() => expect(send.disabled).toBe(false))
+    fireEvent.keyDown(ta, { key: "Enter", code: "Enter" })
+    expect(sent.filter((c) => c.cmd === "submit")).toEqual([{ cmd: "submit", text: "Open Calculator" }])
+  })
+
+  it("offers a stop control for the running task and sends cancel for it", () => {
+    apply("running-listening")
+    render(<CommandBar />)
+    fireEvent.click(screen.getByTestId("command-stop"))
+    expect(sent.filter((c) => c.cmd === "cancel")).toEqual([
+      { cmd: "cancel", task_id: "task-1", revision: expect.any(Number) },
+    ])
+  })
+
+  it("has no steer toggle or stop control while idle", () => {
+    render(<CommandBar />)
+    expect(screen.queryByTestId("steer-toggle")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("command-stop")).not.toBeInTheDocument()
+    expect(screen.queryByTestId("command-task-chip")).not.toBeInTheDocument()
+  })
 })
