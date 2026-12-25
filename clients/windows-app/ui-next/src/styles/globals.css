@@ -1,0 +1,321 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Aivie Glass — Aivela V3.1 design tokens.
+ * Initial colors follow docs/v3 V3.1 §4 (light/dark). Surfaces are tinted
+ * CSS over native DWM material (glass.rs); CSS never tries to emulate desktop
+ * blur with backdrop-filter. Text contrast is tuned for readable glass.
+ */
+@theme inline {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --font-heading: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-brand-secondary: var(--brand-secondary);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.3);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-3xl: calc(var(--radius) * 2.0);
+  --radius-4xl: calc(var(--radius) * 2.4);
+}
+
+:root {
+  color-scheme: light;
+  --background: #F8FAFC;
+  --foreground: #20242B;
+  --card: #FFFFFF;
+  --card-foreground: #20242B;
+  --popover: #FFFFFF;
+  --popover-foreground: #20242B;
+  --primary: #2F6ADF;
+  --primary-foreground: #FFFFFF;
+  --secondary: #EEF2F7;
+  --secondary-foreground: #20242B;
+  --muted: #EEF2F7;
+  --muted-foreground: #5F6A7A;
+  --accent: rgba(57, 120, 232, 0.10);
+  --accent-foreground: #20242B;
+  --destructive: #D84949;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(32, 36, 43, 0.12);
+  --input: rgba(32, 36, 43, 0.14);
+  --ring: rgba(57, 120, 232, 0.50);
+  --radius: 0.875rem;
+
+  /* Aivie Glass semantic tokens (§4 initial values + readable states). */
+  --success: #167A59;
+  --warning: #96550D;
+  --danger: #C83535;
+  --brand-accent: #3978E8;
+  --brand-secondary: #37B8BD;
+
+  /* Tint/stroke/shadow over the native DWM material (never fake blur). */
+  --glass-tint: rgba(255, 255, 255, 0.93);
+  --glass-tint-strong: rgba(255, 255, 255, 0.97);
+  --glass-solid: #FFFFFF;
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-hairline: rgba(32, 36, 43, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  --glass-shadow: 0 14px 38px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --glass-shadow-sm: 0 6px 18px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --focus-ring: 0 0 0 3px rgba(57, 120, 232, 0.32);
+
+  --sidebar: #F4F7FB;
+  --sidebar-foreground: #20242B;
+  --sidebar-primary: #2F6ADF;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: rgba(57, 120, 232, 0.10);
+  --sidebar-accent-foreground: #20242B;
+  --sidebar-border: rgba(32, 36, 43, 0.10);
+  --sidebar-ring: rgba(57, 120, 232, 0.50);
+
+  --chart-1: #3978E8;
+  --chart-2: #37B8BD;
+  --chart-3: #22966C;
+  --chart-4: #B86C16;
+  --chart-5: #D84949;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #17191D;
+  --foreground: #F4F5F7;
+  --card: #202329;
+  --card-foreground: #F4F5F7;
+  --popover: #22262C;
+  --popover-foreground: #F4F5F7;
+  --primary: #82ADFF;
+  --primary-foreground: #0B1220;
+  --secondary: #252930;
+  --secondary-foreground: #F4F5F7;
+  --muted: #252930;
+  --muted-foreground: #A1A8B3;
+  --accent: rgba(130, 173, 255, 0.14);
+  --accent-foreground: #F4F5F7;
+  --destructive: #FF8585;
+  --destructive-foreground: #2A0A0A;
+  --border: rgba(244, 245, 247, 0.13);
+  --input: rgba(244, 245, 247, 0.16);
+  --ring: rgba(130, 173, 255, 0.50);
+
+  --success: #5ACDA1;
+  --warning: #F4B763;
+  --danger: #FF8585;
+  --brand-accent: #82ADFF;
+  --brand-secondary: #69D5D5;
+
+  --glass-tint: rgba(23, 25, 29, 0.88);
+  --glass-tint-strong: rgba(23, 25, 29, 0.96);
+  --glass-solid: #17191D;
+  --glass-border: rgba(244, 245, 247, 0.16);
+  --glass-hairline: rgba(244, 245, 247, 0.13);
+  --glass-highlight: inset 0 1px 0 rgba(244, 245, 247, 0.13);
+  --glass-shadow: 0 16px 42px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.30);
+  --glass-shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.38), 0 1px 4px rgba(0, 0, 0, 0.24);
+  --focus-ring: 0 0 0 3px rgba(130, 173, 255, 0.34);
+
+  --sidebar: #1C1F24;
+  --sidebar-foreground: #F4F5F7;
+  --sidebar-primary: #82ADFF;
+  --sidebar-primary-foreground: #0B1220;
+  --sidebar-accent: rgba(130, 173, 255, 0.14);
+  --sidebar-accent-foreground: #F4F5F7;
+  --sidebar-border: rgba(244, 245, 247, 0.12);
+  --sidebar-ring: rgba(130, 173, 255, 0.50);
+
+  --chart-1: #82ADFF;
+  --chart-2: #69D5D5;
+  --chart-3: #5ACDA1;
+  --chart-4: #F4B763;
+  --chart-5: #FF8585;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    @apply font-sans;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  /* Floating and quick windows are transparent frameless WebViews. */
+  body.ui-floating,
+  body.ui-quick,
+  body.ui-preview {
+    background: transparent;
+  }
+  button,
+  [role="button"] {
+    cursor: default;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Aivie Glass material helpers. CSS carries tint/border/shadow only; the
+   host applies Acrylic/Mica/Tint/Solid through DWM (src/glass.rs).
+   --------------------------------------------------------------------------- */
+.aivie-glass {
+  background: var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--foreground);
+}
+.aivie-glass-strong {
+  background: var(--glass-tint-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  color: var(--foreground);
+}
+.aivie-glass-solid {
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--glass-shadow-sm);
+  color: var(--foreground);
+}
+.aivie-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color: var(--card-foreground);
+}
+/* Transparency off / forced reliable tint. */
+[data-material="solid"] .aivie-glass,
+[data-material="solid"] .aivie-glass-strong {
+  background: var(--glass-solid);
+}
+[data-material="tint"] .aivie-glass {
+  background: color-mix(in srgb, var(--glass-tint) 94%, var(--background));
+}
+/* High contrast preference: strengthen borders, drop shadows. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .aivie-glass,
+  .aivie-glass-strong {
+    background: Canvas;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+[data-reduced-motion="true"] *,
+html.reduce-motion * {
+  transition-duration: 0.01ms !important;
+  animation: none !important;
+}
+
+/* Scrollbars follow the glass palette. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--foreground) 20%, transparent);
+  border-radius: 999px;
+}
+
+/* Focus visible everywhere, matching the brand accent. */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Preview only helpers. */
+.preview-wallpaper {
+  background-size: cover;
+  background-position: center;
+}
+.preview-wallpaper[data-bg="light"] {
+  background-image: linear-gradient(135deg, #dbe7f5 0%, #eef4fa 45%, #d9f0ee 100%);
+}
+.preview-wallpaper[data-bg="dark"] {
+  background-image: linear-gradient(135deg, #1b2436 0%, #101522 50%, #102622 100%);
+}
+.preview-wallpaper[data-bg="busy"] {
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px),
+    linear-gradient(135deg, #e07a5f 0%, #3d405b 50%, #81b29a 100%);
+  background-size: 28px 28px, 28px 28px, cover;
+}
+.preview-wallpaper[data-bg="solid-light"] {
+  background-image: none;
+  background-color: #F8FAFC;
+}
+.preview-wallpaper[data-bg="solid-dark"] {
+  background-image: none;
+  background-color: #17191D;
+}
+/* Command Bar: the focus ring belongs to the glass bar, not an inner textarea box. */
+.command-bar:focus-within {
+  box-shadow: var(--glass-highlight), var(--glass-shadow), 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+.command-bar textarea:focus-visible {
+  outline: none;
+}
+

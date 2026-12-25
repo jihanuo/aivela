@@ -3,8 +3,8 @@
   "date": "2026-12-24",
   "kind": "v3-settings-ui-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "6543ac006ab8358c1591e73341c7c509d98d5e5184370255f1dd25afce8af148",
-  "executable_mtime": "2026-12-25T12:58:50",
+  "executable_sha256": "a2acff3b904ecac2d19f0319e44a7b6e551321e2a3aa224c137c7e26b5557d62",
+  "executable_mtime": "2026-12-25T20:47:23",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_settings_ui_smoke.py",
   "screenshots": [
@@ -472,7 +472,7 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "c5619d4",
+  "git_head": "fd21012",
   "required_failures": [],
   "bugs_found": 0,
   "summary": {

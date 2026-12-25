@@ -67,6 +67,18 @@ const GLASS_CSS: &str = include_str!("../ui/glass.css");
 const PUPPERTINO_CSS: &str = include_str!("../ui/vendor/puppertino/puppertino-desktop.scoped.css");
 const APPLE_CSS: &str = include_str!("../ui/apple.css");
 const FLOATING_JS: &str = include_str!("../ui/floating.js");
+/// V3.1 React single-file documents (built by ui-next/scripts/build-entries.mjs).
+const NEXT_FLOATING_HTML: &str = include_str!("../ui-next/dist/floating.html");
+const NEXT_QUICK_HTML: &str = include_str!("../ui-next/dist/quick.html");
+
+/// Whether the V3.1 React presentation layer is active. The legacy HTML/JS
+/// shell stays embedded as a fallback (`AIVELA_UI_ENGINE=legacy`).
+pub fn ui_engine_is_next() -> bool {
+    match std::env::var("AIVELA_UI_ENGINE") {
+        Ok(v) => !matches!(v.trim().to_ascii_lowercase().as_str(), "legacy" | "old" | "v3"),
+        Err(_) => true,
+    }
+}
 
 /// Delimiters in `ui/floating.html`. Only the text between the matching pair
 /// is replaced; the markers stay so the substitution is obvious in the built
@@ -495,6 +507,7 @@ pub struct Floating {
     target: EventLoopWindowTarget<MainMsg>,
     icon: Option<Icon>,
     html: String,
+    quick_html: String,
 }
 
 impl Floating {
@@ -509,7 +522,12 @@ impl Floating {
         icon: Option<Icon>,
         proxy: EventLoopProxy<MainMsg>,
     ) -> Result<Floating, String> {
-        let html = composed_html()?;
+        let legacy_html = composed_html()?;
+        let (html, quick_html) = if ui_engine_is_next() {
+            (NEXT_FLOATING_HTML.to_string(), NEXT_QUICK_HTML.to_string())
+        } else {
+            (legacy_html.clone(), legacy_html)
+        };
         let target: EventLoopWindowTarget<MainMsg> = EventLoopWindowTarget::clone(
             <EventLoop<MainMsg> as std::ops::Deref>::deref(event_loop),
         );
@@ -599,6 +617,7 @@ impl Floating {
             target,
             icon,
             html,
+            quick_html,
         })
     }
 
@@ -690,24 +709,27 @@ impl Floating {
     pub fn push(&self, snapshot: &Value) {
         let json = snapshot.to_string();
         *lock(&self.latest) = json.clone();
-        if !self.is_ready() {
-            return;
-        }
-        {
+        // The primary and quick documents have independent change detectors:
+        // the quick panel can become ready after the primary already received
+        // this snapshot, so the primary's "unchanged" early return must not
+        // skip delivering the current snapshot to the quick window.
+        if self.is_ready() {
             let mut last = lock(&self.last);
-            if *last == json {
-                return;
+            if *last != json {
+                *last = json.clone();
+                drop(last);
+                self.evaluate_primary(&format!(
+                    "window.__floating && window.__floating.state({json});"
+                ));
             }
-            *last = json.clone();
         }
-        self.evaluate_primary(&format!(
-            "window.__floating && window.__floating.state({json});"
-        ));
 
         // The quick panel shows the same snapshot, with its own change check.
         // The guard is bound first: the panel's webview is borrowed from it.
         let guard = lock(&self.quick);
-        if let Some(quick) = guard.as_ref() {
+        if let Some(quick) = guard.as_ref()
+            && quick.ready.load(Ordering::SeqCst)
+        {
             let mut qlast = lock(&quick.last);
             if *qlast != json {
                 *qlast = json.clone();
@@ -1119,7 +1141,7 @@ impl Floating {
 
         let ready = std::sync::Arc::new(AtomicBool::new(false));
         let webview = WebViewBuilder::new()
-            .with_html(self.html.as_str())
+            .with_html(self.quick_html.as_str())
             .with_transparent(true)
             .with_devtools(cfg!(debug_assertions))
             // Runs before the page scripts: the panel never follows the
@@ -1246,6 +1268,19 @@ mod tests {
         assert!(!FLOATING_CSS.to_ascii_lowercase().contains("</style"));
         assert!(!GLASS_CSS.to_ascii_lowercase().contains("</style"));
         assert!(!FLOATING_JS.to_ascii_lowercase().contains("</script"));
+    }
+
+    #[test]
+    fn next_ui_documents_are_self_contained_entries() {
+        for (name, html) in [("floating", NEXT_FLOATING_HTML), ("quick", NEXT_QUICK_HTML)] {
+            assert!(html.contains("<div id=\"root\"></div>"), "{name}: root mount");
+            assert!(!html.contains("<script src="), "{name}: no external script");
+            assert!(!html.contains("<link rel=\"stylesheet\""), "{name}: no external stylesheet");
+            assert!(html.contains("data-testid"), "{name}: test hooks");
+        }
+        assert!(NEXT_FLOATING_HTML.contains("floating-stage"));
+        assert!(NEXT_QUICK_HTML.contains("command-bar"));
+        assert_ne!(NEXT_FLOATING_HTML, NEXT_QUICK_HTML);
     }
 
     #[test]

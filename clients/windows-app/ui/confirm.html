@@ -154,6 +154,71 @@
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
+  /* Aivie Glass (V3.1): solid, high-readability trusted confirmation card. */
+  html[data-ui-style="aivie"] {
+    --ff-canvas: #F8FAFC;
+    --ff-text: #20242B;
+    --ff-muted: #5F6A7A;
+    --ff-accent: #2F6ADF;
+    --ff-accent-2: #37B8BD;
+    --ff-timer-bg: #EEF2F7;
+    --ff-timer-text: #20242B;
+    --ff-timer-border: transparent;
+    --ff-cancel-bg: transparent;
+    --ff-cancel-text: #2F6ADF;
+    --ff-cancel-border: transparent;
+    --ff-approve-bg: #2F6ADF;
+    --ff-approve-text: #FFFFFF;
+    --ff-approve-shadow: none;
+    --ff-bar-bg: #2F6ADF;
+    --ff-bar-h: 4px;
+    --ff-bar-inset: 0;
+    --ff-bar-radius: 0;
+    --ff-spec: none;
+    --ff-focus: rgba(57, 120, 232, .5);
+    --ff-danger: #D84949;
+    --ff-danger-bg: #FDE8E8;
+    --ff-sheet-glow: none;
+  }
+  html[data-ui-style="aivie"][data-theme="dark"] {
+    --ff-canvas: #17191D;
+    --ff-text: #F4F5F7;
+    --ff-muted: #A1A8B3;
+    --ff-accent: #82ADFF;
+    --ff-accent-2: #69D5D5;
+    --ff-timer-bg: #252930;
+    --ff-timer-text: #F4F5F7;
+    --ff-cancel-text: #82ADFF;
+    --ff-approve-bg: #82ADFF;
+    --ff-approve-text: #0B1220;
+    --ff-bar-bg: #82ADFF;
+    --ff-focus: rgba(130, 173, 255, .5);
+    --ff-danger: #FF8585;
+    --ff-danger-bg: #4A1F1F;
+  }
+  html[data-ui-style="aivie"] body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  }
+  html[data-ui-style="aivie"] #card { padding: 18px 20px 15px; gap: 7px; background: var(--ff-canvas); }
+  html[data-ui-style="aivie"] .label {
+    color: var(--ff-muted); font-size: .857em; font-weight: 600; letter-spacing: 0; text-transform: none;
+  }
+  html[data-ui-style="aivie"] .label .shield { color: var(--ff-accent); filter: none; }
+  html[data-ui-style="aivie"] .timer {
+    background: var(--ff-timer-bg); color: var(--ff-timer-text); border: 0; border-radius: 6px; padding: 2px 8px;
+    font-weight: 600;
+  }
+  html[data-ui-style="aivie"] #summary { color: var(--ff-text); font-weight: 600; line-height: 1.38; }
+  html[data-ui-style="aivie"] .hint { color: var(--ff-muted); text-align: left; }
+  html[data-ui-style="aivie"] #cancel {
+    background: var(--ff-cancel-bg); color: var(--ff-cancel-text); border: 1px solid transparent;
+  }
+  html[data-ui-style="aivie"] #cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--ff-accent) 10%, transparent); filter: none; }
+  html[data-ui-style="aivie"] #approve {
+    background: var(--ff-approve-bg); color: var(--ff-approve-text); box-shadow: none; font-weight: 600;
+  }
+  html[data-ui-style="aivie"] #approve:hover:not(:disabled) { background: color-mix(in srgb, var(--ff-approve-text) 10%, var(--ff-approve-bg)); filter: none; }
+  html[data-ui-style="aivie"] .timer.low { background: var(--ff-danger-bg); color: var(--ff-danger); }
 /*__PUPPERTINO_CSS__*/
 /*__CONFIRM_APPLE_CSS__*/
 </style>
@@ -216,7 +281,7 @@
   }
   function applyAppearance(c) {
     let style = String((c && c.ui_style) || 'google-material').toLowerCase();
-    if (style !== 'google-material' && style !== 'apple-glass') style = 'google-material';
+    if (style !== 'google-material' && style !== 'apple-glass' && style !== 'aivie') style = 'google-material';
     document.documentElement.setAttribute('data-ui-style', style);
     const theme = String((c && c.theme) || 'system').toLowerCase();
     let dark;

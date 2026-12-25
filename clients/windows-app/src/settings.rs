@@ -283,7 +283,7 @@ impl Default for Settings {
             onboarded: false,
             hotkey: "alt+shift+space".into(),
             always_on_top: false,
-            idle_visibility: "bar".into(),
+            idle_visibility: "icon".into(),
             start_in_background: true,
             floating_anchor: crate::placement::Anchor::default(),
             show_screen_feedback: true,
@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(normalize_entry_style("bar"), "bar");
         assert_eq!(normalize_entry_style("icon"), "icon");
         assert_eq!(normalize_entry_style("tray"), "tray");
-        assert_eq!(Settings::default().idle_visibility, "bar");
+        assert_eq!(Settings::default().idle_visibility, "icon");
     }
 
     #[test]

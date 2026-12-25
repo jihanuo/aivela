@@ -54,6 +54,9 @@ use settings::{
 use tray::{Tray, TrayEvent};
 
 const MAIN_HTML: &str = include_str!(concat!(env!("OUT_DIR"), "/main.html"));
+/// V3.1 React Control Center (single-file build). Legacy main.html remains the
+/// fallback when AIVELA_UI_ENGINE=legacy.
+const NEXT_CENTER_HTML: &str = include_str!("../ui-next/dist/center.html");
 const CONFIRM_HTML: &str = include_str!("../ui/confirm.html");
 const PUPPERTINO_CSS: &str = include_str!("../ui/vendor/puppertino/puppertino-desktop.scoped.css");
 const CONFIRM_APPLE_CSS: &str = include_str!("../ui/confirm-apple.css");
@@ -428,6 +431,16 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
         }
     }
     snap
+}
+
+/// The trusted confirmation card uses the solid Aivie Glass tokens when the
+/// V3.1 presentation layer is active; the legacy style remains for fallback.
+fn confirm_ui_style(stored: &str) -> String {
+    if floating::ui_engine_is_next() {
+        "aivie".to_string()
+    } else {
+        normalize_ui_style(stored)
+    }
 }
 
 fn push_confirm(
@@ -1224,7 +1237,7 @@ fn main() {
     round_corners("Aivela");
 
     let main_webview = WebViewBuilder::new()
-        .with_html(MAIN_HTML)
+        .with_html(if floating::ui_engine_is_next() { NEXT_CENTER_HTML } else { MAIN_HTML })
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler({
             let p = proxy.clone();
@@ -1603,7 +1616,7 @@ fn main() {
                             position_confirm_window(&confirm_window, &main_window);
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
                         }
                         SessionEvent::ConfirmDone {
                             confirm_id,
@@ -1613,7 +1626,7 @@ fn main() {
                             if state.confirm.as_ref().is_some_and(|c| c.id == confirm_id) {
                                 state.confirm = None;
                                 confirm_window.set_visible(false);
-                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
+                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
                                 if timed_out {
                                     state.entry("system", "Confirmation timed out: denied.");
                                 } else if approved {
@@ -1983,7 +1996,7 @@ fn main() {
                     MainMsg::IpcConfirm(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("confirm_ready") => {
                             confirm_ready = true;
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &state.settings.ui_style, &state.settings.theme);
+                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
                         }
                         Some("confirm_answer") => {
                             let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
@@ -2999,6 +3012,14 @@ fn apply_settings(settings: &mut Settings, v: &Value) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn next_center_document_is_self_contained() {
+        assert!(NEXT_CENTER_HTML.contains("<div id=\"root\"></div>"));
+        assert!(NEXT_CENTER_HTML.contains("center-app"));
+        assert!(!NEXT_CENTER_HTML.contains("<script src="));
+        assert!(!NEXT_CENTER_HTML.contains("<link rel=\"stylesheet\""));
+    }
     use super::*;
 
     #[test]

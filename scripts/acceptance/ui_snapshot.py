@@ -180,6 +180,8 @@ async def launch(tmp: pathlib.Path, onboarded: bool, language: str = "en"):
         "FREEFALL_OWNER_TOKEN": "a" * 64,
         "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={cdp}",
         "AIVELA_INSTANCE_MUTEX": "Local" + chr(92) + f"AivelaSnapshot-{cdp}",
+        # Legacy V3.0 UI checks; the V3.1 React UI is covered by v3_1_* smokes.
+        "AIVELA_UI_ENGINE": "legacy",
     })
     log = open(tmp / f"app-{name}.log", "w", encoding="utf-8")
     app = subprocess.Popen([str(APP)], env=env, stdout=log, stderr=subprocess.STDOUT)

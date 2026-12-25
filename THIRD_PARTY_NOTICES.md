@@ -135,3 +135,31 @@
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
   IN THE SOFTWARE.
+
+## Aivela V3.1 presentation layer (`clients/windows-app/ui-next`, built into `dist/*.html`)
+
+The V3.1 React single-file bundles embed the following open-source libraries
+and vendored component sources. Exact versions are pinned in
+`clients/windows-app/ui-next/package.json` / `package-lock.json`; provenance and
+modifications are documented in `clients/windows-app/ui-next/PROVENANCE.md`.
+The MIT permission text reproduced in the Puppertino section above applies to
+the MIT-licensed entries below.
+
+- **React / React DOM 19.3.1** — MIT, Copyright (c) Meta Platforms, Inc. and affiliates. <https://github.com/react/react>
+- **Radix UI (`radix-ui` 1.9.1)** — MIT, Copyright (c) 2022 WorkOS. <https://github.com/radix-ui/primitives>
+- **shadcn/ui component sources** (generated with CLI 4.24.1, style `radix-nova`) — MIT, Copyright (c) 2023 shadcn. <https://github.com/shadcn-ui/ui>. Adaptations: Sonner theme comes from the Aivela store instead of next-themes; sidebar layout uses relative/absolute positioning for the embedded WebView/preview.
+- **Tailwind CSS 4.3.5 / `@tailwindcss/vite` 4.3.5** — MIT, Copyright (c) Tailwind Labs, Inc. <https://github.com/tailwindlabs/tailwindcss>. Build-time only; compiled utilities are inlined.
+- **tw-animate-css 1.5.0** — MIT, Copyright (c) 2025 Wombosvideo. <https://github.com/Wombosvideo/tw-animate-css>
+- **Lucide (`lucide-react` 1.96.0)** — ISC, Copyright (c) 2026 Lucide Icons and Contributors. <https://github.com/lucide-icons/lucide>. ISC permission text: Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+- **Motion 15.0.3 (`motion/react`)** — MIT, Copyright (c) 2024 Motion B.V. <https://github.com/motiondivision/motion>
+- **Zustand 5.1.1** — MIT, Copyright (c) 2019 Paul Henschel. <https://github.com/pmndrs/zustand>
+- **Prompt Kit** — MIT, main @ `5a9496635cc0e1bf7679fe2a9e35d9b36b99c08a` (2026-09-28). <https://github.com/ibelick/prompt-kit>. Vendored `components/prompt-kit/prompt-input.tsx`; Aivela adds an IME-composition Enter guard.
+- **Sonner 2.0.8** — MIT, Copyright (c) 2023 Emil Kowalski. <https://github.com/emilkowalski/sonner>
+- **`cn` 0.5.2** — MIT, Copyright (c) 2026 shadcn. <https://github.com/shadcn-ui/cn>
+- **clsx 2.1.1** — MIT, Copyright (c) Luke Edwards. <https://github.com/lukeed/clsx>
+- **tailwind-merge 3.7.3** — MIT, Copyright (c) 2021 Dany Castillo. <https://github.com/dcastil/tailwind-merge>
+- **class-variance-authority 0.7.1** — Apache-2.0, Copyright (c) Joe Bell. <https://github.com/joe-bell/cva>; licensed under the Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>).
+- Build/test-only tools not shipped in the app bundles (Vite 8.4.6, @vitejs/plugin-react 6.4.0, Vitest 5.1.2, Testing Library, jsdom 31.3.0, TypeScript 7.1.2) are used under their respective MIT/Apache-2.0 licenses and lockfile resolution.
+
+No external fonts, CDN scripts or proprietary assets are used; the UI keeps the
+Windows system font stack and Aivela's own sail brand mark.

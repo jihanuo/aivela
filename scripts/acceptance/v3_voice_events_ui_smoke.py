@@ -186,6 +186,8 @@ class Session:
         env["LOCALAPPDATA"] = str(self.localappdata)
         env["WEBVIEW2_USER_DATA_FOLDER"] = str(self.webview_data)
         env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.cdp_port}"
+        # These checks cover the legacy V3.0 UI kept as the AIVELA_UI_ENGINE=legacy fallback.
+        env["AIVELA_UI_ENGINE"] = "legacy"
         env["AIVELA_INSTANCE_MUTEX"] = self.mutex
         env["FREEFALL_BRAIN_URL"] = "ws://127.0.0.1:1/v1/session"
         env["FREEFALL_OWNER_BRAIN"] = "ws://127.0.0.1:1/v1/session"

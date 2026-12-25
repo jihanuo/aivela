@@ -1,0 +1,5 @@
+node_modules/
+*.tsbuildinfo
+# dist/ is committed so Cargo can embed the single-file entries without Node.
+!dist/
+!dist/**
