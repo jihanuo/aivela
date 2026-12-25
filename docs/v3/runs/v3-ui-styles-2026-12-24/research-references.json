@@ -2,8 +2,24 @@
   "schema_version": 1,
   "date": "2026-12-24",
   "kind": "v3-ui-styles-open-source-research",
-  "method": "GitHub REST API repository metadata plus raw LICENSE headers fetched on 2026-12-24; Material Design 3 guidance read as design documentation. Only design principles were studied; all CSS/JS in clients/windows-app/ui is original.",
+  "method": "2026-12-24: GitHub REST API repository metadata plus raw LICENSE headers for design research; Material Design 3 guidance read as design documentation. 2026-12-25: user asked to stop hand-designing the Apple-like UI and directly adopt an open-source UI library; Puppertino 2.0.0 (MIT) was selected, downloaded from npm, license/version verified and its desktop CSS vendored (selector-scoped to apple-glass). Material 3 CSS remains original; Apple Glass CSS is no longer hand-authored.",
   "references": [
+    {
+      "repo": "codedgar/Puppertino",
+      "url": "https://github.com/codedgar/Puppertino",
+      "docs": "https://puppertino.com/",
+      "license": "MIT",
+      "license_file_copyright": "Copyright (c) 2019 Edgar Perez",
+      "version": "2.0.0",
+      "package": "@codedgar/puppertino@2.0.0",
+      "adopted_file": "dist/css/puppertino-desktop.min.css",
+      "adopted_sha256": "806c8606b4877c0ccc7eb3f8708fca3e63be70b4c97bcd6848d0300451b02f3f",
+      "adopted_bytes": 387779,
+      "vendored_path": "clients/windows-app/ui/vendor/puppertino/puppertino-desktop.scoped.css",
+      "modification": "selectors scoped under html[data-ui-style=\"apple-glass\"]; rules/tokens unchanged",
+      "used_for": "Direct Apple Glass design system: macOS 27 / iOS 27 system colors, text hierarchy, fills, materials, Liquid Glass surfaces, buttons, fields, selects, switches, sidebar rows, menus, typography, shadows and dark mode.",
+      "copied_code": true
+    },
     {
       "repo": "material-components/material-web",
       "url": "https://github.com/material-components/material-web",
@@ -69,9 +85,11 @@
     }
   ],
   "constraints_applied": [
-    "No network/CDN dependencies added; all CSS and JS is local and assembled into the offline WebView documents.",
-    "No external fonts; system stack remains Segoe UI Variable Text / Segoe UI / Microsoft YaHei UI / PingFang SC fallbacks.",
-    "Both styles are selectable at runtime in Settings, default apple-glass, persisted in settings.json as ui_style, and exposed as document root data-ui-style.",
+    "No network/CDN dependencies added; Puppertino desktop CSS is vendored locally and embedded into the offline WebView documents alongside Aivela CSS/JS.",
+    "No external fonts or proprietary Apple assets; Aivela uses its own sail icon and the Windows system font stack, applied to Puppertino font tokens.",
+    "Both styles are selectable at runtime in Settings, default google-material (strict Material 3), persisted in settings.json as ui_style, and exposed as document root data-ui-style.",
+    "Apple Glass uses Puppertino component classes in the HTML/JS (p-button, p-field, p-select, p-switch, p-checkbox, p-sidebar, p-sidebar-row, p-box, p-glass-sm/md, p-material-chrome/thin/thick, p-menu, p-window-titlebar, p-traffic-light) and the library's .p-dark-mode/.p-light-mode tokens; ui/apple.css + ui/confirm-apple.css only map layout and legacy variables.",
     "Light/dark tokens, focus-visible states, prefers-reduced-motion and [data-reduced-motion] are provided for both styles."
-  ]
+  ],
+  "updated": "2026-12-25"
 }

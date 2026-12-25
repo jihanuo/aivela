@@ -1,112 +1,11 @@
 /* ============================================================================
-   Aivela v3 runtime interface styles: "apple-glass" and "google-material".
-   Original CSS written for Aivela. Design principles were researched from
-   open-source projects only (see docs/v3/runs/v3-ui-styles-2026-12-24/
-   research-references.json): Material Web / material-color-utilities
-   (Apache-2.0) for Material 3 tonal roles, elevation and shape scale; Radix
-   Primitives / shadcn-ui (MIT) for accessible focus and composition patterns;
-   liquid-glass-react, liquid-glass and GlassKit (MIT) for visionOS/macOS
-   layered translucent surfaces, soft depth and specular borders.
-   No upstream code, proprietary assets, external fonts or network requests
-   are used; the system font stack stays unchanged.
+   Aivela runtime interface styles: Google Material 3 (default) and shared
+   layout rules. The Apple Glass option is supplied directly by the vendored
+   Puppertino 2.0.0 library (ui/vendor/puppertino/, MIT) plus the integration
+   sheet ui/apple.css; this file no longer carries hand-drawn Apple Glass CSS.
    ============================================================================ */
 
 html { background: var(--bg); }
-
-/* ---------------------------------------------------------------------------
-   apple-glass tokens (default): translucent layered glass, squircle cards,
-   soft depth, subtle specular borders, restrained motion.
-   --------------------------------------------------------------------------- */
-html[data-ui-style="apple-glass"] body,
-html[data-ui-style="apple-glass"] body[data-theme="light"] {
-  --ui-canvas:
-    radial-gradient(1100px 620px at 8% -10%, #d7ebf0 0%, transparent 56%),
-    radial-gradient(900px 560px at 100% 0%, #e7e1f6 0%, transparent 55%),
-    radial-gradient(900px 640px at 50% 115%, #d5efe7 0%, transparent 60%),
-    linear-gradient(160deg, #eef4f6 0%, #f2f4f8 48%, #edf5f2 100%);
-  --bg: #eef3f6;
-  --panel: rgba(255, 255, 255, .68);
-  --panel-2: rgba(255, 255, 255, .44);
-  --border: rgba(255, 255, 255, .72);
-  --border-strong: rgba(157, 186, 194, .46);
-  --text: #16272c;
-  --text-2: #344d54;
-  --muted: #566e75;
-  --dim: #80949a;
-  --accent: #1d6a78;
-  --accent-2: #28796d;
-  --accent-soft: rgba(29, 106, 120, .11);
-  --accent-soft-2: rgba(40, 121, 109, .14);
-  --grad: linear-gradient(135deg, #2f7b86 0%, #35789a 55%, #4a72a0 100%);
-  --grad-soft: linear-gradient(150deg, rgba(214, 236, 240, .78) 0%, rgba(228, 233, 246, .76) 55%, rgba(220, 240, 232, .78) 100%);
-  --green: #2b786a;
-  --red: #b4535c;
-  --amber: #946320;
-  --ring: rgba(29, 106, 120, .30);
-  --shadow: 0 26px 70px rgba(24, 52, 64, .18), 0 3px 12px rgba(24, 52, 64, .08);
-  --shadow-sm: 0 6px 20px rgba(24, 52, 64, .10), 0 1px 2px rgba(24, 52, 64, .05);
-  --ui-blur: 22px;
-  --ui-blur-strong: 30px;
-  --ui-sat: 170%;
-  --ui-radius-card: 22px;
-  --ui-radius-control: 15px;
-  --ui-radius-sm: 12px;
-  --ui-stroke: rgba(255, 255, 255, .78);
-  --ui-stroke-inner: inset 0 1px 0 rgba(255, 255, 255, .80), inset 0 0 0 1px rgba(255, 255, 255, .22);
-  --ui-elev-1: var(--shadow-sm);
-  --ui-elev-2: var(--shadow);
-  --ui-elev-3: var(--shadow);
-  --ui-on-accent: #ffffff;
-  --ui-input-bg: rgba(255, 255, 255, .58);
-  --ui-chip-bg: rgba(255, 255, 255, .56);
-  --ui-hover-bg: rgba(255, 255, 255, .76);
-  --ui-active-bg: rgba(255, 255, 255, .82);
-  --ui-scrim: rgba(12, 24, 32, .36);
-  --ui-nav-bg: rgba(255, 255, 255, .34);
-  --ui-bar-bg: rgba(255, 255, 255, .40);
-}
-
-html[data-ui-style="apple-glass"] body[data-theme="dark"] {
-  --ui-canvas:
-    radial-gradient(1000px 600px at 0% -10%, #17323d 0%, transparent 58%),
-    radial-gradient(900px 560px at 100% 0%, #242848 0%, transparent 55%),
-    radial-gradient(900px 640px at 50% 115%, #12332f 0%, transparent 60%),
-    linear-gradient(160deg, #0b1318 0%, #0d1520 50%, #0b1618 100%);
-  --bg: #0c141a;
-  --panel: rgba(26, 36, 46, .64);
-  --panel-2: rgba(38, 50, 62, .42);
-  --border: rgba(255, 255, 255, .14);
-  --border-strong: rgba(255, 255, 255, .24);
-  --text: #eaf3f5;
-  --text-2: #bccdd2;
-  --muted: #90a7ad;
-  --dim: #6d838a;
-  --accent: #8fd3dd;
-  --accent-2: #8fe0cf;
-  --accent-soft: rgba(143, 211, 221, .15);
-  --accent-soft-2: rgba(143, 224, 207, .16);
-  --grad: linear-gradient(135deg, #2e6f7a 0%, #2b6078 100%);
-  --grad-soft: linear-gradient(150deg, rgba(26, 46, 54, .8) 0%, rgba(32, 36, 60, .78) 55%, rgba(18, 46, 42, .8) 100%);
-  --green: #8fc9bb;
-  --red: #f0a1a6;
-  --amber: #e8c08a;
-  --ring: rgba(143, 211, 221, .32);
-  --shadow: 0 28px 80px rgba(0, 0, 0, .56), 0 3px 12px rgba(0, 0, 0, .32);
-  --shadow-sm: 0 8px 24px rgba(0, 0, 0, .34), 0 1px 3px rgba(0, 0, 0, .24);
-  --ui-stroke: rgba(255, 255, 255, .18);
-  --ui-stroke-inner: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .05);
-  --ui-elev-1: var(--shadow-sm);
-  --ui-elev-2: var(--shadow);
-  --ui-elev-3: var(--shadow);
-  --ui-on-accent: #062225;
-  --ui-input-bg: rgba(255, 255, 255, .07);
-  --ui-chip-bg: rgba(255, 255, 255, .07);
-  --ui-hover-bg: rgba(36, 52, 64, .68);
-  --ui-active-bg: rgba(44, 64, 78, .72);
-  --ui-scrim: rgba(2, 8, 12, .52);
-  --ui-nav-bg: rgba(18, 26, 36, .38);
-  --ui-bar-bg: rgba(18, 26, 36, .46);
-}
 
 /* ---------------------------------------------------------------------------
    google-material tokens: Material 3 / Material You tonal surface roles,
@@ -196,205 +95,52 @@ html[data-ui-style="google-material"] body[data-theme="dark"] {
    ============================================================================ */
 #app { background: var(--ui-canvas, var(--bg)); }
 
-/* ---------------------------------------------------------------------------
-   apple-glass: layered translucent chrome
-   --------------------------------------------------------------------------- */
-html[data-ui-style="apple-glass"] #titlebar {
-  background: var(--ui-bar-bg);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .45);
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] #titlebar { box-shadow: 0 1px 0 rgba(255, 255, 255, .05); }
-html[data-ui-style="apple-glass"] .workspace { background: transparent; }
-html[data-ui-style="apple-glass"] .m-nav {
-  background: var(--ui-nav-bg);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  border-right: 1px solid var(--border);
-}
-html[data-ui-style="apple-glass"] .m-content {
-  background: rgba(255, 255, 255, .22);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] .m-content { background: rgba(10, 18, 26, .22); }
-html[data-ui-style="apple-glass"] .setup { background: transparent; }
-html[data-ui-style="apple-glass"] .setup-side {
-  background: var(--grad-soft);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  border-right: 1px solid var(--border);
-}
-html[data-ui-style="apple-glass"] .setup-main {
-  background: rgba(255, 255, 255, .38);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] .setup-main { background: rgba(14, 24, 32, .36); }
 
-html[data-ui-style="apple-glass"] .choice-card,
-html[data-ui-style="apple-glass"] .scenario,
-html[data-ui-style="apple-glass"] .mode-card,
-html[data-ui-style="apple-glass"] .setup-note,
-html[data-ui-style="apple-glass"] .consentbox,
-html[data-ui-style="apple-glass"] .hint-box,
-html[data-ui-style="apple-glass"] .hist-item,
-html[data-ui-style="apple-glass"] .hist-detail,
-html[data-ui-style="apple-glass"] .receipt,
-html[data-ui-style="apple-glass"] .recipients li,
-html[data-ui-style="apple-glass"] .provider-chip,
-html[data-ui-style="apple-glass"] .chipbtn,
-html[data-ui-style="apple-glass"] .seg {
-  background: var(--panel);
-  border: 1px solid var(--ui-stroke);
-  box-shadow: var(--ui-stroke-inner), var(--ui-elev-1);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-}
-html[data-ui-style="apple-glass"] .choice-card,
-html[data-ui-style="apple-glass"] .mode-card,
-html[data-ui-style="apple-glass"] .scenario,
-html[data-ui-style="apple-glass"] .hist-item,
-html[data-ui-style="apple-glass"] .hist-detail { border-radius: var(--ui-radius-card); }
-html[data-ui-style="apple-glass"] .choice-card:hover,
-html[data-ui-style="apple-glass"] .mode-card:hover,
-html[data-ui-style="apple-glass"] .scenario:hover,
-html[data-ui-style="apple-glass"] .hist-item:hover { background: var(--ui-hover-bg); border-color: var(--ui-stroke); }
-html[data-ui-style="apple-glass"] .choice-card.on,
-html[data-ui-style="apple-glass"] .mode-card.on,
-html[data-ui-style="apple-glass"] .scenario.on {
-  background: var(--ui-active-bg);
-  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
-  box-shadow: var(--ui-stroke-inner), 0 0 0 3px var(--ring), var(--ui-elev-1);
-}
-html[data-ui-style="apple-glass"] .hist-item.on {
-  background: var(--ui-active-bg);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: var(--ui-stroke-inner), var(--ui-elev-1);
-}
-html[data-ui-style="apple-glass"] .m-tab { border-radius: 999px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
-html[data-ui-style="apple-glass"] .m-tab:hover { background: var(--ui-hover-bg); }
-html[data-ui-style="apple-glass"] .m-tab.active {
-  background: var(--ui-active-bg);
-  color: var(--accent);
-  box-shadow: var(--ui-stroke-inner), var(--ui-elev-1);
-}
-html[data-ui-style="apple-glass"] input[type=text],
-html[data-ui-style="apple-glass"] input[type=password],
-html[data-ui-style="apple-glass"] select {
-  background: var(--ui-input-bg);
-  border: 1px solid rgba(255, 255, 255, .64);
-  border-radius: var(--ui-radius-control);
-  box-shadow: inset 0 1px 2px rgba(24, 52, 64, .06);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] input[type=text],
-html[data-ui-style="apple-glass"] body[data-theme="dark"] input[type=password],
-html[data-ui-style="apple-glass"] body[data-theme="dark"] select {
-  border-color: rgba(255, 255, 255, .16);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28);
-}
-html[data-ui-style="apple-glass"] input[type=text]:focus,
-html[data-ui-style="apple-glass"] input[type=password]:focus,
-html[data-ui-style="apple-glass"] select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
-  background: var(--panel);
-}
-html[data-ui-style="apple-glass"] input.switch {
-  width: 42px; height: 25px;
-  background: rgba(120, 145, 150, .38);
-  box-shadow: inset 0 1px 2px rgba(20, 40, 46, .18);
-}
-html[data-ui-style="apple-glass"] input.switch::after { width: 21px; height: 21px; box-shadow: 0 2px 5px rgba(16, 40, 46, .28), 0 1px 1px rgba(16, 40, 46, .14); }
-html[data-ui-style="apple-glass"] input.switch:checked { background: var(--accent); }
-html[data-ui-style="apple-glass"] input.switch:checked::after { transform: translateX(17px); }
-html[data-ui-style="apple-glass"] .btn { border-radius: 999px; }
-html[data-ui-style="apple-glass"] .btn.primary {
-  background: var(--grad);
-  color: var(--ui-on-accent);
-  box-shadow: 0 6px 16px rgba(30, 80, 96, .24), inset 0 1px 0 rgba(255, 255, 255, .24);
-}
-html[data-ui-style="apple-glass"] .btn.ghost {
-  background: var(--panel);
-  border: 1px solid var(--ui-stroke);
-  color: var(--text-2);
-  box-shadow: var(--ui-stroke-inner), 0 2px 8px rgba(24, 52, 64, .06);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-html[data-ui-style="apple-glass"] .btn.ghost:hover { background: var(--ui-hover-bg); color: var(--text); }
-html[data-ui-style="apple-glass"] .btn.danger {
-  background: color-mix(in srgb, var(--red) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
-  color: var(--red);
-}
-html[data-ui-style="apple-glass"] .save-foot {
-  background: var(--ui-bar-bg);
-  border-top: 1px solid var(--border);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-}
-html[data-ui-style="apple-glass"] .dialog {
-  background: var(--panel);
-  border: 1px solid var(--ui-stroke);
-  border-radius: 28px;
-  box-shadow: var(--ui-stroke-inner), var(--shadow);
-  backdrop-filter: blur(var(--ui-blur-strong)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur-strong)) saturate(var(--ui-sat));
-}
-html[data-ui-style="apple-glass"] .modal {
-  background: var(--ui-scrim);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
-}
-html[data-ui-style="apple-glass"] .m-toast {
-  background: var(--panel);
-  border: 1px solid var(--ui-stroke);
-  box-shadow: var(--ui-stroke-inner), var(--shadow);
-  backdrop-filter: blur(var(--ui-blur-strong)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur-strong)) saturate(var(--ui-sat));
-}
-html[data-ui-style="apple-glass"] .seg { padding: 3px; }
-html[data-ui-style="apple-glass"] .seg button { border-radius: 999px; }
-html[data-ui-style="apple-glass"] .seg button.active {
-  background: var(--ui-active-bg);
-  color: var(--accent);
-  box-shadow: var(--ui-stroke-inner), 0 1px 3px rgba(24, 52, 64, .12);
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] .seg button.active { background: var(--ui-active-bg); }
-html[data-ui-style="apple-glass"] .setup-point {
-  background: rgba(255, 255, 255, .52);
-  border: 1px solid rgba(255, 255, 255, .78);
-  border-radius: 15px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-html[data-ui-style="apple-glass"] body[data-theme="dark"] .setup-point {
-  background: rgba(255, 255, 255, .06);
-  border-color: rgba(255, 255, 255, .10);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
-}
-html[data-ui-style="apple-glass"] .hist-detail,
-html[data-ui-style="apple-glass"] .receipt { border-radius: var(--ui-radius-card); }
-html[data-ui-style="apple-glass"] .empty-page .big {
-  border-radius: 22px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 8px 20px rgba(24, 52, 64, .12);
-}
-html[data-ui-style="apple-glass"] .provider-chip,
-html[data-ui-style="apple-glass"] .chipbtn,
-html[data-ui-style="apple-glass"] .chip { border-radius: 999px; }
-html[data-ui-style="apple-glass"] .provider-chip.on,
-html[data-ui-style="apple-glass"] .chipbtn.active {
-  background: var(--ui-active-bg);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px var(--ring), var(--ui-stroke-inner);
-}
-html[data-ui-style="apple-glass"] .choice-visual .mini-pill { box-shadow: var(--shadow-sm); }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* ---------------------------------------------------------------------------
    google-material: tonal surfaces, expressive shapes, clear elevation
@@ -700,14 +446,7 @@ html[data-ui-style="google-material"] .sec-label {
 /* ============================================================================
    Focus and accessibility for both styles
    ============================================================================ */
-html[data-ui-style="apple-glass"] button:focus-visible,
-html[data-ui-style="apple-glass"] input:focus-visible,
-html[data-ui-style="apple-glass"] select:focus-visible,
-html[data-ui-style="apple-glass"] [tabindex]:focus-visible,
-html[data-ui-style="google-material"] button:focus-visible,
-html[data-ui-style="google-material"] input:focus-visible,
-html[data-ui-style="google-material"] select:focus-visible,
-html[data-ui-style="google-material"] [tabindex]:focus-visible {
+html[data-ui-style="google-material"] button:focus-visible, html[data-ui-style="google-material"] input:focus-visible, html[data-ui-style="google-material"] select:focus-visible, html[data-ui-style="google-material"] [tabindex]:focus-visible{
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -717,8 +456,7 @@ html[data-ui-style="google-material"] select:focus-visible,
 html[data-ui-style="google-material"] [tabindex]:focus-visible {
   box-shadow: 0 0 0 4px var(--ring);
 }
-html[data-ui-style="apple-glass"] input.switch:focus-visible,
-html[data-ui-style="google-material"] input.switch:focus-visible { outline-offset: 3px; }
+html[data-ui-style="google-material"] input.switch:focus-visible{ outline-offset: 3px; }
 
 /* High contrast / forced colors: keep controls readable for both styles. */
 @media (forced-colors: active) {
@@ -735,8 +473,7 @@ html[data-ui-style="google-material"] input.switch:focus-visible { outline-offse
 }
 html[data-reduced-motion="true"] .style-card,
 html[data-reduced-motion="true"] .style-card:hover { transform: none !important; transition: none !important; }
-html[data-ui-style="apple-glass"] body[data-reduced-motion="true"] *,
-html[data-ui-style="google-material"] body[data-reduced-motion="true"] * { transition-duration: .01ms !important; }
+html[data-ui-style="google-material"] body[data-reduced-motion="true"] *{ transition-duration: .01ms !important; }
 
 /* ============================================================================
    V3 live captions + unified event activity dock (Manager / Run view).
@@ -833,13 +570,7 @@ html[data-ui-style="google-material"] body[data-reduced-motion="true"] * { trans
 .live-ev-detail { flex: 1 1 100%; min-width: 0; color: var(--text-2); font-size: 11px; overflow-wrap: anywhere; }
 .live-empty { padding: 4px 2px; color: var(--muted); font-size: 11.5px; }
 
-html[data-ui-style="apple-glass"] .live-block {
-  background: var(--panel);
-  border: 1px solid var(--ui-stroke);
-  box-shadow: var(--ui-stroke-inner), var(--ui-elev-1);
-  backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-  -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-sat));
-}
+
 html[data-ui-style="google-material"] .live-block {
   background: var(--panel);
   border: 1px solid var(--border);

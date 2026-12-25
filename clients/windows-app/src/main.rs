@@ -55,6 +55,16 @@ use tray::{Tray, TrayEvent};
 
 const MAIN_HTML: &str = include_str!(concat!(env!("OUT_DIR"), "/main.html"));
 const CONFIRM_HTML: &str = include_str!("../ui/confirm.html");
+const PUPPERTINO_CSS: &str = include_str!("../ui/vendor/puppertino/puppertino-desktop.scoped.css");
+const CONFIRM_APPLE_CSS: &str = include_str!("../ui/confirm-apple.css");
+
+/// Confirmation card document with the vendored Puppertino (Apple Glass) CSS
+/// and its integration sheet spliced into the style block.
+fn confirm_html() -> String {
+    CONFIRM_HTML
+        .replace("/*__PUPPERTINO_CSS__*/", PUPPERTINO_CSS)
+        .replace("/*__CONFIRM_APPLE_CSS__*/", CONFIRM_APPLE_CSS)
+}
 const OVERLAY_HTML: &str = include_str!("../ui/overlay.html");
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon-48.rgba");
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon-64.png");
@@ -1240,7 +1250,7 @@ fn main() {
         .expect("confirm window");
     round_corners("Aivela Confirmation");
     let confirm_webview = WebViewBuilder::new()
-        .with_html(CONFIRM_HTML)
+        .with_html(confirm_html())
         .with_ipc_handler({
             let p = proxy.clone();
             move |req| {

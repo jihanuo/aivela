@@ -100,3 +100,38 @@
   (Apache-2.0), `einops` (MIT), `safetensors` (Apache-2.0) are installed in
   the local Python environment. Without captioner assets/deps, icon regions
   carry the generic label `icon`; no cloud upload.
+
+## Puppertino 2.0.0 (Apple Glass interface style, V3)
+
+- Project: Puppertino "Dachshund" 2.0.0 — <https://github.com/codedgar/Puppertino>
+  (docs: <https://puppertino.com/>), npm package `@codedgar/puppertino@2.0.0`.
+- License: MIT, Copyright (c) 2019 Edgar Pérez.
+- Vendored file: `clients/windows-app/ui/vendor/puppertino/puppertino-desktop.scoped.css`,
+  generated from `dist/css/puppertino-desktop.min.css` (387,779 bytes, SHA-256
+  `806c8606b4877c0ccc7eb3f8708fca3e63be70b4c97bcd6848d0300451b02f3f`) by
+  scoping every selector under `html[data-ui-style="apple-glass"]`; library
+  rules and tokens are otherwise unmodified. Provenance and license copy:
+  `clients/windows-app/ui/vendor/puppertino/`.
+- Use: the opt-in Apple Glass interface style (default is the strict Google
+  Material 3 style). Embedded locally in the executable; no CDN/network request
+  at runtime. Aivela's own app icon/sail mark and system fonts are used; no
+  Puppertino images/fonts or Apple proprietary assets are bundled.
+- MIT license text:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.

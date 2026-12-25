@@ -15,7 +15,10 @@ function switchManagerTab(tab) {
 
 function updateManagerTabs() {
   document.querySelectorAll('#settingsNav .m-tab').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === activeManagerTab);
+    const on = b.dataset.tab === activeManagerTab;
+    b.classList.toggle('active', on);
+    b.classList.toggle('p-selected', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
 }
 
@@ -58,9 +61,13 @@ function renderActivePane() {
   wirePane(activeManagerTab, mount);
 }
 
+function pSelect(id, width, optionsHtml) {
+  return `<div class="p-select" style="width:${width}px;max-width:100%"><select id="${id}">${optionsHtml}</select></div>`;
+}
+
 function saveFooterHtml() {
   return `<div class="save-foot"><span class="grow" id="stSaved"></span>
-    <button class="btn primary" id="stSave" type="button">${esc(t('set.save'))}</button></div>`;
+    <button class="btn primary p-button p-button-primary p-button-large" id="stSave" type="button">${esc(t('set.save'))}</button></div>`;
 }
 
 function paneHtml(tab) {
@@ -79,7 +86,7 @@ function generalPaneHtml(s, ds) {
   const theme = ds.theme;
   const uiStyleChoice = ds.ui_style || 'google-material';
   const card = (key, title, desc, visual) => `
-    <button class="choice-card${entry === key ? ' on' : ''}" type="button" data-entry="${key}">
+    <button class="choice-card p-box${entry === key ? ' on' : ''}" type="button" data-entry="${key}">
       <div class="choice-visual">${visual}</div>
       <b>${esc(t(title))}</b><small>${esc(t(desc))}</small>
     </button>`;
@@ -88,7 +95,7 @@ function generalPaneHtml(s, ds) {
     const preview = key === 'google-material'
       ? '<span class="style-preview material" aria-hidden="true"><span class="mp-nav"><i></i><i></i><i></i></span><span class="mp-card"><i></i><i></i><i class="mp-chip"></i></span></span>'
       : '<span class="style-preview glass" aria-hidden="true"><span class="gp"><i></i><span></span><span></span></span><span class="gp2"></span></span>';
-    return `<button class="style-card${on ? ' on' : ''}" type="button" role="radio" aria-checked="${on ? 'true' : 'false'}" data-ui-style-option="${key}">
+    return `<button class="style-card p-box${on ? ' on' : ''}" type="button" role="radio" aria-checked="${on ? 'true' : 'false'}" data-ui-style-option="${key}">
       <span class="style-check" aria-hidden="true">✓</span>
       ${preview}
       <b>${esc(t(title))}</b><small>${esc(t(desc))}</small>
@@ -97,8 +104,8 @@ function generalPaneHtml(s, ds) {
   const miniPill = '<span class="mini-pill"><i></i><span></span></span>';
   const miniIcon = '<span class="mini-icon"></span>';
   const miniTray = '<span class="mini-tray"><i></i></span>';
-  return `<h2>${esc(t('set.general.title'))}</h2>
-    <p class="lead">${esc(t('set.general.lead'))}</p>
+  return `<h2 class="p-title-2">${esc(t('set.general.title'))}</h2>
+    <p class="lead p-subhead-2">${esc(t('set.general.lead'))}</p>
     <div class="sec-label">${esc(t('set.appearanceStyle'))}</div>
     <p class="hint" style="margin:-2px 0 8px">${esc(t('set.uiStyleHint'))}</p>
     <div class="style-choice" id="stUiStyle" role="radiogroup" aria-label="${esc(t('set.uiStyle'))}">
@@ -114,47 +121,47 @@ function generalPaneHtml(s, ds) {
     <div class="sec-label">${esc(t('set.startup'))}</div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.hotkey'))}</b><small>${esc(t('set.hotkeyHint'))}</small></div>
-      <div class="setting-field" style="width:200px"><input id="stHotkey" type="text" value="${esc(s.hotkey || 'alt+shift+space')}" autocomplete="off" spellcheck="false"></div>
+      <div class="setting-field" style="width:200px"><input id="stHotkey" class="p-field p-field-large" type="text" value="${esc(s.hotkey || 'alt+shift+space')}" autocomplete="off" spellcheck="false"></div>
     </div>
     ${switchRow('stAutoHide', t('set.autoHide'), t('set.autoHideDesc'), ds.auto_hide_result)}
     <div class="sec-label">${esc(t('set.language'))} · ${esc(t('set.theme'))}</div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.language'))}</b><small>${esc(t('set.languageHint'))}</small></div>
-      <select id="stLanguage" style="max-width:190px">
+      <div class="p-select" style="width:190px;max-width:100%"><select id="stLanguage">
         <option value="system"${lang === 'system' ? ' selected' : ''}>${esc(t('set.languageSystem'))}</option>
         <option value="en"${lang === 'en' ? ' selected' : ''}>${esc(t('set.languageEn'))}</option>
         <option value="zh-CN"${lang === 'zh-CN' ? ' selected' : ''}>${esc(t('set.languageZh'))}</option>
-      </select>
+      </select></div>
     </div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.theme'))}</b><small>${esc(t('set.themeHint'))}</small></div>
-      <select id="stTheme" style="max-width:160px">
+      <div class="p-select" style="width:160px;max-width:100%"><select id="stTheme">
         <option value="system"${theme === 'system' ? ' selected' : ''}>${esc(t('set.themeSystem'))}</option>
         <option value="light"${theme === 'light' ? ' selected' : ''}>${esc(t('set.themeLight'))}</option>
         <option value="dark"${theme === 'dark' ? ' selected' : ''}>${esc(t('set.themeDark'))}</option>
-      </select>
+      </select></div>
     </div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.material'))}</b><small>${esc(t('set.materialHint'))}</small></div>
-      <select id="stMaterial" style="max-width:160px">
+      <div class="p-select" style="width:160px;max-width:100%"><select id="stMaterial">
         <option value="auto"${(ds.material || 'auto') === 'auto' ? ' selected' : ''}>${esc(t('set.materialAuto'))}</option>
         <option value="acrylic"${ds.material === 'acrylic' ? ' selected' : ''}>${esc(t('set.materialAcrylic'))}</option>
         <option value="mica"${ds.material === 'mica' ? ' selected' : ''}>${esc(t('set.materialMica'))}</option>
         <option value="tint"${ds.material === 'tint' ? ' selected' : ''}>${esc(t('set.materialTint'))}</option>
         <option value="solid"${ds.material === 'solid' ? ' selected' : ''}>${esc(t('set.materialSolid'))}</option>
-      </select>
+      </select></div>
     </div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.feedback'))}</b><small>${esc(t('set.feedbackHint'))}</small></div>
-      <select id="stFeedback" style="max-width:190px">
+      <div class="p-select" style="width:190px;max-width:100%"><select id="stFeedback">
         <option value="quiet"${(ds.feedback_mode || 'collaborative') === 'quiet' ? ' selected' : ''}>${esc(t('set.feedbackQuiet'))}</option>
         <option value="collaborative"${(ds.feedback_mode || 'collaborative') === 'collaborative' ? ' selected' : ''}>${esc(t('set.feedbackCollaborative'))}</option>
         <option value="guided"${ds.feedback_mode === 'guided' ? ' selected' : ''}>${esc(t('set.feedbackGuided'))}</option>
-      </select>
+      </select></div>
     </div>
     ${switchRow('stAutoQuiet', t('set.autoQuiet'), t('set.autoQuietDesc'), ds.auto_quiet_fullscreen !== false)}
     ${switchRow('stReduced', t('set.reduced'), t('set.reducedDesc'), ds.reduced_motion)}
-    <div class="hint-box">${esc(t('set.general.hintBox'))}</div>`;
+    <div class="hint-box p-box">${esc(t('set.general.hintBox'))}</div>`;
 }
 
 function modelPaneHtml(s) {
@@ -162,26 +169,26 @@ function modelPaneHtml(s) {
   const provider = S.providers.find((p) => p.id === s.provider) || {};
   const keyPlaceholder = provider.key_saved ? t('set.keySavedHint')
     : (provider.name ? t('set.keyPaste', { name: provider.name }) : t('set.keyEnter'));
-  return `<h2>${esc(t('set.model.title'))}</h2>
-    <p class="lead">${esc(t('set.model.sub'))}</p>
+  return `<h2 class="p-title-2">${esc(t('set.model.title'))}</h2>
+    <p class="lead p-subhead-2">${esc(t('set.model.sub'))}</p>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.provider'))}</b></div>
-      <select id="stProvider" style="max-width:230px">${provOpts}</select></div>
+      <div class="p-select" style="width:230px;max-width:100%"><select id="stProvider">${provOpts}</select></div></div>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.model'))}</b></div>
-      <div class="setting-field" style="width:250px"><input id="stModel" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div></div>
+      <div class="setting-field" style="width:250px"><input id="stModel" class="p-field p-field-large" type="text" value="${esc(s.model)}" autocomplete="off" spellcheck="false"></div></div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('onb.apiKey'))} ${provider.key_env && provider.key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b>
         <small id="stKeyHint">${esc(provider.key_hint || '')}</small></div>
       <div class="setting-field" style="width:250px">
-        <input id="stApiKey" type="password" placeholder="${esc(keyPlaceholder)}" autocomplete="off" spellcheck="false">
+        <input id="stApiKey" class="p-field p-field-large" type="password" placeholder="${esc(keyPlaceholder)}" autocomplete="off" spellcheck="false">
         ${provider.key_env && provider.key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="${esc(provider.key_env)}">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
     <div class="sec-label">${esc(t('set.agentEngine'))}</div>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.runtime'))}</b><small>${esc(t('set.runtimeHint'))}</small></div>
-      <select id="stBackend" style="max-width:230px">
+      <div class="p-select" style="width:230px;max-width:100%"><select id="stBackend">
         <option value="opencode"${s.backend === 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeSmart'))}</option>
         <option value="native"${s.backend !== 'opencode' ? ' selected' : ''}>${esc(t('set.runtimeLegacy'))}</option>
-      </select></div>
+      </select></div></div>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.executable'))}</b><small>${esc(t('set.bundledEngine'))}</small></div>
       <span class="chip">${esc(t('set.saved'))}</span></div>`;
 }
@@ -194,41 +201,41 @@ function voicePaneHtml(s) {
   const liveProvider = normalizeLiveProvider(s.live_provider);
   const liveOpts = LIVE_PROVIDER_VALUES
     .map((v) => `<option value="${esc(v)}"${v === liveProvider ? ' selected' : ''}>${esc(t('live.' + v))}</option>`).join('');
-  return `<h2>${esc(t('set.voice.title'))}</h2>
-    <p class="lead">${esc(t('set.voice.sub'))}</p>
+  return `<h2 class="p-title-2">${esc(t('set.voice.title'))}</h2>
+    <p class="lead p-subhead-2">${esc(t('set.voice.sub'))}</p>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.stt'))}</b></div>
-      <select id="stStt" style="max-width:280px">${sttOpts}</select></div>
+      <div class="p-select" style="width:280px;max-width:100%"><select id="stStt">${sttOpts}</select></div></div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.openaiKeyVoice'))} ${s.openai_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b></div>
       <div class="setting-field" style="width:250px">
-        <input id="stOpenAiKey" type="password" placeholder="${esc(s.openai_key_saved ? t('set.keySavedHint') : t('set.openaiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        <input id="stOpenAiKey" class="p-field p-field-large" type="password" placeholder="${esc(s.openai_key_saved ? t('set.keySavedHint') : t('set.openaiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
         ${s.openai_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="OPENAI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.deepgramKey'))} ${s.deepgram_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b></div>
       <div class="setting-field" style="width:250px">
-        <input id="stDeepgramKey" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false">
+        <input id="stDeepgramKey" class="p-field p-field-large" type="password" placeholder="${esc(s.deepgram_key_saved ? t('set.keySavedHint') : t('set.deepgramPlaceholder'))}" autocomplete="off" spellcheck="false">
         ${s.deepgram_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="DEEPGRAM_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.speechLanguage'))}</b></div>
-      <select id="stLang" style="max-width:200px">${langSel}</select></div>
+      <div class="p-select" style="width:200px;max-width:100%"><select id="stLang">${langSel}</select></div></div>
     ${switchRow('stVoice', t('set.voiceReplies'), t('set.voiceRepliesDesc'), s.voice_replies !== false)}
     <div class="sec-label">${esc(t('set.liveSection'))}</div>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.liveProvider'))}</b><small>${esc(t('set.liveProviderHint'))}</small></div>
-      <select id="stLiveProvider" style="max-width:260px">${liveOpts}</select></div>
+      <div class="p-select" style="width:260px;max-width:100%"><select id="stLiveProvider">${liveOpts}</select></div></div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.geminiKey'))} ${s.gemini_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b><small>${esc(t('set.geminiKeyHint'))}</small></div>
       <div class="setting-field" style="width:250px">
-        <input id="stGeminiKey" type="password" placeholder="${esc(s.gemini_key_saved ? t('set.keySavedHint') : t('set.geminiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        <input id="stGeminiKey" class="p-field p-field-large" type="password" placeholder="${esc(s.gemini_key_saved ? t('set.keySavedHint') : t('set.geminiKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
         ${s.gemini_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="GEMINI_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
     <div class="setting-row">
       <div class="copy"><b>${esc(t('set.dashKey'))} ${s.dashscope_key_saved ? `<span class="savedTag">${esc(t('set.saved'))}</span>` : ''}</b><small>${esc(t('set.dashKeyHint'))}</small></div>
       <div class="setting-field" style="width:250px">
-        <input id="stDashKey" type="password" placeholder="${esc(s.dashscope_key_saved ? t('set.keySavedHint') : t('set.dashKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
+        <input id="stDashKey" class="p-field p-field-large" type="password" placeholder="${esc(s.dashscope_key_saved ? t('set.keySavedHint') : t('set.dashKeyPlaceholder'))}" autocomplete="off" spellcheck="false">
         ${s.dashscope_key_saved ? `<button class="linkbtn" type="button" data-act="settings-clear-key" data-env="DASHSCOPE_API_KEY">${esc(t('set.removeKey'))}</button>` : ''}
       </div>
     </div>
@@ -247,33 +254,33 @@ function appsPaneHtml(s) {
   if (!found && app) appOpts += `<option value="${esc(app)}" selected>${esc(app)}</option>`;
   const modeCards = ['dry-run', 'background', 'drive', 'guide'].map((m) => {
     const disabled = m === 'drive' && !s.drive_consent;
-    return `<button class="mode-card${modeChoice === m ? ' on' : ''}" type="button" data-mode="${m}"${disabled ? ' disabled title="' + esc(t('set.drive')) + '"' : ''}>
+    return `<button class="mode-card p-box${modeChoice === m ? ' on' : ''}" type="button" data-mode="${m}"${disabled ? ' disabled title="' + esc(t('set.drive')) + '"' : ''}>
       <b>${esc(modeLabel(m))}</b><small>${esc(modeDesc(m))}</small></button>`;
   }).join('');
-  return `<h2>${esc(t('set.apps.title'))}</h2>
-    <p class="lead">${esc(t('set.apps.lead'))}</p>
+  return `<h2 class="p-title-2">${esc(t('set.apps.title'))}</h2>
+    <p class="lead p-subhead-2">${esc(t('set.apps.lead'))}</p>
     <div class="sec-label">${esc(t('set.apps.defaultMode'))}</div>
     <div class="mode-cards" id="stModeCards">${modeCards}</div>
     <div class="hint">${esc(t('set.apps.modeHint'))}</div>
     <div class="sec-label">${esc(t('set.apps.target'))}</div>
     <div class="setting-row"><div class="copy"><b>${esc(t('scope.app'))}</b><small>${esc(t('set.apps.targetHint'))}</small></div>
-      <select id="stPrivateApp" style="max-width:240px">${appOpts}</select></div>
+      <div class="p-select" style="width:240px;max-width:100%"><select id="stPrivateApp">${appOpts}</select></div></div>
     <div class="sec-label">${esc(t('set.modesReplies'))}</div>
     ${switchRow('stDrive', t('set.drive'), t('set.driveDesc'), s.drive_consent === true)}
     ${switchRow('stDraw', t('set.draw'), t('set.drawDesc'), s.draw !== false)}`;
 }
 
 function advancedPaneHtml(s, ds) {
-  return `<h2>${esc(t('set.advanced.title'))}</h2>
-    <p class="lead">${esc(t('set.advanced.lead'))}</p>
+  return `<h2 class="p-title-2">${esc(t('set.advanced.title'))}</h2>
+    <p class="lead p-subhead-2">${esc(t('set.advanced.lead'))}</p>
     <div class="setting-row"><div class="copy"><b>${esc(t('set.executable'))}</b><small>${esc(t('set.bundledEngine'))}</small></div>
-      <div class="setting-field" style="width:280px"><input id="stOpencodeBin" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false"></div></div>
+      <div class="setting-field" style="width:280px"><input id="stOpencodeBin" class="p-field p-field-large" type="text" value="${esc(s.opencode_bin || '')}" placeholder="${esc(t('set.executablePlaceholder'))}" autocomplete="off" spellcheck="false"></div></div>
     ${switchRow('stDesktopState', t('set.desktopState'), t('set.desktopStateDesc'), s.desktop_state !== false)}
     ${switchRow('stTaskControl', t('set.taskControl'), t('set.taskControlDesc'), s.task_control !== false)}
     ${switchRow('stVisualFallback', t('set.visualFallback'), t('set.visualFallbackDesc'), s.visual_fallback === true)}
     ${switchRow('stOmniParserV3', t('set.omniparserV3'), t('set.omniparserV3Desc'), s.omniparser_v3 === true)}
     <div class="setting-row"><div class="copy"><b>${esc(t('set.browserDomains'))}</b><small>${esc(t('set.browserDomainsDesc'))}</small></div>
-      <div class="setting-field" style="width:280px"><input id="stBrowserDomains" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" aria-label="${esc(t('set.browserDomains'))}" autocomplete="off" spellcheck="false"><small id="stBrowserDomainsError" class="field-error" style="display:none;color:#dc2626;margin-top:4px"></small></div></div>
+      <div class="setting-field" style="width:280px"><input id="stBrowserDomains" class="p-field p-field-large" type="text" value="${esc(s.browser_authorized_domains || '')}" placeholder="example.com, docs.example.org" aria-label="${esc(t('set.browserDomains'))}" autocomplete="off" spellcheck="false"><small id="stBrowserDomainsError" class="field-error" style="display:none;color:#dc2626;margin-top:4px"></small></div></div>
     ${switchRow('stParallelScheduling', t('set.parallelScheduling'), t('set.parallelSchedulingDesc'), s.parallel_scheduling === true)}
     ${switchRow('stShowScreen', t('set.showScreen'), t('set.showScreenDesc'), ds.show_screen_feedback)}
     <div class="sec-label">${esc(t('set.startup'))}</div>
@@ -508,8 +515,8 @@ function sttKey(spec) {
   return 'off';
 }
 function switchRow(id, title, desc, checked) {
-  return `<label class="switch-row"><span><b>${esc(title)}</b><small>${esc(desc)}</small></span>
-    <input id="${id}" class="switch" type="checkbox"${checked ? ' checked' : ''}></label>`;
+  return `<div class="switch-row"><span class="switch-copy"><b>${esc(title)}</b><small>${esc(desc)}</small></span>
+    <label class="p-switch"><input id="${id}" class="switch" type="checkbox"${checked ? ' checked' : ''}><span></span></label></div>`;
 }
 
 const LIVE_PROVIDER_VALUES = [

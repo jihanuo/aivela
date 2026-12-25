@@ -8,9 +8,12 @@ own windows over CDP and captures screenshots of the app's own pages (never
 other desktop windows):
 
   1. Settings -> General/Appearance: the two style cards exist (Apple Glass /
-     Google Material), default is apple-glass, EN labels/descriptions render;
-  2. clicking Google Material switches the root data-ui-style immediately,
-     updates the snapshot and persists settings.json ui_style;
+     Google Material), default is google-material (strict Material 3), EN
+     labels/descriptions render;
+  2. clicking Apple Glass switches the root data-ui-style immediately,
+     updates the snapshot and persists settings.json ui_style; the Apple option
+     is rendered by vendored Puppertino 2.0.0 components/tokens (p-button,
+     p-sidebar-row, p-light-mode, --p-sys-blue) as well as its screenshots;
   3. computed CSS tokens and surface treatments differ between the two styles;
   4. Chinese labels render for the style selector, then back to English;
   5. the OmniParser v3 switch is present next to visual fallback, defaults off
@@ -704,6 +707,39 @@ async def run() -> dict:
             {"rootStyle": p_apple["rootStyle"], "snapshotStyle": p_apple["snapshotStyle"], "cards": p_apple["cards"]},
         )
         screenshots.append((await shot(sess.mgr, "settings-appearance-apple-en.png")).name)
+        puppertino = json.loads(await eval_js(sess.mgr, """(() => {
+          const root = getComputedStyle(document.documentElement);
+          const save = document.getElementById('stSave');
+          const tab = document.querySelector('#settingsNav .m-tab.active');
+          const card = document.querySelector('#stUiStyle .style-card');
+          return JSON.stringify({
+            sysBlue: root.getPropertyValue('--p-sys-blue').trim(),
+            bodyLight: document.body.classList.contains('p-light-mode'),
+            saveClasses: save ? save.className : '',
+            saveHeight: save ? getComputedStyle(save).height : '',
+            saveRadius: save ? getComputedStyle(save).borderRadius : '',
+            sidebarRow: !!(tab && tab.classList.contains('p-sidebar-row')),
+            tabSelected: !!(tab && tab.classList.contains('p-selected')),
+            boxFill: card ? getComputedStyle(card).getPropertyValue('--p-box-fill').trim() : '',
+            boxClass: !!(card && card.classList.contains('p-box')),
+          });
+        })()"""))
+        snaps["puppertino_components"] = puppertino
+        check(
+            "apple_glass_uses_vendored_puppertino_components",
+            puppertino.get("sysBlue", "").lower() in ("#08f", "#0088ff")
+            and puppertino.get("bodyLight") is True
+            and "p-button" in puppertino.get("saveClasses", "")
+            and "p-button-primary" in puppertino.get("saveClasses", "")
+            and "p-button-large" in puppertino.get("saveClasses", "")
+            and puppertino.get("saveHeight") == "32px"
+            and puppertino.get("saveRadius") == "8px"
+            and puppertino.get("sidebarRow") is True
+            and puppertino.get("tabSelected") is True
+            and puppertino.get("boxClass") is True
+            and bool(puppertino.get("boxFill")),
+            puppertino,
+        )
         check(
             "style_switch_persists_settings_json_ui_style",
             saved_apple.get("ui_style") == APPLE,
@@ -728,7 +764,8 @@ async def run() -> dict:
             and p_apple["tokens"]["radiusCard"] != p_mat["tokens"]["radiusCard"]
             and "blur" in p_apple["computed"]["titlebarBackdrop"].lower()
             and (p_mat["computed"]["titlebarBackdrop"] in ("", "none"))
-            and p_apple["computed"]["activeCardRadius"] != p_mat["computed"]["activeCardRadius"]
+            and p_apple["computed"]["activeCardBg"] != p_mat["computed"]["activeCardBg"]
+            and p_apple["computed"]["activeTabRadius"] != p_mat["computed"]["activeTabRadius"]
             and p_apple["tokens"]["canvas"] != p_mat["tokens"]["canvas"],
             {"apple": {"tokens": p_apple["tokens"], "computed": p_apple["computed"]},
              "material": {"tokens": p_mat["tokens"], "computed": p_mat["computed"]}},
@@ -1087,6 +1124,7 @@ async def run() -> dict:
                 sideBg: csSide.backgroundImage + '|' + csSide.backgroundColor,
                 mainBg: csMain.backgroundColor,
                 scenRadius: csScen ? csScen.borderRadius : '',
+                scenBg: csScen ? csScen.backgroundColor : '',
                 scenShadow: csScen ? csScen.boxShadow.slice(0, 120) : '',
                 title: (document.querySelector('.setup-main h2') || {}).textContent || '',
               });
@@ -1114,7 +1152,7 @@ async def run() -> dict:
         oa.get("ok") is True and om.get("ok") is True
         and oa.get("rootStyle") == APPLE and om.get("rootStyle") == MATERIAL
         and oa.get("sideBg") != om.get("sideBg")
-        and oa.get("scenRadius") != om.get("scenRadius")
+        and oa.get("scenBg") != om.get("scenBg")
         and oa.get("scenShadow") != om.get("scenShadow"),
         {"apple": oa, "material": om},
     )

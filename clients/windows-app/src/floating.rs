@@ -64,6 +64,8 @@ use crate::interaction::Surface;
 const FLOATING_HTML: &str = include_str!("../ui/floating.html");
 const FLOATING_CSS: &str = include_str!("../ui/floating.css");
 const GLASS_CSS: &str = include_str!("../ui/glass.css");
+const PUPPERTINO_CSS: &str = include_str!("../ui/vendor/puppertino/puppertino-desktop.scoped.css");
+const APPLE_CSS: &str = include_str!("../ui/apple.css");
 const FLOATING_JS: &str = include_str!("../ui/floating.js");
 
 /// Delimiters in `ui/floating.html`. Only the text between the matching pair
@@ -191,7 +193,7 @@ fn splice(html: &str, begin: &str, end: &str, open: &str, close: &str, body: &st
 /// An asset that contains its own closing tag would end the block early, so
 /// that is rejected instead of producing a corrupted document.
 pub fn composed_html() -> Result<String, String> {
-    let css = format!("{FLOATING_CSS}\n{GLASS_CSS}");
+    let css = format!("{FLOATING_CSS}\n{GLASS_CSS}\n{PUPPERTINO_CSS}\n{APPLE_CSS}");
     let js = FLOATING_JS;
     if css.to_ascii_lowercase().contains("</style") {
         return Err("floating/glass css contains a closing style tag".into());

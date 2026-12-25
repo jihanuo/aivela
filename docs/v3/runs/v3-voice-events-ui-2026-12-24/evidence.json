@@ -3,8 +3,8 @@
   "date": "2026-12-24",
   "kind": "v3-voice-events-ui-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "ec1b46db87ceee528609f4685fccdc82df44209f30692040552dda1a02b9cf11",
-  "executable_mtime": "2026-12-25T00:11:08",
+  "executable_sha256": "6543ac006ab8358c1591e73341c7c509d98d5e5184370255f1dd25afce8af148",
+  "executable_mtime": "2026-12-25T12:58:50",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_voice_events_ui_smoke.py",
   "screenshots": [
@@ -58,7 +58,7 @@
             "ok"
           ]
         ],
-        "output_tail": "enum Effect {\n    |          ------ variant in this enum\n...\n288 |     Send(UiCommand),\n    |     ^^^^\n    |\n    = note: `Effect` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `kind` is never read\n   --> windows-app\\src\\interaction.rs:339:9\n    |\n336 |     ControlAck {\n    |     ---------- field in this variant\n...\n339 |         kind: ControlKind,\n    |         ^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: variant `Report` is never constructed\n   --> windows-app\\src\\interaction.rs:335:5\n    |\n320 | pub enum InteractionEvent {\n    |          ---------------- variant in this enum\n...\n335 |     Report(Report),\n    |     ^^^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: methods `mic` and `mic_level` are never used\n   --> windows-app\\src\\interaction.rs:428:12\n    |\n388 | impl Interaction {\n    | ---------------- methods in this implementation\n...\n428 |     pub fn mic(&self) -> MicState {\n    |            ^^^\n...\n445 |     pub fn mic_level(&self) -> f32 {\n    |            ^^^^^^^^^\n\nwarning: function `reduce_at` is never used\n   --> windows-app\\src\\interaction.rs:518:8\n    |\n518 | pub fn reduce_at(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Reduction {\n    |        ^^^^^^^^^\n\nwarning: function `reduce` is never used\n   --> windows-app\\src\\interaction.rs:812:8\n    |\n812 | pub fn reduce(state: &mut Interaction, ev: InteractionEvent) -> Reduction {\n    |        ^^^^^^\n\nwarning: variant `MicLevel` is never constructed\n   --> windows-app\\src\\session.rs:194:5\n    |\n170 | pub enum UiCommand {\n    |          --------- variant in this enum\n...\n194 |     MicLevel(f32),\n    |     ^^^^^^^^\n    |\n    = note: `UiCommand` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `phase` is never read\n   --> windows-app\\src\\session.rs:363:9\n    |\n357 |     TaskControl {\n    |     ----------- field in this variant\n...\n363 |         phase: String,\n    |         ^^^^^\n    |\n    = note: `SessionEvent` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis\n\nwarning: function `spawn` is never used\n   --> windows-app\\src\\session.rs:394:8\n    |\n394 | pub fn spawn(emit: Emit) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^\n\nwarning: function `spawn_with_control` is never used\n   --> windows-app\\src\\session.rs:400:8\n    |\n400 | pub fn spawn_with_control(\n    |        ^^^^^^^^^^^^^^^^^^\n\nwarning: function `spawn_with_hooks` is never used\n   --> windows-app\\src\\session.rs:414:8\n    |\n414 | pub fn spawn_with_hooks(emit: Emit, hooks: SpawnHooks) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^^^^^^^^^^^^\n\nwarning: `freefall-app` (bin \"aivela\" test) generated 28 warnings (run `cargo fix --bin \"aivela\" -p freefall-app --tests` to apply 3 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.63s\n     Running unittests src\\main.rs (target\\debug\\deps\\aivela-e4fd9fb0a1bd0f8f.exe)\n\nrunning 7 tests\ntest control_bridge::tests::endpoint_debug_redacts_the_token ... ok\ntest control_bridge::tests::invalid_targets_are_not_annotated ... ok\ntest control_bridge::tests::status_parsing_reads_task_caps_and_table_target ... ok\ntest control_bridge::tests::presentation_events_translate_to_bounded_overlay_commands ... ok\ntest control_bridge::tests::event_sanitizer_drops_secrets_keys_and_raw_paths ... ok\ntest control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... ok\ntest control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 132 filtered out; finished in 5.67s\n\n"
+        "output_tail": "enum Effect {\n    |          ------ variant in this enum\n...\n288 |     Send(UiCommand),\n    |     ^^^^\n    |\n    = note: `Effect` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `kind` is never read\n   --> windows-app\\src\\interaction.rs:339:9\n    |\n336 |     ControlAck {\n    |     ---------- field in this variant\n...\n339 |         kind: ControlKind,\n    |         ^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: variant `Report` is never constructed\n   --> windows-app\\src\\interaction.rs:335:5\n    |\n320 | pub enum InteractionEvent {\n    |          ---------------- variant in this enum\n...\n335 |     Report(Report),\n    |     ^^^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: methods `mic` and `mic_level` are never used\n   --> windows-app\\src\\interaction.rs:428:12\n    |\n388 | impl Interaction {\n    | ---------------- methods in this implementation\n...\n428 |     pub fn mic(&self) -> MicState {\n    |            ^^^\n...\n445 |     pub fn mic_level(&self) -> f32 {\n    |            ^^^^^^^^^\n\nwarning: function `reduce_at` is never used\n   --> windows-app\\src\\interaction.rs:518:8\n    |\n518 | pub fn reduce_at(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Reduction {\n    |        ^^^^^^^^^\n\nwarning: function `reduce` is never used\n   --> windows-app\\src\\interaction.rs:812:8\n    |\n812 | pub fn reduce(state: &mut Interaction, ev: InteractionEvent) -> Reduction {\n    |        ^^^^^^\n\nwarning: variant `MicLevel` is never constructed\n   --> windows-app\\src\\session.rs:194:5\n    |\n170 | pub enum UiCommand {\n    |          --------- variant in this enum\n...\n194 |     MicLevel(f32),\n    |     ^^^^^^^^\n    |\n    = note: `UiCommand` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `phase` is never read\n   --> windows-app\\src\\session.rs:363:9\n    |\n357 |     TaskControl {\n    |     ----------- field in this variant\n...\n363 |         phase: String,\n    |         ^^^^^\n    |\n    = note: `SessionEvent` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis\n\nwarning: function `spawn` is never used\n   --> windows-app\\src\\session.rs:394:8\n    |\n394 | pub fn spawn(emit: Emit) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^\n\nwarning: function `spawn_with_control` is never used\n   --> windows-app\\src\\session.rs:400:8\n    |\n400 | pub fn spawn_with_control(\n    |        ^^^^^^^^^^^^^^^^^^\n\nwarning: function `spawn_with_hooks` is never used\n   --> windows-app\\src\\session.rs:414:8\n    |\n414 | pub fn spawn_with_hooks(emit: Emit, hooks: SpawnHooks) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^^^^^^^^^^^^\n\nwarning: `freefall-app` (bin \"aivela\" test) generated 28 warnings (run `cargo fix --bin \"aivela\" -p freefall-app --tests` to apply 3 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.18s\n     Running unittests src\\main.rs (target\\debug\\deps\\aivela-e4fd9fb0a1bd0f8f.exe)\n\nrunning 7 tests\ntest control_bridge::tests::endpoint_debug_redacts_the_token ... ok\ntest control_bridge::tests::invalid_targets_are_not_annotated ... ok\ntest control_bridge::tests::status_parsing_reads_task_caps_and_table_target ... ok\ntest control_bridge::tests::presentation_events_translate_to_bounded_overlay_commands ... ok\ntest control_bridge::tests::event_sanitizer_drops_secrets_keys_and_raw_paths ... ok\ntest control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... ok\ntest control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 132 filtered out; finished in 5.71s\n\n"
       }
     },
     {
@@ -72,14 +72,14 @@
             "role": "user",
             "final": "true",
             "text": "YouClick the save button",
-            "roleBg": "rgba(40, 121, 109, 0.14)"
+            "roleBg": "color(srgb 0 0.533333 1 / 0.18)"
           },
           {
             "cls": "live-line assistant partial",
             "role": "assistant",
             "final": "false",
             "text": "AivieSure, I am clicking",
-            "roleBg": "rgba(29, 106, 120, 0.11)"
+            "roleBg": "color(srgb 0 0.533333 1 / 0.14)"
           }
         ],
         "titles": [
@@ -169,10 +169,10 @@
       "required": true,
       "details": {
         "apple": {
-          "bg": "rgba(255, 255, 255, 0.68)",
-          "radius": "22px",
-          "shadow": "rgba(255, 255, 255, 0.8) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.22) 0px 0px 0px 1px inset, rgba(24, 52, 64, 0.1) 0",
-          "backdrop": "blur(22px) saturate(1.7)"
+          "bg": "rgba(246, 246, 246, 0.48)",
+          "radius": "12px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px",
+          "backdrop": "saturate(1.8) blur(30px)"
         },
         "material": {
           "bg": "rgb(250, 253, 252)",
@@ -243,11 +243,11 @@
       "required": true,
       "details": {
         "apple": {
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "radius": "18px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) ",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "transition": "0s",
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "transition": "0.22s, 0.22s",
           "w": 380
         },
         "material": {
@@ -255,15 +255,15 @@
           "radius": "16px",
           "shadow": "rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px",
           "backdrop": "none",
-          "transition": "0s",
+          "transition": "0.22s, 0.22s",
           "w": 380
         },
         "apple_dark": {
-          "bg": "rgba(26, 36, 46, 0.66)",
-          "radius": "18px",
-          "shadow": "rgba(255, 255, 255, 0.2) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.05) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0.54) 0px",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "transition": "0s",
+          "bg": "rgba(26, 26, 26, 0.96)",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.8) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.3) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.3) 1px 0px 0px -0.25px, r",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "transition": "1e-05s",
           "w": 380
         },
         "reducedAttr": "1"
@@ -296,7 +296,7 @@
       "required": true,
       "details": {
         "hidden": true,
-        "elapsed_s": 3.14
+        "elapsed_s": 3.31
       }
     },
     {
@@ -315,7 +315,7 @@
     "passed": 7,
     "failed": 0,
     "ok": true,
-    "output_tail": "enum Effect {\n    |          ------ variant in this enum\n...\n288 |     Send(UiCommand),\n    |     ^^^^\n    |\n    = note: `Effect` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `kind` is never read\n   --> windows-app\\src\\interaction.rs:339:9\n    |\n336 |     ControlAck {\n    |     ---------- field in this variant\n...\n339 |         kind: ControlKind,\n    |         ^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: variant `Report` is never constructed\n   --> windows-app\\src\\interaction.rs:335:5\n    |\n320 | pub enum InteractionEvent {\n    |          ---------------- variant in this enum\n...\n335 |     Report(Report),\n    |     ^^^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: methods `mic` and `mic_level` are never used\n   --> windows-app\\src\\interaction.rs:428:12\n    |\n388 | impl Interaction {\n    | ---------------- methods in this implementation\n...\n428 |     pub fn mic(&self) -> MicState {\n    |            ^^^\n...\n445 |     pub fn mic_level(&self) -> f32 {\n    |            ^^^^^^^^^\n\nwarning: function `reduce_at` is never used\n   --> windows-app\\src\\interaction.rs:518:8\n    |\n518 | pub fn reduce_at(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Reduction {\n    |        ^^^^^^^^^\n\nwarning: function `reduce` is never used\n   --> windows-app\\src\\interaction.rs:812:8\n    |\n812 | pub fn reduce(state: &mut Interaction, ev: InteractionEvent) -> Reduction {\n    |        ^^^^^^\n\nwarning: variant `MicLevel` is never constructed\n   --> windows-app\\src\\session.rs:194:5\n    |\n170 | pub enum UiCommand {\n    |          --------- variant in this enum\n...\n194 |     MicLevel(f32),\n    |     ^^^^^^^^\n    |\n    = note: `UiCommand` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `phase` is never read\n   --> windows-app\\src\\session.rs:363:9\n    |\n357 |     TaskControl {\n    |     ----------- field in this variant\n...\n363 |         phase: String,\n    |         ^^^^^\n    |\n    = note: `SessionEvent` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis\n\nwarning: function `spawn` is never used\n   --> windows-app\\src\\session.rs:394:8\n    |\n394 | pub fn spawn(emit: Emit) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^\n\nwarning: function `spawn_with_control` is never used\n   --> windows-app\\src\\session.rs:400:8\n    |\n400 | pub fn spawn_with_control(\n    |        ^^^^^^^^^^^^^^^^^^\n\nwarning: function `spawn_with_hooks` is never used\n   --> windows-app\\src\\session.rs:414:8\n    |\n414 | pub fn spawn_with_hooks(emit: Emit, hooks: SpawnHooks) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^^^^^^^^^^^^\n\nwarning: `freefall-app` (bin \"aivela\" test) generated 28 warnings (run `cargo fix --bin \"aivela\" -p freefall-app --tests` to apply 3 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.63s\n     Running unittests src\\main.rs (target\\debug\\deps\\aivela-e4fd9fb0a1bd0f8f.exe)\n\nrunning 7 tests\ntest control_bridge::tests::endpoint_debug_redacts_the_token ... ok\ntest control_bridge::tests::invalid_targets_are_not_annotated ... ok\ntest control_bridge::tests::status_parsing_reads_task_caps_and_table_target ... ok\ntest control_bridge::tests::presentation_events_translate_to_bounded_overlay_commands ... ok\ntest control_bridge::tests::event_sanitizer_drops_secrets_keys_and_raw_paths ... ok\ntest control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... ok\ntest control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 132 filtered out; finished in 5.67s\n\n",
+    "output_tail": "enum Effect {\n    |          ------ variant in this enum\n...\n288 |     Send(UiCommand),\n    |     ^^^^\n    |\n    = note: `Effect` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `kind` is never read\n   --> windows-app\\src\\interaction.rs:339:9\n    |\n336 |     ControlAck {\n    |     ---------- field in this variant\n...\n339 |         kind: ControlKind,\n    |         ^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: variant `Report` is never constructed\n   --> windows-app\\src\\interaction.rs:335:5\n    |\n320 | pub enum InteractionEvent {\n    |          ---------------- variant in this enum\n...\n335 |     Report(Report),\n    |     ^^^^^^\n    |\n    = note: `InteractionEvent` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: methods `mic` and `mic_level` are never used\n   --> windows-app\\src\\interaction.rs:428:12\n    |\n388 | impl Interaction {\n    | ---------------- methods in this implementation\n...\n428 |     pub fn mic(&self) -> MicState {\n    |            ^^^\n...\n445 |     pub fn mic_level(&self) -> f32 {\n    |            ^^^^^^^^^\n\nwarning: function `reduce_at` is never used\n   --> windows-app\\src\\interaction.rs:518:8\n    |\n518 | pub fn reduce_at(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Reduction {\n    |        ^^^^^^^^^\n\nwarning: function `reduce` is never used\n   --> windows-app\\src\\interaction.rs:812:8\n    |\n812 | pub fn reduce(state: &mut Interaction, ev: InteractionEvent) -> Reduction {\n    |        ^^^^^^\n\nwarning: variant `MicLevel` is never constructed\n   --> windows-app\\src\\session.rs:194:5\n    |\n170 | pub enum UiCommand {\n    |          --------- variant in this enum\n...\n194 |     MicLevel(f32),\n    |     ^^^^^^^^\n    |\n    = note: `UiCommand` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis\n\nwarning: field `phase` is never read\n   --> windows-app\\src\\session.rs:363:9\n    |\n357 |     TaskControl {\n    |     ----------- field in this variant\n...\n363 |         phase: String,\n    |         ^^^^^\n    |\n    = note: `SessionEvent` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis\n\nwarning: function `spawn` is never used\n   --> windows-app\\src\\session.rs:394:8\n    |\n394 | pub fn spawn(emit: Emit) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^\n\nwarning: function `spawn_with_control` is never used\n   --> windows-app\\src\\session.rs:400:8\n    |\n400 | pub fn spawn_with_control(\n    |        ^^^^^^^^^^^^^^^^^^\n\nwarning: function `spawn_with_hooks` is never used\n   --> windows-app\\src\\session.rs:414:8\n    |\n414 | pub fn spawn_with_hooks(emit: Emit, hooks: SpawnHooks) -> (Sender<UiCommand>, std::thread::JoinHandle<()>) {\n    |        ^^^^^^^^^^^^^^^^\n\nwarning: `freefall-app` (bin \"aivela\" test) generated 28 warnings (run `cargo fix --bin \"aivela\" -p freefall-app --tests` to apply 3 suggestions)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.18s\n     Running unittests src\\main.rs (target\\debug\\deps\\aivela-e4fd9fb0a1bd0f8f.exe)\n\nrunning 7 tests\ntest control_bridge::tests::endpoint_debug_redacts_the_token ... ok\ntest control_bridge::tests::invalid_targets_are_not_annotated ... ok\ntest control_bridge::tests::status_parsing_reads_task_caps_and_table_target ... ok\ntest control_bridge::tests::presentation_events_translate_to_bounded_overlay_commands ... ok\ntest control_bridge::tests::event_sanitizer_drops_secrets_keys_and_raw_paths ... ok\ntest control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... ok\ntest control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 132 filtered out; finished in 5.71s\n\n",
     "tests_seen": [
       [
         "control_bridge::tests::endpoint_debug_redacts_the_token",
@@ -363,7 +363,7 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "5597f0e",
+  "git_head": "c5619d4",
   "close": {
     "clean_quit_ipc": true,
     "exit_code": 0,

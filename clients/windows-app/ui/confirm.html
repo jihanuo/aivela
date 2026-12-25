@@ -10,61 +10,8 @@
      (Esc twice is the global stop). */
   :root {
     --ff-type-scale: 1;
-    /* Apple Glass (light) tokens; the host payload sets the actual
-       data-ui-style / data-theme attributes before the card is shown, and
-       google-material defaults to the flat Material 3 blocks below. */
-    --ff-canvas:
-      radial-gradient(140% 120% at 12% 0%, #e8f4f7 0%, transparent 55%),
-      radial-gradient(120% 120% at 100% 100%, #e9e3f8 0%, transparent 58%),
-      linear-gradient(155deg, #f1f6f7 0%, #f3f1fa 55%, #edf6f2 100%);
-    --ff-text: #14252b;
-    --ff-muted: #566e75;
-    --ff-accent: #1d6a78;
-    --ff-accent-2: #28796d;
-    --ff-timer-bg: rgba(255, 255, 255, .62);
-    --ff-timer-text: #1d6a78;
-    --ff-timer-border: rgba(255, 255, 255, .82);
-    --ff-cancel-bg: rgba(255, 255, 255, .56);
-    --ff-cancel-text: #344d54;
-    --ff-cancel-border: rgba(255, 255, 255, .84);
-    --ff-approve-bg: linear-gradient(135deg, #2f7b86 0%, #35789a 55%, #4a72a0 100%);
-    --ff-approve-text: #ffffff;
-    --ff-approve-shadow: 0 8px 20px rgba(26, 72, 86, .26), inset 0 1px 0 rgba(255, 255, 255, .32);
-    --ff-bar-bg: linear-gradient(135deg, #2f7b86 0%, #35789a 55%, #4a72a0 100%);
-    --ff-bar-h: 3px;
-    --ff-bar-inset: 14px;
-    --ff-bar-radius: 0 0 999px 999px;
-    --ff-spec: inset 0 0 0 1px rgba(255, 255, 255, .42);
-    --ff-focus: #1d6a78;
-    --ff-danger: #b4535c;
-    --ff-danger-bg: rgba(180, 83, 92, .12);
-    --ff-sheet-glow: inset 0 1px 0 rgba(255, 255, 255, .62);
   }
-  html[data-ui-style="apple-glass"][data-theme="dark"] {
-    --ff-canvas:
-      radial-gradient(140% 120% at 12% 0%, #17323d 0%, transparent 58%),
-      radial-gradient(120% 120% at 100% 100%, #242646 0%, transparent 56%),
-      linear-gradient(155deg, #0b1318 0%, #0d1520 52%, #0b1618 100%);
-    --ff-text: #eaf3f5;
-    --ff-muted: #90a7ad;
-    --ff-accent: #8fd3dd;
-    --ff-accent-2: #8fe0cf;
-    --ff-timer-bg: rgba(255, 255, 255, .08);
-    --ff-timer-text: #8fd3dd;
-    --ff-timer-border: rgba(255, 255, 255, .18);
-    --ff-cancel-bg: rgba(255, 255, 255, .08);
-    --ff-cancel-text: #c5d5d9;
-    --ff-cancel-border: rgba(255, 255, 255, .20);
-    --ff-approve-bg: linear-gradient(135deg, #2e6f7a 0%, #2b6078 100%);
-    --ff-approve-text: #ffffff;
-    --ff-approve-shadow: 0 8px 20px rgba(0, 0, 0, .40), inset 0 1px 0 rgba(255, 255, 255, .18);
-    --ff-bar-bg: linear-gradient(135deg, #2e6f7a 0%, #2b6078 100%);
-    --ff-spec: inset 0 0 0 1px rgba(255, 255, 255, .14);
-    --ff-focus: #8fd3dd;
-    --ff-danger: #f0a1a6;
-    --ff-danger-bg: rgba(240, 161, 166, .14);
-    --ff-sheet-glow: inset 0 1px 0 rgba(255, 255, 255, .16);
-  }
+  /* Apple Glass tokens and surfaces come from Puppertino + ui/confirm-apple.css. */
   html[data-ui-style="google-material"] {
     /* Strict Material 3: flat surfaceContainerHigh, primary/onPrimary, no gradients */
     --ff-canvas: #E8EFEE;
@@ -156,10 +103,6 @@
   }
   button:disabled { opacity: .45; cursor: default; }
   button:focus-visible { outline: 2px solid var(--ff-focus); outline-offset: 2px; }
-  #cancel { background: var(--ff-cancel-bg); color: var(--ff-cancel-text); border: 1px solid var(--ff-cancel-border); }
-  #cancel:hover:not(:disabled) { background: var(--ff-danger-bg); filter: brightness(.99); }
-  #approve { background: var(--ff-approve-bg); color: var(--ff-approve-text); box-shadow: var(--ff-approve-shadow); }
-  #approve:hover:not(:disabled) { filter: brightness(1.05); }
 
   /* Strict Material 3 confirmation dialog */
   html[data-ui-style="google-material"] body {
@@ -207,15 +150,16 @@
   html[data-ui-style="google-material"] .hint {
     font-size: .786em; line-height: 1.35; letter-spacing: .4px; color: var(--ff-muted); text-align: right;
   }
-  html[data-ui-style="apple-glass"] .label .shield { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .5)); }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
+/*__PUPPERTINO_CSS__*/
+/*__CONFIRM_APPLE_CSS__*/
 </style>
 </head>
-<body>
-<div id="card" role="alertdialog" aria-modal="true" aria-labelledby="ff-title" aria-describedby="summary ff-hint" tabindex="-1">
+<body class="p-type">
+<div id="card" class="p-glass-md" role="alertdialog" aria-modal="true" aria-labelledby="ff-title" aria-describedby="summary ff-hint" tabindex="-1">
   <div class="top">
     <span class="label" id="ff-title">
       <svg class="shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -225,8 +169,8 @@
   </div>
   <div id="summary"></div>
   <div class="row">
-    <button id="cancel" type="button">Cancel</button>
-    <button id="approve" type="button">Approve Now</button>
+    <button id="cancel" class="p-button p-button-default p-button-large" type="button">Cancel</button>
+    <button id="approve" class="p-button p-button-primary p-button-large" type="button">Approve Now</button>
   </div>
   <div class="hint" id="ff-hint">Esc twice stops everything. No answer within the countdown is a no.</div>
 </div>
@@ -282,6 +226,11 @@
       try { dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (_) { dark = false; }
     }
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if (document.body) {
+      document.body.classList.toggle('p-dark-mode', dark);
+      document.body.classList.toggle('p-light-mode', !dark);
+      document.body.setAttribute('data-p-theme', dark ? 'darkmode' : 'lightmode');
+    }
   }
   let current = null;
   let deadline = 0;

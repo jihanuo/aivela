@@ -42,6 +42,10 @@ function applyTheme() {
   const next = dark ? 'dark' : 'light';
   if (document.body.dataset.theme !== next) document.body.dataset.theme = next;
   document.body.dataset.themeMode = themeMode;
+  // Puppertino appearance scope (Apple Glass): drive the library's own dark tokens.
+  document.body.classList.toggle('p-dark-mode', next === 'dark');
+  document.body.classList.toggle('p-light-mode', next !== 'dark');
+  document.body.setAttribute('data-p-theme', next === 'dark' ? 'darkmode' : 'lightmode');
   try { if (localStorage.getItem('ff-theme') !== themeMode) localStorage.setItem('ff-theme', themeMode); } catch (e) {}
 }
 function setThemeMode(mode) { themeMode = THEME_MODES.includes(mode) ? mode : 'system'; applyTheme(); }

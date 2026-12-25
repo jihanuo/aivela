@@ -1,0 +1,89 @@
+/* Apple Glass confirmation card: Puppertino glass sheet + p-button controls.
+   Loaded after the vendored Puppertino CSS and the card's legacy rules. */
+
+html[data-ui-style="apple-glass"] {
+  --ff-text: var(--p-text-primary);
+  --ff-muted: var(--p-text-secondary);
+  --ff-accent: var(--p-control-accent);
+  --ff-timer-bg: var(--p-fill-tertiary);
+  --ff-timer-text: var(--p-text-primary);
+  --ff-timer-border: transparent;
+  --ff-cancel-bg: transparent;
+  --ff-cancel-text: var(--p-control-accent);
+  --ff-cancel-border: transparent;
+  --ff-approve-bg: var(--p-control-accent);
+  --ff-approve-text: #fff;
+  --ff-approve-shadow: none;
+  --ff-bar-bg: var(--p-control-accent);
+  --ff-bar-h: 3px;
+  --ff-bar-inset: 0;
+  --ff-bar-radius: 0;
+  --ff-spec: none;
+  --ff-focus: var(--p-focus-ring-color);
+  --ff-danger: var(--p-sys-red);
+  --ff-danger-bg: color-mix(in srgb, var(--p-sys-red) 14%, transparent);
+  --ff-sheet-glow: none;
+}
+
+html[data-ui-style="apple-glass"] body {
+  background: var(--p-glass-md);
+  color: var(--p-text-primary);
+  font-family: var(--p-font);
+  box-shadow: none;
+  backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+  -webkit-backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+}
+html[data-ui-style="apple-glass"] body.p-type {
+  font-family: var(--p-font);
+  font-size: calc(13px * var(--ff-type-scale));
+  line-height: 1.45;
+  color: var(--p-text-primary);
+}
+
+html[data-ui-style="apple-glass"] #card {
+  padding: 16px 18px 14px;
+  gap: 6px;
+}
+
+html[data-ui-style="apple-glass"] .top { gap: 10px; }
+html[data-ui-style="apple-glass"] .label {
+  color: var(--p-text-secondary);
+  font-size: .857em;
+  font-weight: 590;
+  letter-spacing: 0;
+  text-transform: none;
+  gap: 6px;
+}
+html[data-ui-style="apple-glass"] .label .shield {
+  width: 16px;
+  height: 16px;
+  color: var(--p-control-accent);
+  filter: none;
+}
+html[data-ui-style="apple-glass"] .timer {
+  border: 0;
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: .857em;
+  font-weight: 590;
+  background: var(--p-fill-tertiary);
+  color: var(--p-text-primary);
+}
+html[data-ui-style="apple-glass"] .timer.low {
+  background: color-mix(in srgb, var(--p-sys-red) 15%, transparent);
+  color: var(--p-sys-red);
+}
+html[data-ui-style="apple-glass"] #summary {
+  color: var(--p-text-primary);
+  font-size: 1.08em;
+  font-weight: 590;
+  line-height: 1.35;
+}
+html[data-ui-style="apple-glass"] .row { gap: 8px; margin-top: 4px; }
+html[data-ui-style="apple-glass"] .hint {
+  color: var(--p-text-secondary);
+  font-size: .786em;
+  line-height: 1.35;
+}
+html[data-ui-style="apple-glass"] #approve:disabled,
+html[data-ui-style="apple-glass"] #cancel:disabled { opacity: .4; }

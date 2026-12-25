@@ -3,8 +3,8 @@
   "date": "2026-12-24",
   "kind": "v3-settings-ui-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "ec1b46db87ceee528609f4685fccdc82df44209f30692040552dda1a02b9cf11",
-  "executable_mtime": "2026-12-25T00:11:08",
+  "executable_sha256": "6543ac006ab8358c1591e73341c7c509d98d5e5184370255f1dd25afce8af148",
+  "executable_mtime": "2026-12-25T12:58:50",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_settings_ui_smoke.py",
   "screenshots": [
@@ -302,20 +302,7 @@
       "all_visible": true
     },
     "accessibility_names": {
-      "checkboxes": [
-        {
-          "role": "checkbox",
-          "name": "Task control and journal Pause, resume, revise or stop running tasks, with an action journal"
-        },
-        {
-          "role": "checkbox",
-          "name": "Visual fallback (local OCR) Let Aivela locate text on custom-drawn windows with a local OCR capture. Screenshots stay in memory, sensitive fields are redacted, and clicks still ask for confirmation when needed."
-        },
-        {
-          "role": "checkbox",
-          "name": "Parallel resource scheduling (experimental) Hold the global desktop input lock only for physical input actions. The task queue stays serialized for now."
-        }
-      ],
+      "checkboxes": [],
       "textboxes": [
         {
           "role": "textbox",
@@ -485,7 +472,7 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "5597f0e",
+  "git_head": "c5619d4",
   "required_failures": [],
   "bugs_found": 0,
   "summary": {

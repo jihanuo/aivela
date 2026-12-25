@@ -3,8 +3,8 @@
   "date": "2026-12-24",
   "kind": "v3-ui-styles-desktop-e2e",
   "executable": "D:\\aivela\\clients\\target\\release\\aivela.exe",
-  "executable_sha256": "ec1b46db87ceee528609f4685fccdc82df44209f30692040552dda1a02b9cf11",
-  "executable_mtime": "2026-12-25T00:11:08",
+  "executable_sha256": "6543ac006ab8358c1591e73341c7c509d98d5e5184370255f1dd25afce8af148",
+  "executable_mtime": "2026-12-25T12:58:50",
   "python": "3.12.16",
   "command": "scripts/acceptance/v3_ui_styles_smoke.py",
   "research_references": "D:\\aivela\\docs\\v3\\runs\\v3-ui-styles-2026-12-24\\research-references.json",
@@ -102,8 +102,8 @@
             "ariaChecked": "false",
             "label": "Google Material",
             "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
-            "radius": "18px",
-            "bg": "rgba(255, 255, 255, 0.44)"
+            "radius": "12px",
+            "bg": "rgba(0, 0, 0, 0.016)"
           },
           {
             "option": "apple-glass",
@@ -111,10 +111,26 @@
             "ariaChecked": "true",
             "label": "Apple Glass",
             "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-            "radius": "18px",
-            "bg": "rgba(29, 106, 120, 0.11)"
+            "radius": "12px",
+            "bg": "color(srgb 0 0.533333 1 / 0.12)"
           }
         ]
+      }
+    },
+    {
+      "name": "apple_glass_uses_vendored_puppertino_components",
+      "status": "pass",
+      "required": true,
+      "details": {
+        "sysBlue": "#08f",
+        "bodyLight": true,
+        "saveClasses": "btn primary p-button p-button-primary p-button-large",
+        "saveHeight": "32px",
+        "saveRadius": "8px",
+        "sidebarRow": true,
+        "tabSelected": true,
+        "boxFill": "#00000004",
+        "boxClass": true
       }
     },
     {
@@ -147,23 +163,23 @@
       "details": {
         "apple": {
           "tokens": {
-            "panel": "rgba(255, 255, 255, .68)",
-            "accent": "#1d6a78",
-            "text": "#16272c",
-            "radiusCard": "22px",
-            "blur": "22px",
-            "stroke": "rgba(255, 255, 255, .78)",
-            "shadowSm": "0 6px 20px rgba(24, 52, 64, .10), 0 1px 2px rgba(24, 52, 64, .05)",
-            "canvas": "radial-gradient(1100px 620px at 8% -10%, rgb(215, 235, 240) 0%, rgba(0, 0, 0, 0) 56%), radial-gradient(900px 560px at 100% 0%, rgb(231, 225, 246) 0%, rgba(0, 0, 0, 0) 55%), radial-gradient(900px 640px at 50% 115%, rgb(213, 239, 231) 0%, rgba(0, 0, 0, 0) 60%), linear-gradient(160deg, rgb(238, 244, 246) 0%, rgb(242, 244, 248) 48%, rgb(237, 245, 242) 100%)|rgba(0, 0, 0, 0)"
+            "panel": "#fff",
+            "accent": "#08f",
+            "text": "#000000d9",
+            "radiusCard": "14px",
+            "blur": "30px",
+            "stroke": "transparent",
+            "shadowSm": "0 8px 15px #00000005",
+            "canvas": "none|rgb(255, 255, 255)"
           },
           "computed": {
-            "titlebarBg": "rgba(255, 255, 255, 0.4)",
-            "titlebarBackdrop": "blur(22px) saturate(1.7)",
+            "titlebarBg": "rgba(255, 255, 255, 0.85)",
+            "titlebarBackdrop": "saturate(1.8) blur(3px)",
             "titlebarRadius": "0px",
-            "activeCardRadius": "22px",
-            "activeCardBg": "rgba(255, 255, 255, 0.82)",
-            "activeTabRadius": "999px",
-            "activeTabBg": "rgba(255, 255, 255, 0.82)"
+            "activeCardRadius": "12px",
+            "activeCardBg": "color(srgb 0 0.533333 1 / 0.12)",
+            "activeTabRadius": "12.8px",
+            "activeTabBg": "rgba(0, 0, 0, 0.055)"
           }
         },
         "material": {
@@ -296,14 +312,14 @@
           "canvas": "none|rgb(16, 20, 20)"
         },
         "apple_dark": {
-          "panel": "rgba(26, 36, 46, .64)",
-          "accent": "#8fd3dd",
-          "text": "#eaf3f5",
-          "radiusCard": "22px",
-          "blur": "22px",
-          "stroke": "rgba(255, 255, 255, .18)",
-          "shadowSm": "0 8px 24px rgba(0, 0, 0, .34), 0 1px 3px rgba(0, 0, 0, .24)",
-          "canvas": "radial-gradient(1000px 600px at 0% -10%, rgb(23, 50, 61) 0%, rgba(0, 0, 0, 0) 58%), radial-gradient(900px 560px at 100% 0%, rgb(36, 40, 72) 0%, rgba(0, 0, 0, 0) 55%), radial-gradient(900px 640px at 50% 115%, rgb(18, 51, 47) 0%, rgba(0, 0, 0, 0) 60%), linear-gradient(160deg, rgb(11, 19, 24) 0%, rgb(13, 21, 32) 50%, rgb(11, 22, 24) 100%)|rgba(0, 0, 0, 0)"
+          "panel": "#000",
+          "accent": "#0091ff",
+          "text": "#ffffffd9",
+          "radiusCard": "14px",
+          "blur": "30px",
+          "stroke": "transparent",
+          "shadowSm": "0 8px 15px #0000000a",
+          "canvas": "none|rgb(0, 0, 0)"
         }
       }
     },
@@ -330,72 +346,72 @@
           "rootTheme": "light",
           "bar": {
             "shown": true,
-            "bg": "rgba(255, 255, 255, 0.72)",
-            "border": "rgba(255, 255, 255, 0.82) 0.8px",
-            "radius": "999px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(242, 242, 242, 0.55)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "24px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "task": {
             "shown": false,
-            "bg": "rgba(255, 255, 255, 0.72)",
-            "border": "rgba(255, 255, 255, 0.82) 0.8px",
-            "radius": "999px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(245, 245, 245, 0.72)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "14px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "panel": {
             "shown": false,
-            "bg": "rgba(255, 255, 255, 0.72)",
-            "border": "rgba(255, 255, 255, 0.82) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(245, 245, 245, 0.72)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "14px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "result": {
             "shown": false,
-            "bg": "rgba(255, 255, 255, 0.82)",
-            "border": "rgba(255, 255, 255, 0.82) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(245, 245, 245, 0.72)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "14px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "error": {
             "shown": false,
-            "bg": "rgba(255, 255, 255, 0.82)",
-            "border": "color(srgb 0.705882 0.32549 0.360784 / 0.38) 0.8px",
-            "radius": "24px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(245, 245, 245, 0.72)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "14px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "inputForm": {
             "shown": false,
-            "bg": "rgba(255, 255, 255, 0.72)",
-            "border": "rgba(255, 255, 255, 0.82) 0.8px",
-            "radius": "999px",
-            "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-            "backdrop": "blur(24px) saturate(1.8)",
-            "color": "rgb(22, 39, 44)"
+            "bg": "rgba(242, 242, 242, 0.55)",
+            "border": "rgba(0, 0, 0, 0) 0.8px",
+            "radius": "24px",
+            "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+            "backdrop": "saturate(1.8) blur(30px)",
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "icon": {
             "shown": false,
             "bg": "rgba(0, 0, 0, 0)",
-            "border": "rgb(22, 39, 44) 0px",
+            "border": "rgba(0, 0, 0, 0.85) 0px",
             "radius": "50%",
             "shadow": "none",
             "backdrop": "none",
-            "color": "rgb(22, 39, 44)"
+            "color": "rgba(0, 0, 0, 0.85)"
           },
           "tokens": {
-            "panel": "rgba(255, 255, 255, .72)",
-            "accent": "#1d6a78",
-            "blur": "24px",
-            "stroke": "rgba(255, 255, 255, .82)"
+            "panel": "#ffffff",
+            "accent": "#276D72",
+            "blur": "",
+            "stroke": ""
           }
         },
         "material_bar": {
@@ -473,12 +489,12 @@
         },
         "apple_result": {
           "shown": true,
-          "bg": "rgba(255, 255, 255, 0.82)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "material_result": {
           "shown": true,
@@ -510,12 +526,12 @@
       "details": {
         "apple": {
           "shown": true,
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "999px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(242, 242, 242, 0.55)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "24px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "material": {
           "shown": true,
@@ -605,10 +621,11 @@
         "apple": {
           "rootStyle": "apple-glass",
           "shown": true,
-          "sideBg": "linear-gradient(150deg, rgba(214, 236, 240, 0.78) 0%, rgba(228, 233, 246, 0.76) 55%, rgba(220, 240, 232, 0.78) 100%)|rgba(0, 0, 0, 0)",
-          "mainBg": "rgba(255, 255, 255, 0.38)",
-          "scenRadius": "22px",
-          "scenShadow": "rgba(255, 255, 255, 0.8) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.22) 0px 0px 0px 1px inset, rgba(29, 106, 120, 0.3)",
+          "sideBg": "none|rgb(230, 230, 230)",
+          "mainBg": "rgb(255, 255, 255)",
+          "scenRadius": "12px",
+          "scenBg": "color(srgb 0 0.533333 1 / 0.12)",
+          "scenShadow": "rgb(0, 136, 255) 0px 0px 0px 2px inset",
           "title": "Pick your most common scene",
           "ok": true
         },
@@ -618,6 +635,7 @@
           "sideBg": "none|rgb(244, 249, 248)",
           "mainBg": "rgb(250, 253, 252)",
           "scenRadius": "12px",
+          "scenBg": "rgb(204, 232, 231)",
           "scenShadow": "none",
           "title": "Pick your most common scene",
           "ok": true
@@ -707,8 +725,8 @@
           "ariaChecked": "false",
           "label": "Google Material",
           "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
-          "radius": "18px",
-          "bg": "rgba(255, 255, 255, 0.44)"
+          "radius": "12px",
+          "bg": "rgba(0, 0, 0, 0.016)"
         },
         {
           "option": "apple-glass",
@@ -716,28 +734,28 @@
           "ariaChecked": "true",
           "label": "Apple Glass",
           "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-          "radius": "18px",
-          "bg": "rgba(29, 106, 120, 0.11)"
+          "radius": "12px",
+          "bg": "color(srgb 0 0.533333 1 / 0.12)"
         }
       ],
       "tokens": {
-        "panel": "rgba(255, 255, 255, .68)",
-        "accent": "#1d6a78",
-        "text": "#16272c",
-        "radiusCard": "22px",
-        "blur": "22px",
-        "stroke": "rgba(255, 255, 255, .78)",
-        "shadowSm": "0 6px 20px rgba(24, 52, 64, .10), 0 1px 2px rgba(24, 52, 64, .05)",
-        "canvas": "radial-gradient(1100px 620px at 8% -10%, rgb(215, 235, 240) 0%, rgba(0, 0, 0, 0) 56%), radial-gradient(900px 560px at 100% 0%, rgb(231, 225, 246) 0%, rgba(0, 0, 0, 0) 55%), radial-gradient(900px 640px at 50% 115%, rgb(213, 239, 231) 0%, rgba(0, 0, 0, 0) 60%), linear-gradient(160deg, rgb(238, 244, 246) 0%, rgb(242, 244, 248) 48%, rgb(237, 245, 242) 100%)|rgba(0, 0, 0, 0)"
+        "panel": "#fff",
+        "accent": "#08f",
+        "text": "#000000d9",
+        "radiusCard": "14px",
+        "blur": "30px",
+        "stroke": "transparent",
+        "shadowSm": "0 8px 15px #00000005",
+        "canvas": "none|rgb(255, 255, 255)"
       },
       "computed": {
-        "titlebarBg": "rgba(255, 255, 255, 0.4)",
-        "titlebarBackdrop": "blur(22px) saturate(1.7)",
+        "titlebarBg": "rgba(255, 255, 255, 0.85)",
+        "titlebarBackdrop": "saturate(1.8) blur(3px)",
         "titlebarRadius": "0px",
-        "activeCardRadius": "22px",
-        "activeCardBg": "rgba(255, 255, 255, 0.82)",
-        "activeTabRadius": "999px",
-        "activeTabBg": "rgba(255, 255, 255, 0.82)"
+        "activeCardRadius": "12px",
+        "activeCardBg": "color(srgb 0 0.533333 1 / 0.12)",
+        "activeTabRadius": "12.8px",
+        "activeTabBg": "rgba(0, 0, 0, 0.055)"
       }
     },
     "after_click_apple_settings_json": {
@@ -745,6 +763,17 @@
       "omniparser_v3": false,
       "theme": "light",
       "language": "en"
+    },
+    "puppertino_components": {
+      "sysBlue": "#08f",
+      "bodyLight": true,
+      "saveClasses": "btn primary p-button p-button-primary p-button-large",
+      "saveHeight": "32px",
+      "saveRadius": "8px",
+      "sidebarRow": true,
+      "tabSelected": true,
+      "boxFill": "#00000004",
+      "boxClass": true
     },
     "after_return_material_en": {
       "rootStyle": "google-material",
@@ -944,8 +973,8 @@
             "ariaChecked": "false",
             "label": "Google Material",
             "desc": "Strict Material 3: flat tonal surfaces, no background gradients, clear type hierarchy and consistent shapes.",
-            "radius": "18px",
-            "bg": "rgba(38, 50, 62, 0.42)"
+            "radius": "12px",
+            "bg": "rgba(255, 255, 255, 0.016)"
           },
           {
             "option": "apple-glass",
@@ -953,28 +982,28 @@
             "ariaChecked": "true",
             "label": "Apple Glass",
             "desc": "Translucent layered surfaces, soft depth, rounded cards and subtle specular edges.",
-            "radius": "18px",
-            "bg": "rgba(143, 211, 221, 0.15)"
+            "radius": "12px",
+            "bg": "color(srgb 0 0.568627 1 / 0.12)"
           }
         ],
         "tokens": {
-          "panel": "rgba(26, 36, 46, .64)",
-          "accent": "#8fd3dd",
-          "text": "#eaf3f5",
-          "radiusCard": "22px",
-          "blur": "22px",
-          "stroke": "rgba(255, 255, 255, .18)",
-          "shadowSm": "0 8px 24px rgba(0, 0, 0, .34), 0 1px 3px rgba(0, 0, 0, .24)",
-          "canvas": "radial-gradient(1000px 600px at 0% -10%, rgb(23, 50, 61) 0%, rgba(0, 0, 0, 0) 58%), radial-gradient(900px 560px at 100% 0%, rgb(36, 40, 72) 0%, rgba(0, 0, 0, 0) 55%), radial-gradient(900px 640px at 50% 115%, rgb(18, 51, 47) 0%, rgba(0, 0, 0, 0) 60%), linear-gradient(160deg, rgb(11, 19, 24) 0%, rgb(13, 21, 32) 50%, rgb(11, 22, 24) 100%)|rgba(0, 0, 0, 0)"
+          "panel": "#000",
+          "accent": "#0091ff",
+          "text": "#ffffffd9",
+          "radiusCard": "14px",
+          "blur": "30px",
+          "stroke": "transparent",
+          "shadowSm": "0 8px 15px #0000000a",
+          "canvas": "none|rgb(0, 0, 0)"
         },
         "computed": {
-          "titlebarBg": "rgba(18, 26, 36, 0.46)",
-          "titlebarBackdrop": "blur(22px) saturate(1.7)",
+          "titlebarBg": "rgba(31, 31, 31, 0.55)",
+          "titlebarBackdrop": "saturate(1.8) blur(3px)",
           "titlebarRadius": "0px",
-          "activeCardRadius": "22px",
-          "activeCardBg": "rgba(44, 64, 78, 0.72)",
-          "activeTabRadius": "999px",
-          "activeTabBg": "rgba(44, 64, 78, 0.72)"
+          "activeCardRadius": "12px",
+          "activeCardBg": "color(srgb 0 0.568627 1 / 0.12)",
+          "activeTabRadius": "12.8px",
+          "activeTabBg": "rgba(255, 255, 255, 0.055)"
         }
       }
     },
@@ -984,72 +1013,72 @@
         "rootTheme": "light",
         "bar": {
           "shown": false,
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "999px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(242, 242, 242, 0.55)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "24px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "task": {
           "shown": false,
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "999px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "panel": {
           "shown": false,
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "result": {
           "shown": false,
-          "bg": "rgba(255, 255, 255, 0.82)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "error": {
           "shown": false,
-          "bg": "rgba(255, 255, 255, 0.82)",
-          "border": "color(srgb 0.705882 0.32549 0.360784 / 0.38) 0.8px",
-          "radius": "24px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.22) 0px 24px 62px 0px, rgba(18, 44, 56, 0.1",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(245, 245, 245, 0.72)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "14px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "inputForm": {
           "shown": true,
-          "bg": "rgba(255, 255, 255, 0.72)",
-          "border": "rgba(255, 255, 255, 0.82) 0.8px",
-          "radius": "999px",
-          "shadow": "rgba(255, 255, 255, 0.85) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.24) 0px 0px 0px 1px inset, rgba(18, 44, 56, 0.2) 0px 14px 36px 0px, rgba(18, 44, 56, 0.08",
-          "backdrop": "blur(24px) saturate(1.8)",
-          "color": "rgb(22, 39, 44)"
+          "bg": "rgba(242, 242, 242, 0.55)",
+          "border": "rgba(0, 0, 0, 0) 0.8px",
+          "radius": "24px",
+          "shadow": "rgba(0, 0, 0, 0.12) 0px 0px 0px 0.5px, rgba(0, 0, 0, 0.22) -1px 0px 0px -0.25px, rgba(0, 0, 0, 0.22) 1px 0px 0px -0.25px, rgba(255, 255, 255, 0.7) 0px 1px 0px 0",
+          "backdrop": "saturate(1.8) blur(30px)",
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "icon": {
           "shown": false,
           "bg": "rgba(0, 0, 0, 0)",
-          "border": "rgb(22, 39, 44) 0px",
+          "border": "rgba(0, 0, 0, 0.85) 0px",
           "radius": "50%",
           "shadow": "none",
           "backdrop": "none",
-          "color": "rgb(22, 39, 44)"
+          "color": "rgba(0, 0, 0, 0.85)"
         },
         "tokens": {
-          "panel": "rgba(255, 255, 255, .72)",
-          "accent": "#1d6a78",
-          "blur": "24px",
-          "stroke": "rgba(255, 255, 255, .82)"
+          "panel": "#ffffff",
+          "accent": "#276D72",
+          "blur": "",
+          "stroke": ""
         }
       },
       "material": {
@@ -1204,10 +1233,11 @@
       "apple": {
         "rootStyle": "apple-glass",
         "shown": true,
-        "sideBg": "linear-gradient(150deg, rgba(214, 236, 240, 0.78) 0%, rgba(228, 233, 246, 0.76) 55%, rgba(220, 240, 232, 0.78) 100%)|rgba(0, 0, 0, 0)",
-        "mainBg": "rgba(255, 255, 255, 0.38)",
-        "scenRadius": "22px",
-        "scenShadow": "rgba(255, 255, 255, 0.8) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.22) 0px 0px 0px 1px inset, rgba(29, 106, 120, 0.3)",
+        "sideBg": "none|rgb(230, 230, 230)",
+        "mainBg": "rgb(255, 255, 255)",
+        "scenRadius": "12px",
+        "scenBg": "color(srgb 0 0.533333 1 / 0.12)",
+        "scenShadow": "rgb(0, 136, 255) 0px 0px 0px 2px inset",
         "title": "Pick your most common scene",
         "ok": true
       },
@@ -1217,6 +1247,7 @@
         "sideBg": "none|rgb(244, 249, 248)",
         "mainBg": "rgb(250, 253, 252)",
         "scenRadius": "12px",
+        "scenBg": "rgb(204, 232, 231)",
         "scenShadow": "none",
         "title": "Pick your most common scene",
         "ok": true
@@ -1241,13 +1272,13 @@
     "backend": "native",
     "network_paid_calls": "none"
   },
-  "git_head": "5597f0e",
+  "git_head": "c5619d4",
   "required_failures": [],
   "bugs_found": 0,
   "summary": {
     "status": "pass",
-    "required_checks": 20,
-    "required_passed": 20,
+    "required_checks": 21,
+    "required_passed": 21,
     "optional_checks": 2,
     "optional_passed": 1,
     "screenshots": 20,

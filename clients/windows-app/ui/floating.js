@@ -180,6 +180,11 @@
       dark = want === 'dark' || (want !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     } catch (e) { dark = want === 'dark'; }
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if (document.body) {
+      document.body.classList.toggle('p-dark-mode', dark);
+      document.body.classList.toggle('p-light-mode', !dark);
+      document.body.setAttribute('data-p-theme', dark ? 'darkmode' : 'lightmode');
+    }
     var material = str(snap.material).toLowerCase();
     if (!['acrylic', 'mica', 'tint', 'solid'].includes(material)) material = 'tint';
     document.documentElement.setAttribute('data-material', material);
@@ -381,12 +386,12 @@
     var apps = Array.isArray(snap.apps) ? snap.apps : [];
     var currentApp = str(snap.private_app);
     var title = document.createElement('div');
-    title.className = 'sp-title';
+    title.className = 'sp-title p-menu__header';
     title.textContent = tf('app');
     pop.appendChild(title);
     var full = document.createElement('button');
     full.type = 'button';
-    full.className = 'sp-item' + (currentApp === '' ? ' on' : '');
+    full.className = 'sp-item p-menu__item' + (currentApp === '' ? ' on is-selected' : '');
     full.textContent = tf('fullScreen');
     full.addEventListener('click', function () {
       send({ cmd: 'set_private', app: '' });
@@ -398,7 +403,7 @@
       if (!exe) return;
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'sp-item' + (currentApp.toLowerCase() === exe.toLowerCase() ? ' on' : '');
+      b.className = 'sp-item p-menu__item' + (currentApp.toLowerCase() === exe.toLowerCase() ? ' on is-selected' : '');
       b.textContent = exe;
       if (ttl && ttl.toLowerCase() !== exe.toLowerCase()) {
         var small = document.createElement('small');
@@ -413,15 +418,15 @@
     });
     if (!apps.length) {
       var none = document.createElement('div');
-      none.className = 'sp-title';
+      none.className = 'sp-title p-menu__header';
       none.textContent = tf('selectApp');
       pop.appendChild(none);
     }
     var sep = document.createElement('div');
-    sep.className = 'sp-sep';
+    sep.className = 'sp-sep p-menu__separator';
     pop.appendChild(sep);
     var mt = document.createElement('div');
-    mt.className = 'sp-title';
+    mt.className = 'sp-title p-menu__header';
     mt.textContent = tf('modeTitle');
     pop.appendChild(mt);
     var currentMode = str(snap.mode) || 'dry-run';
@@ -429,7 +434,7 @@
       var enabled = m !== 'drive' || snap.drive_consent === true;
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'sp-item' + (currentMode === m ? ' on' : '');
+      b.className = 'sp-item p-menu__item' + (currentMode === m ? ' on is-selected' : '');
       b.disabled = !enabled;
       if (!enabled) b.title = tf('driveLocked');
       b.textContent = modeLabel(m);

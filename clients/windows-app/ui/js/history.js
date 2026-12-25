@@ -28,10 +28,10 @@ function renderHistoryV2(mount) {
     const subBits = [stateLabel(cls)];
     if (run && run.app) subBits.push(run.app);
     else if (notes.length) subBits.push(`${notes.length} note${notes.length === 1 ? '' : 's'}`);
-    return `<button class="hist-item${String(task.id) === String(historySelectedId) ? ' on' : ''}" type="button" data-hist-id="${esc(task.id)}">
+    return `<button class="hist-item p-box${String(task.id) === String(historySelectedId) ? ' on' : ''}" type="button" data-hist-id="${esc(task.id)}">
       <b>${esc(task.title || t('common.task'))}</b><small>${esc(subBits.join(' · '))}</small></button>`;
   }).join('');
-  h += `<div class="hist-wrap"><div class="hist-list" id="histList">${listHtml}</div><div class="hist-detail" id="histDetail"></div></div>`;
+  h += `<div class="hist-wrap"><div class="hist-list" id="histList">${listHtml}</div><div class="hist-detail p-box" id="histDetail"></div></div>`;
   mount.innerHTML = h;
   mount.querySelectorAll('.hist-item').forEach((b) => {
     b.addEventListener('click', () => {
@@ -76,7 +76,7 @@ function renderHistoryDetail() {
     ${duration ? `<span class="chip">${esc(t('history.duration', { v: duration }))}</span>` : ''}
   </div>`;
   // Steps
-  h += `<div class="receipt"><div class="t">${esc(t('history.steps'))}</div><ul>`;
+  h += `<div class="receipt p-box"><div class="t">${esc(t('history.steps'))}</div><ul>`;
   if (steps.length) {
     steps.slice(-20).forEach((s) => {
       const st = String(s.status || '').toLowerCase();
@@ -103,7 +103,7 @@ function renderHistoryDetail() {
   const verified = task.verified_count != null ? task.verified_count : null;
   const total = task.total != null ? task.total : null;
   if (summary || verified != null || steps.length) {
-    h += `<div class="receipt"><div class="t">${esc(t('history.result'))}</div><ul>`;
+    h += `<div class="receipt p-box"><div class="t">${esc(t('history.result'))}</div><ul>`;
     if (summary) h += `<li><span class="ok">✓</span><span>${esc(summary)}</span></li>`;
     if (verified != null || total != null) {
       const vtxt = total != null
@@ -115,9 +115,9 @@ function renderHistoryDetail() {
     h += `<li><span class="ok">✓</span><span>${esc(t('history.localChecks'))}</span></li></ul></div>`;
   }
   h += `<div class="hist-actions">
-    <button class="btn primary small" id="histAgain" type="button">${esc(t('history.useAgain'))}</button>
-    <button class="btn ghost small" id="histCopy" type="button">${esc(historyCopied ? t('history.copied') : t('history.copyResult'))}</button>
-    <button class="btn ghost small" id="histClose" type="button">${esc(t('set.back'))}</button>
+    <button class="btn primary small p-button p-button-primary" id="histAgain" type="button">${esc(t('history.useAgain'))}</button>
+    <button class="btn ghost small p-button p-button-default" id="histCopy" type="button">${esc(historyCopied ? t('history.copied') : t('history.copyResult'))}</button>
+    <button class="btn ghost small p-button p-button-default" id="histClose" type="button">${esc(t('set.back'))}</button>
   </div>`;
   el.innerHTML = h;
   $('histAgain').addEventListener('click', () => sendIpc({ cmd: 'prefill_input', text: title }));

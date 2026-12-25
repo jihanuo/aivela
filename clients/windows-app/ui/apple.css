@@ -1,0 +1,535 @@
+/* ============================================================================
+   Apple Glass style — built directly on Puppertino 2.0.0 (MIT)
+   (ui/vendor/puppertino/puppertino-desktop.scoped.css).
+
+   Puppertino supplies the macOS 27 / iOS 27 design system: system accents,
+   text hierarchy, fill levels, materials, Liquid Glass surfaces, buttons,
+   fields, selects, switches, sidebars, menus, typography and shadows. This
+   sheet does not redraw those components; it only:
+     * maps Aivela's legacy token names onto Puppertino tokens,
+     * sets Aivela's concrete layout sizes (window/sidebar/pill/card widths),
+     * wires Aivela's element classes to the Puppertino classes used in the
+       HTML/JS markup.
+   Everything here is scoped to html[data-ui-style="apple-glass"]; the default
+   Google Material 3 style is untouched.
+   ============================================================================ */
+
+html[data-ui-style="apple-glass"] {
+  /* Windows system fonts keep Chinese/Latin readable; all other Puppertino
+     type metrics come from the library. */
+  --p-font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --p-font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --p-sidebar-font: var(--p-font);
+  --p-window-font: var(--p-font);
+  --p-menu-font: var(--p-font);
+  --p-toolbar-font: var(--p-font);
+  background: var(--p-bg-primary, #fff);
+}
+
+html[data-ui-style="apple-glass"] body {
+  /* Aivela's legacy variables resolve to Puppertino's semantic tokens. The
+     tokens flip with the library's .p-dark-mode / .p-light-mode class on
+     <body>, so light and dark follow the library automatically. */
+  --bg: var(--p-bg-primary);
+  --panel: var(--p-bg-primary);
+  --panel-2: var(--p-bg-secondary);
+  --panel-glass: var(--p-glass-md);
+  --border: var(--p-separator);
+  --border-strong: var(--p-separator-opaque);
+  --text: var(--p-text-primary);
+  --text-2: color-mix(in srgb, var(--p-text-primary) 78%, transparent);
+  --muted: var(--p-text-secondary);
+  --dim: var(--p-text-tertiary);
+  --accent: var(--p-control-accent);
+  --accent-2: var(--p-sys-teal);
+  --accent-soft: color-mix(in srgb, var(--p-control-accent) 12%, transparent);
+  --accent-soft-2: color-mix(in srgb, var(--p-control-accent) 18%, transparent);
+  --grad: var(--p-control-accent);
+  --grad-soft: var(--p-bg-secondary);
+  --green: var(--p-sys-green);
+  --red: var(--p-sys-red);
+  --amber: var(--p-sys-orange);
+  --ring: var(--p-focus-ring-color);
+  --shadow: var(--p-shadow-alert);
+  --shadow-sm: var(--p-shadow-glass-control);
+  --shadow-pill: var(--p-shadow-alert);
+
+  --ui-canvas: var(--p-bg-primary);
+  --ui-blur: var(--p-material-blur);
+  --ui-blur-strong: var(--p-material-blur);
+  --ui-sat: var(--p-material-saturate);
+  --ui-radius-card: 14px; /* Puppertino .p-glass-md card radius */
+  --ui-radius-control: 6px;
+  --ui-radius-sm: 6px;
+  --ui-stroke: transparent;
+  --ui-stroke-inner: none;
+  --ui-elev-1: var(--p-shadow-glass-control);
+  --ui-elev-2: var(--p-shadow-alert);
+  --ui-elev-3: var(--p-shadow-overlay);
+  --ui-on-accent: #fff;
+  --ui-input-bg: var(--p-field-bg);
+  --ui-chip-bg: var(--p-fill-tertiary);
+  --ui-hover-bg: var(--p-fill-tertiary);
+  --ui-active-bg: color-mix(in srgb, var(--p-control-accent) 14%, transparent);
+  --ui-scrim: rgba(0, 0, 0, .22);
+  --ui-nav-bg: var(--p-sidebar-material);
+  --ui-bar-bg: var(--p-material-chrome);
+
+  --ui-fl-blur: var(--p-material-blur);
+  --ui-fl-stroke: transparent;
+  --ui-fl-spec: none;
+  --ui-fl-radius-card: 14px;
+  --ui-fl-on-accent: #fff;
+  --ui-fl-card-strong: var(--p-glass-md);
+  --ui-fl-hover: var(--p-fill-tertiary);
+  --ui-fl-chip: var(--p-fill-tertiary);
+  --ui-fl-elev-1: var(--p-shadow-glass-control);
+  --ui-fl-elev-2: var(--p-shadow-alert);
+
+  font-family: var(--p-font);
+  color: var(--p-text-primary);
+}
+
+/* Puppertino's .p-type sets the iOS 17px paragraph scale; the desktop window
+   keeps Aivela's compact 13px density while using the library font/colour. */
+html[data-ui-style="apple-glass"] body.p-type {
+  font-family: var(--p-font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--p-text-primary);
+  background: var(--p-bg-primary);
+}
+html[data-ui-style="apple-glass"] body.p-dark-mode { color-scheme: dark; }
+html[data-ui-style="apple-glass"] body.p-light-mode { color-scheme: light; }
+
+/* ---------------------------------------------------------------------------
+   Main window: material chrome titlebar, flat menu-material sidebar, white
+   content pane — the Puppertino macOS window anatomy.
+   --------------------------------------------------------------------------- */
+html[data-ui-style="apple-glass"] #app { background: var(--p-bg-primary); }
+
+html[data-ui-style="apple-glass"] #titlebar {
+  height: 46px;
+  padding: 0 14px 0 12px;
+  gap: 10px;
+  background: var(--p-material-chrome);
+  border-bottom: 0;
+  box-shadow: inset 0 calc(var(--p-material-chrome-separator-width) * -1) 0 var(--p-material-chrome-separator);
+  backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-chrome-blur));
+  -webkit-backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-chrome-blur));
+  color: var(--p-window-title);
+}
+html[data-ui-style="apple-glass"] .tb-brand { gap: 8px; }
+html[data-ui-style="apple-glass"] .tb-brand .brand-mark { width: 22px; height: 22px; border-radius: 6px; }
+html[data-ui-style="apple-glass"] .brand-name { font-size: 13px; font-weight: 700; letter-spacing: 0; color: var(--p-window-title); }
+html[data-ui-style="apple-glass"] .brand-sub { font-size: 11px; font-weight: 510; color: var(--p-window-title-dim); }
+html[data-ui-style="apple-glass"] .status-mini { font-size: 11px; font-weight: 510; color: var(--p-window-title-dim); }
+html[data-ui-style="apple-glass"] .p-traffic-lights { margin-right: 4px; }
+
+/* Setup / onboarding */
+html[data-ui-style="apple-glass"] .setup { background: var(--p-bg-primary); }
+html[data-ui-style="apple-glass"] .setup-side {
+  width: 280px;
+  padding: 26px 22px 20px;
+  border-right: 0;
+  background: var(--p-sidebar-material);
+  color: var(--p-sidebar-text);
+  font-family: var(--p-sidebar-font);
+}
+html[data-ui-style="apple-glass"] .setup-side::before,
+html[data-ui-style="apple-glass"] .setup-side::after { content: none; display: none; }
+html[data-ui-style="apple-glass"] .setup-side h1 {
+  margin: 36px 0 10px;
+  color: var(--p-sidebar-text);
+  font-family: var(--p-font-display);
+  font-weight: 700;
+}
+html[data-ui-style="apple-glass"] .setup-side > p { color: var(--p-sidebar-text-dim); font-size: 12.5px; line-height: 1.55; }
+html[data-ui-style="apple-glass"] .setup-point {
+  background: color-mix(in srgb, var(--p-bg-primary) 66%, transparent);
+  border: 1px solid var(--p-separator);
+  border-radius: 10px;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--p-sidebar-text);
+}
+html[data-ui-style="apple-glass"] .setup-point svg { color: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .setup-main { background: var(--p-bg-primary); }
+html[data-ui-style="apple-glass"] .setup-main .lead,
+html[data-ui-style="apple-glass"] .m-content .lead { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .dots { color: var(--p-text-secondary); font-weight: 510; }
+html[data-ui-style="apple-glass"] .dots .d { background: var(--p-fill-primary); }
+html[data-ui-style="apple-glass"] .dots .d.on { background: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .muted { color: var(--p-text-secondary); }
+
+/* Shared cards: Puppertino .p-box in the markup; selection uses the library
+   control accent. */
+html[data-ui-style="apple-glass"] .choice-card,
+html[data-ui-style="apple-glass"] .scenario,
+html[data-ui-style="apple-glass"] .mode-card,
+html[data-ui-style="apple-glass"] .style-card,
+html[data-ui-style="apple-glass"] .hist-item,
+html[data-ui-style="apple-glass"] .setup-note,
+html[data-ui-style="apple-glass"] .consentbox,
+html[data-ui-style="apple-glass"] .hint-box,
+html[data-ui-style="apple-glass"] .hist-detail,
+html[data-ui-style="apple-glass"] .receipt {
+  border: 1px solid transparent;
+  background: var(--p-box-fill);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--p-box-ring);
+  color: var(--p-text-primary);
+  transition: background-color .14s ease, box-shadow .14s ease, border-color .14s ease;
+}
+html[data-ui-style="apple-glass"] .choice-card:hover,
+html[data-ui-style="apple-glass"] .scenario:hover,
+html[data-ui-style="apple-glass"] .mode-card:hover:not(:disabled),
+html[data-ui-style="apple-glass"] .style-card:hover,
+html[data-ui-style="apple-glass"] .hist-item:hover {
+  background: var(--p-fill-tertiary);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--p-box-ring);
+}
+html[data-ui-style="apple-glass"] .choice-card.on,
+html[data-ui-style="apple-glass"] .scenario.on,
+html[data-ui-style="apple-glass"] .mode-card.on,
+html[data-ui-style="apple-glass"] .style-card.on,
+html[data-ui-style="apple-glass"] .hist-item.on {
+  background: color-mix(in srgb, var(--p-control-accent) 12%, transparent);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--p-control-accent);
+}
+html[data-ui-style="apple-glass"] .style-card { transform: none; }
+html[data-ui-style="apple-glass"] .style-card:hover { transform: none; }
+html[data-ui-style="apple-glass"] .style-card.on .style-check {
+  background: var(--p-control-accent);
+  border-color: var(--p-control-accent);
+  color: #fff;
+}
+html[data-ui-style="apple-glass"] .style-card b,
+html[data-ui-style="apple-glass"] .choice-card b,
+html[data-ui-style="apple-glass"] .mode-card b,
+html[data-ui-style="apple-glass"] .scenario b,
+html[data-ui-style="apple-glass"] .hist-item b { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .style-card small,
+html[data-ui-style="apple-glass"] .choice-card small,
+html[data-ui-style="apple-glass"] .mode-card small,
+html[data-ui-style="apple-glass"] .scenario small,
+html[data-ui-style="apple-glass"] .hist-item small { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .style-preview.glass {
+  background: var(--p-bg-secondary);
+  border-radius: 8px;
+}
+html[data-ui-style="apple-glass"] .style-preview.glass .gp {
+  background: var(--p-glass-md);
+  border-radius: 8px;
+  box-shadow: var(--p-shadow-glass-control), inset 0 0 0 1px var(--p-separator);
+}
+html[data-ui-style="apple-glass"] .style-preview.glass .gp i { background: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .style-preview.glass .gp2 {
+  background: color-mix(in srgb, var(--p-control-accent) 12%, transparent);
+  border-color: transparent;
+}
+html[data-ui-style="apple-glass"] .style-preview.material {
+  background: linear-gradient(180deg, #f2faf7, #e6f3ee);
+}
+
+/* Puppertino buttons already style .p-button in markup; drop the old base
+   shadows too so the library's own hierarchy reads cleanly. */
+html[data-ui-style="apple-glass"] .btn,
+html[data-ui-style="apple-glass"] .btn.primary,
+html[data-ui-style="apple-glass"] .btn.ghost,
+html[data-ui-style="apple-glass"] .btn.danger {
+  border: 0;
+  border-radius: var(--p-button-radius, 6px);
+  box-shadow: none;
+  font-family: var(--p-font);
+  transition: color .12s ease-out, background-color .12s ease-out;
+}
+html[data-ui-style="apple-glass"] .btn:focus-visible { outline: none; }
+html[data-ui-style="apple-glass"] .p-button:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+html[data-ui-style="apple-glass"] .linkbtn { color: var(--p-control-accent); font-weight: 510; }
+html[data-ui-style="apple-glass"] .savedTag {
+  background: color-mix(in srgb, var(--p-control-accent) 14%, transparent);
+  color: var(--p-control-accent);
+  border-radius: 4px;
+}
+html[data-ui-style="apple-glass"] .err { color: var(--p-sys-red); }
+html[data-ui-style="apple-glass"] .field > label,
+html[data-ui-style="apple-glass"] label.fld { color: var(--p-text-secondary); font-weight: 590; }
+html[data-ui-style="apple-glass"] .hint { color: var(--p-text-secondary); }
+
+/* Inputs, selects, switches, checkbox, segmented controls come from the
+   Puppertino classes in the markup; keep only width/layout glue. */
+html[data-ui-style="apple-glass"] .setting-field { min-width: 0; }
+html[data-ui-style="apple-glass"] .p-select { flex: none; }
+html[data-ui-style="apple-glass"] .p-select > select { font-family: var(--p-font); }
+html[data-ui-style="apple-glass"] .setting-row .p-select > select { height: 28px; border-radius: 7px; }
+html[data-ui-style="apple-glass"] .check { align-items: center; gap: 8px; color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .check.p-checkbox { display: inline-flex; }
+
+/* Switch row layout (Puppertino .p-switch is the control). */
+html[data-ui-style="apple-glass"] .switch-row { gap: 14px; cursor: default; }
+html[data-ui-style="apple-glass"] .switch-copy { flex: 1; min-width: 0; }
+html[data-ui-style="apple-glass"] .switch-row b { color: var(--p-text-primary); font-weight: 590; }
+html[data-ui-style="apple-glass"] .switch-row small { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .p-switch { flex: none; }
+
+/* Sidebar navigation (Puppertino .p-sidebar + .p-sidebar-row). */
+html[data-ui-style="apple-glass"] .m-nav {
+  border-right: 0;
+  background: var(--p-sidebar-material);
+  color: var(--p-sidebar-text);
+  font-family: var(--p-sidebar-font);
+}
+html[data-ui-style="apple-glass"] .m-tab {
+  width: 100%;
+  text-align: left;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--p-sidebar-text);
+  font-weight: 510;
+}
+html[data-ui-style="apple-glass"] .m-tab:hover { background: var(--p-sidebar-hover); color: var(--p-sidebar-text); }
+html[data-ui-style="apple-glass"] .m-tab.active {
+  background: var(--p-sidebar-selected);
+  color: var(--p-sidebar-text);
+  box-shadow: none;
+}
+html[data-ui-style="apple-glass"] .m-tab svg { width: 15px; height: 15px; color: var(--p-sidebar-icon); }
+html[data-ui-style="apple-glass"] .m-note { color: var(--p-sidebar-text-dim); }
+
+html[data-ui-style="apple-glass"] .m-content { background: var(--p-bg-primary); }
+html[data-ui-style="apple-glass"] .m-content h2 { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .m-content.p-window-content { padding: 18px 24px 24px; overflow-x: hidden; overflow-y: auto; }
+html[data-ui-style="apple-glass"] .sec-label {
+  color: var(--p-text-secondary);
+  font-size: 11px;
+  font-weight: 590;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[data-ui-style="apple-glass"] .setting-row { border-bottom: 1px solid var(--p-separator); }
+html[data-ui-style="apple-glass"] .setting-row b { color: var(--p-text-primary); font-weight: 510; }
+html[data-ui-style="apple-glass"] .setting-row small { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .chip {
+  background: var(--p-fill-tertiary);
+  border: 0;
+  border-radius: 5px;
+  color: var(--p-text-secondary);
+  font-weight: 510;
+}
+html[data-ui-style="apple-glass"] .chip.mode { background: color-mix(in srgb, var(--p-control-accent) 13%, transparent); color: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .save-foot {
+  margin: 20px -24px -24px;
+  padding: 11px 24px;
+  background: var(--p-bg-secondary);
+  border-top: 1px solid var(--p-separator);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-ui-style="apple-glass"] .save-foot .grow { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .save-foot .saved-ok { color: var(--p-sys-green); }
+
+/* History */
+html[data-ui-style="apple-glass"] .hist-detail h3 { color: var(--p-text-primary); font-weight: 590; }
+html[data-ui-style="apple-glass"] .receipt .t { color: var(--p-text-primary); font-weight: 590; }
+html[data-ui-style="apple-glass"] .receipt li { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .receipt li .ok { color: var(--p-sys-green); }
+html[data-ui-style="apple-glass"] .receipt li .run { color: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .empty-page .big { background: var(--p-fill-tertiary); color: var(--p-control-accent); border-radius: 16px; }
+html[data-ui-style="apple-glass"] .empty-page h3 { color: var(--p-text-primary); }
+
+/* Dialogs / toast: Puppertino glass sheet + material chrome. */
+html[data-ui-style="apple-glass"] .modal {
+  background: rgba(0, 0, 0, .22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-ui-style="apple-glass"] .dialog {
+  border: 0;
+  padding: 20px;
+  color: var(--p-text-primary);
+  background: var(--p-glass-md);
+  border-radius: 14px;
+  box-shadow: var(--p-glass-edge), var(--p-shadow-alert);
+  backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+  -webkit-backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+}
+html[data-ui-style="apple-glass"] .dialog h3 { color: var(--p-text-primary); font-family: var(--p-font-display); font-weight: 590; }
+html[data-ui-style="apple-glass"] .dialog-text { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .dialog-note { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .card-icon { background: color-mix(in srgb, var(--p-control-accent) 14%, transparent); color: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .card-icon.warn { background: color-mix(in srgb, var(--p-sys-red) 14%, transparent); color: var(--p-sys-red); }
+html[data-ui-style="apple-glass"] .recipients li { background: var(--p-fill-tertiary); border: 0; border-radius: 8px; color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .m-toast {
+  border: 0;
+  border-radius: 999px;
+  color: var(--p-text-primary);
+  background: var(--p-material-thick);
+  box-shadow: var(--p-glass-edge), var(--p-shadow-alert);
+  backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+  -webkit-backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+}
+
+/* Live dock: quiet boxes + library separators/labels. */
+html[data-ui-style="apple-glass"] .live-block {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--p-glass-edge);
+}
+html[data-ui-style="apple-glass"] .live-title { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .live-meta { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .live-role,
+html[data-ui-style="apple-glass"] .live-ev-status {
+  background: color-mix(in srgb, var(--p-control-accent) 14%, transparent);
+  color: var(--p-control-accent);
+  border-radius: 5px;
+}
+html[data-ui-style="apple-glass"] .live-event { background: var(--p-fill-tertiary); border-radius: 8px; }
+
+/* ---------------------------------------------------------------------------
+   Floating shell (floating.css + glass.css). Puppertino .p-glass-sm / .p-glass-md
+   provide the Liquid Glass material, edge, blur and shadows; this section only
+   handles size/states and maps legacy classes to library tokens.
+   --------------------------------------------------------------------------- */
+html[data-ui-style="apple-glass"] .pill,
+html[data-ui-style="apple-glass"] .card,
+html[data-ui-style="apple-glass"] .subtitle-strip {
+  border: 1px solid transparent;
+  color: var(--p-text-primary);
+}
+html[data-ui-style="apple-glass"] .pill-bar,
+html[data-ui-style="apple-glass"] .pill-input {
+  border-color: transparent;
+  box-shadow: var(--p-glass-edge), var(--p-shadow-glass-control);
+}
+html[data-ui-style="apple-glass"] .pill-bar:hover,
+html[data-ui-style="apple-glass"] .pill-input:focus-within {
+  box-shadow: var(--p-glass-edge), var(--p-focus-ring);
+}
+html[data-ui-style="apple-glass"] .pill-bar.listening,
+html[data-ui-style="apple-glass"] .pill-input.listening {
+  border-color: var(--p-control-accent);
+  box-shadow: var(--p-glass-edge), var(--p-shadow-alert);
+}
+html[data-ui-style="apple-glass"] .pill-bar .bar-text { color: var(--p-text-secondary); font-family: var(--p-font); }
+html[data-ui-style="apple-glass"] .pill-input .q-input { color: var(--p-text-primary); font-family: var(--p-font); font-size: 13px; }
+html[data-ui-style="apple-glass"] .pill-input .q-input::placeholder { color: var(--p-text-tertiary); }
+html[data-ui-style="apple-glass"] .card,
+html[data-ui-style="apple-glass"] .subtitle-strip {
+  background: var(--p-glass-md);
+  box-shadow: var(--p-glass-edge), var(--p-shadow-alert);
+  backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+  -webkit-backdrop-filter: saturate(var(--p-material-saturate)) blur(var(--p-material-blur));
+}
+html[data-ui-style="apple-glass"] .card.result,
+html[data-ui-style="apple-glass"] .card.result.err {
+  background: var(--p-glass-md);
+  border-color: transparent;
+}
+html[data-ui-style="apple-glass"] .card-foot {
+  background: transparent;
+  border-top: 1px solid var(--p-separator);
+}
+html[data-ui-style="apple-glass"] .card-title { color: var(--p-text-primary); font-weight: 700; letter-spacing: 0; }
+html[data-ui-style="apple-glass"] .eyebrow { color: var(--p-text-secondary); font-weight: 590; letter-spacing: 0; text-transform: none; }
+html[data-ui-style="apple-glass"] .task-title { color: var(--p-text-primary); font-weight: 590; letter-spacing: 0; }
+html[data-ui-style="apple-glass"] .task-sub { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .status-chip,
+html[data-ui-style="apple-glass"] .subtitle-role {
+  background: var(--p-fill-tertiary);
+  border: 0;
+  border-radius: 5px;
+  color: var(--p-text-primary);
+  font-weight: 510;
+  box-shadow: none;
+}
+html[data-ui-style="apple-glass"] .status-chip.barge {
+  background: color-mix(in srgb, var(--p-sys-orange) 18%, transparent);
+  color: var(--p-sys-orange);
+}
+html[data-ui-style="apple-glass"] .subtitle-text { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .subtitle-line.partial .subtitle-text { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .tstep .txt { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .tstep .txt small { color: var(--p-text-tertiary); }
+html[data-ui-style="apple-glass"] .timeline,
+html[data-ui-style="apple-glass"] .evidence { border-top-color: var(--p-separator); border-top-style: solid; }
+html[data-ui-style="apple-glass"] .eyebrow,
+html[data-ui-style="apple-glass"] .phase { border-radius: 5px; }
+html[data-ui-style="apple-glass"] .phase { background: var(--p-fill-tertiary); color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .phase.done { background: color-mix(in srgb, var(--p-sys-green) 16%, transparent); color: var(--p-sys-green); }
+html[data-ui-style="apple-glass"] .phase.err { background: color-mix(in srgb, var(--p-sys-red) 16%, transparent); color: var(--p-sys-red); }
+html[data-ui-style="apple-glass"] .phase.warn { background: color-mix(in srgb, var(--p-sys-orange) 16%, transparent); color: var(--p-sys-orange); }
+
+/* Icon / round / send buttons already carry .p-button classes; keep their
+   circular geometry and library accent colours. */
+html[data-ui-style="apple-glass"] .round-btn { color: var(--p-text-secondary); }
+html[data-ui-style="apple-glass"] .round-btn:hover { background: var(--p-fill-tertiary); color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .round-btn.stop:hover { background: color-mix(in srgb, var(--p-sys-red) 14%, transparent); color: var(--p-sys-red); }
+html[data-ui-style="apple-glass"] .round-btn.live[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--p-control-accent) 16%, transparent);
+  color: var(--p-control-accent);
+}
+html[data-ui-style="apple-glass"] .send-btn { box-shadow: none; }
+html[data-ui-style="apple-glass"] .send-btn svg { width: 13px; height: 13px; }
+html[data-ui-style="apple-glass"] .send-btn:disabled { opacity: .4; }
+html[data-ui-style="apple-glass"] .capture-chip {
+  background: color-mix(in srgb, var(--p-sys-red) 14%, transparent);
+  color: var(--p-sys-red);
+  border: 0;
+  border-radius: 5px;
+}
+html[data-ui-style="apple-glass"] .scope-chip { color: var(--p-text-primary); }
+html[data-ui-style="apple-glass"] .orb {
+  background: color-mix(in srgb, var(--p-control-accent) 14%, transparent);
+  color: var(--p-control-accent);
+}
+html[data-ui-style="apple-glass"] .pill-task.paused .orb {
+  background: color-mix(in srgb, var(--p-sys-orange) 16%, transparent);
+  color: var(--p-sys-orange);
+}
+html[data-ui-style="apple-glass"] .sub-dot { background: var(--p-control-accent); }
+html[data-ui-style="apple-glass"] .pill-task.paused .sub-dot { background: var(--p-sys-orange); }
+html[data-ui-style="apple-glass"] .pill-task.failed .sub-dot { background: var(--p-sys-red); }
+
+/* Scope popup is a Puppertino .p-menu (markup); keep only its Aivela anchored
+   geometry. */
+html[data-ui-style="apple-glass"] .scope-pop {
+  width: 320px;
+  max-height: 380px;
+  border: 0;
+  padding: 5px;
+  overflow-y: auto;
+}
+html[data-ui-style="apple-glass"] .scope-pop .sp-title { padding: 4px 8px; color: var(--p-menu-text-secondary, var(--p-text-secondary)); }
+html[data-ui-style="apple-glass"] .scope-pop .sp-item { width: 100%; }
+html[data-ui-style="apple-glass"] .scope-pop .sp-item small { color: var(--p-text-secondary); margin-left: auto; }
+html[data-ui-style="apple-glass"] .scope-pop .sp-sep { margin: 5px 5.5px; }
+
+html[data-ui-style="apple-glass"] .offline {
+  background: var(--p-material-thick);
+  border: 0;
+  color: var(--p-text-primary);
+  border-radius: 8px;
+}
+
+/* Brand tile: Aivela's own app mark stays; the tile shape uses library radius. */
+html[data-ui-style="apple-glass"] .brand-tile {
+  background: var(--brand-grad);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .16), inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+html[data-ui-style="apple-glass"] .brand-tile.sm { border-radius: 50%; }
+
+/* Reduced motion / forced colors: Puppertino already handles these; keep
+   Aivela's explicit reduced-motion switch effective too. */
+html[data-ui-style="apple-glass"][data-reduced-motion="1"] *,
+html[data-ui-style="apple-glass"] body[data-reduced-motion="true"] * {
+  transition-duration: .01ms !important;
+  animation: none !important;
+}

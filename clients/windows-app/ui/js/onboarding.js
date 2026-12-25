@@ -6,7 +6,7 @@ function renderOnboarding() {
     const p = S.providers.find((x) => x.id === onbProvider) || S.providers.find((x) => x.id === 'deepseek') || S.providers[0];
     $('onbModel').value = p.scripted ? 'demo' : (S.settings.model || p.default_model);
     $('onbProviders').innerHTML = S.providers.map((x) =>
-      `<button class="chipbtn" data-onb-provider="${esc(x.id)}">${esc(x.name)}</button>`).join('');
+      `<button class="chipbtn p-button p-button-default p-button-small" data-onb-provider="${esc(x.id)}">${esc(x.name)}</button>`).join('');
     updateOnbProviderUI();
   }
   for (const n of [1, 2, 3]) {
