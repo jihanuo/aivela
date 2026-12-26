@@ -1,0 +1,8 @@
+{
+  "system_python": "connected",
+  "portable_python": "TimeoutError",
+  "opencode_log_listening": true,
+  "pid_listening": true,
+  "system_python_to_opencode": "TimeoutError",
+  "opencode_health": "TimeoutError"
+}

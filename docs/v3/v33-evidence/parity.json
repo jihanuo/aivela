@@ -1,0 +1,22 @@
+{
+  "scope": [
+    "src/freefall/",
+    "clients/core/",
+    "clients/windows/",
+    "clients/protocol/",
+    "protocol/freefall-protocol.v1.json",
+    "tests/test_v3_3*",
+    "tests/test_v33*"
+  ],
+  "normalization": "CRLF to LF",
+  "common": 210,
+  "different": [
+    "clients/windows/packaging/Freefall.wxs",
+    "clients/windows/packaging/build-msi.ps1",
+    "clients/windows/packaging/check-msi.ps1",
+    "clients/windows/src/brain.rs",
+    "src/freefall/__init__.py"
+  ],
+  "aivela_only": [],
+  "freefall_only": []
+}

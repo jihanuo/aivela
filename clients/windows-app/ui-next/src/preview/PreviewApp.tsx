@@ -114,6 +114,7 @@ export function PreviewApp() {
           window.setTimeout(() => getQuickController()?.prefill(text), 120)
           return
         }
+        case "enqueue":
         case "submit": {
           const text = String(cmd.text || "").trim()
           if (!text) return
@@ -150,6 +151,7 @@ export function PreviewApp() {
             s.mic_level = 0.42
           })
           return
+        case "ptt_cancel":
         case "ptt_stop":
           update((s) => {
             s.ptt = { recording: false, error: null }
@@ -190,6 +192,7 @@ export function PreviewApp() {
           update((s) => {
             if (!s.task) return
             const revision = (s.task.revision || 0) + 1
+            s.command_receipts = [{ command_id: cmd.command_id, task_id: s.task.id, revision, intent: "revise", outcome: "applied" }]
             s.task = { ...s.task, revision, phase: "running" }
             if (s.run) s.run = { ...s.run, revision, phase: "running" }
           })
@@ -317,7 +320,7 @@ export function PreviewApp() {
 
   useEffect(() => {
     const store = usePresentationStore.getState()
-    store.applySnapshot(snapshot, { prefersDark: false, languageOverride: lang })
+    store.applySnapshot({ ...snapshot, session_generation: 1, capabilities: { ...snapshot.capabilities, explicit_enqueue_v1: true, command_receipts_v1: true, queue_control_v1: true } }, { prefersDark: false, languageOverride: lang })
     if (def.detailsOpen) store.setDetailsOpen(true)
     else if (def.id !== "details") store.setDetailsOpen(false)
     if (def.pending) store.beginPending({ ...def.pending, sentAt: Date.now() })
@@ -330,8 +333,7 @@ export function PreviewApp() {
     const id = window.setTimeout(() => {
       const ctrl = getQuickController()
       if (!ctrl) return
-      if (def.quickValue) ctrl.prefill(def.quickValue)
-      else ctrl.closed()
+      ctrl.prefill(def.quickValue ?? "", false)
     }, 160)
     return () => window.clearTimeout(id)
     // Only when selecting a quick state/surface or restarting the preview.

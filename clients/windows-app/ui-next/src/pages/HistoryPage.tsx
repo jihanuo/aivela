@@ -35,11 +35,24 @@ export function HistoryPage() {
   const t = useT()
   const state = usePresentation((s) => s)
   const raw = usePresentationStore((s) => s.raw)
-  const tasks = useMemo(() => (Array.isArray(raw?.tasks) ? [...raw.tasks].reverse() : []), [raw?.tasks])
+  const tasks = useMemo(() => {
+    const list = new Map((raw?.tasks ?? []).map(item => [item.id, item]))
+    for (const r of raw?.receipts ?? []) {
+      list.set(r.task_id, {id: r.task_id, state: r.phase, title: safeLogText(r.title, 120), notes: []})
+    }
+    return Array.from(list.values()).reverse()
+  }, [raw?.tasks, raw?.receipts])
+  const link = raw?.history_task_id
+  const [tab, setTab] = useState("tasks")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showTechnical, setShowTechnical] = useState(false)
 
   useEffect(() => {
+    if (link) { setSelectedId(link); setTab("tasks"); setShowTechnical(false) }
+  }, [link, raw?.navigation_seq])
+
+  useEffect(() => {
+    if (link) return
     if (!tasks.length) {
       setSelectedId(null)
       return
@@ -47,11 +60,12 @@ export function HistoryPage() {
     if (!selectedId || !tasks.some((x) => x.id === selectedId)) {
       setSelectedId(state.task?.id && tasks.some((x) => x.id === state.task?.id) ? state.task!.id : tasks[0].id)
     }
-  }, [tasks, selectedId, state.task?.id])
+  }, [link, tasks, selectedId, state.task?.id])
 
   const selected = tasks.find((x) => x.id === selectedId) || null
-  const run = raw?.run && selected && raw.run.id === selected.id ? raw.run : null
-  const isCurrent = selected && state.task && selected.id === state.task.id ? state.task : null
+  const saved = raw?.receipts?.find(r => r.task_id === selectedId)
+  const run = raw?.run && selected && raw.run.id === selected.id && (!saved || saved.revision === raw.run.revision) ? raw.run : null
+  const isCurrent = selected && state.task && selected.id === state.task.id && (!saved || saved.revision === state.task.revision) ? state.task : null
   const steps = isCurrent?.steps?.length ? isCurrent.steps : []
   const runSteps = Array.isArray(run?.steps) ? run!.steps : []
   const stateLabel = (s: string) => stateText(t, s, t("common.unknown"))
@@ -60,8 +74,13 @@ export function HistoryPage() {
     : run?.started_at
       ? formatDuration(run.started_at, run.finished_at)
       : ""
-  const summary = isCurrent?.resultSummary || run?.result_summary || isCurrent?.lastError || run?.last_error || selected?.notes?.slice(-1)[0] || ""
-  const title = selected?.title || isCurrent?.title || run?.title || t("task.fallbackTitle")
+  // A stored receipt is authoritative. In particular, never refill a redacted
+  // or deliberately empty field from unfiltered task listings or a live run.
+  const summary = safeLogText(saved ? saved.summary : isCurrent?.resultSummary || run?.result_summary || isCurrent?.lastError || run?.last_error || selected?.notes?.slice(-1)[0], 500)
+  const verified = saved?.verified_count ?? isCurrent?.verifiedCount
+  const total = saved?.total ?? isCurrent?.total
+  const title = safeLogText(saved ? saved.title : selected?.title || isCurrent?.title || run?.title, 120) || t("task.fallbackTitle")
+  const complete = total != null && total > 0 && verified === total && /^(done|completed|verified|succeeded)$/.test(selected?.state ?? "")
 
   const copyResult = async () => {
     const ok = await copyText(summary || title)
@@ -70,13 +89,14 @@ export function HistoryPage() {
   }
 
   const finishedTranscripts = state.transcript.history
-  const events = state.events
+  const events = state.events.filter(e => !selectedId || e.task_id === selectedId)
 
   return (
     <div>
       <PageHeader title={t("history.title")} lead={t("history.lead")} />
 
-      <Tabs defaultValue="tasks" className="gap-4">
+      {link && !tasks.some(item => item.id === link) && <p role="status" className="mb-3 text-xs text-warning">{t("v33.missing")}</p>}
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList className="h-9 rounded-full bg-muted p-1">
           <TabsTrigger value="conversation" className="gap-1.5 rounded-full px-3 text-[12px]">
             <MessageSquare className="size-3.5" />
@@ -146,7 +166,7 @@ export function HistoryPage() {
                           className={`rounded-xl px-3 py-2 text-left transition-colors ${on ? "bg-accent" : "hover:bg-accent/60"}`}
                           aria-current={on ? "true" : undefined}
                         >
-                          <div className="truncate text-[12.5px] font-medium text-foreground">{item.title || t("task.fallbackTitle")}</div>
+                          <div className="truncate text-[12.5px] font-medium text-foreground">{safeLogText(item.title, 120) || t("task.fallbackTitle")}</div>
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                             <StatusDot tone={stateTone(item.state)} />
                             {stateLabel(item.state)}
@@ -223,8 +243,8 @@ export function HistoryPage() {
                         <ul className="flex flex-col gap-1.5">
                           {selected.notes.map((n, i) => (
                             <li key={i} className="flex items-start gap-2 text-[12.5px] text-foreground">
-                              <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
-                              <span className="break-words">{n}</span>
+                              {complete ? <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" /> : null}
+                              <span className="break-words">{safeLogText(n)}</span>
                             </li>
                           ))}
                         </ul>
@@ -243,21 +263,21 @@ export function HistoryPage() {
                       )}
                     </div>
 
-                    {(summary || isCurrent?.verifiedCount != null || steps.length > 0) && (
+                    {(summary || verified != null || steps.length > 0) && (
                       <>
                         <div className="mt-4 text-[12px] font-medium text-muted-foreground">{t("history.result")}</div>
                         <div className="mt-1.5 flex flex-col gap-1.5 rounded-xl bg-muted/50 p-3 text-[12.5px]">
                           {summary && (
                             <div className="flex items-start gap-2">
-                              <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
+                              {complete && <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />}
                               <span className="break-words text-foreground">{summary}</span>
                             </div>
                           )}
-                          {isCurrent?.verifiedCount != null && (
+                          {verified != null && (
                             <div className="text-muted-foreground">
-                              {isCurrent.total != null
-                                ? t("history.verified", { done: isCurrent.verifiedCount, total: isCurrent.total })
-                                : t("task.verifiedN", { done: isCurrent.verifiedCount })}
+                              {total != null
+                                ? t("history.verified", { done: verified, total: total })
+                                : t("task.verifiedN", { done: verified })}
                             </div>
                           )}
                           {steps.length > 0 && <div className="text-muted-foreground">{t("history.inJournal", { n: steps.length })}</div>}
@@ -267,7 +287,7 @@ export function HistoryPage() {
                     )}
 
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                      <Button size="sm" className="rounded-full" onClick={() => sendCommand({ cmd: "prefill_input", text: title })}>
+                      <Button size="sm" disabled={!complete || !selected.title || title === "[redacted]"} className="rounded-full" onClick={() => sendCommand({ cmd: "prefill_input", text: title })}>
                         <RotateCcw className="size-3.5" />
                         {t("common.useAgain")}
                       </Button>
@@ -278,7 +298,7 @@ export function HistoryPage() {
                     </div>
                   </>
                 ) : (
-                  <div className="py-8 text-center text-[12px] text-muted-foreground">{t("history.selectTask")}</div>
+                  <div className="py-8 text-center text-[12px] text-muted-foreground">{t(link ? "v33.missing" : "history.selectTask")}</div>
                 )}
               </SettingsCard>
             </div>

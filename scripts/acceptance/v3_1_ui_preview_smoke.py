@@ -10,6 +10,8 @@ annotations (click-through + TTL cleanup), and the solid Aivie confirm card.
 from __future__ import annotations
 
 import asyncio
+import datetime
+import os
 import hashlib
 import json
 import math
@@ -29,7 +31,7 @@ OVERLAY = ROOT / "clients" / "windows-app" / "ui" / "overlay.html"
 CONFIRM = ROOT / "clients" / "windows-app" / "ui" / "confirm.html"
 PUPPERTINO = ROOT / "clients" / "windows-app" / "ui" / "vendor" / "puppertino" / "puppertino-desktop.scoped.css"
 CONFIRM_APPLE = ROOT / "clients" / "windows-app" / "ui" / "confirm-apple.css"
-OUT = ROOT / "docs" / "v3" / "runs" / "v3.1-ui-2026-12-25" / "preview"
+OUT = pathlib.Path(os.environ.get("AIVELA_UI_SMOKE_DIR") or ROOT / "docs" / "v3" / "runs" / "v3.3-ui") / "preview"
 OUT.mkdir(parents=True, exist_ok=True)
 
 EDGE_CANDIDATES = [
@@ -275,6 +277,14 @@ async def main() -> int:
                 await page.wait_for_timeout(120)
                 await page.select_option("[data-testid=preview-state]", state)
                 await page.wait_for_timeout(480 if surf == "quick" else 360)
+                # Motion keeps the previous capsule mounted while it exits.
+                # Wait for the final-only frame before sampling; a stuck
+                # transition still fails the original assertion below.
+                if state == "final":
+                    for _ in range(12):
+                        if not (await page.evaluate(PROBE_JS))["voice"]:
+                            break
+                        await page.wait_for_timeout(100)
                 probe = await page.evaluate(PROBE_JS)
                 ok, info = state_assertions(state, probe)
                 path = OUT / f"light-{state}.png"
@@ -533,8 +543,8 @@ async def main() -> int:
     status = "pass" if not failed else "fail"
     ev = {
         "schema_version": 1,
-        "date": "2026-12-25",
-        "kind": "v3.1-ui-preview-smoke",
+        "date": datetime.date.today().isoformat(),
+        "kind": "v3.3-ui-preview-smoke",
         "status": status,
         "summary": {
             "checks": len(checks),

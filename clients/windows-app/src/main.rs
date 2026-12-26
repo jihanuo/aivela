@@ -14,6 +14,7 @@
 
 mod audio;
 mod brain;
+mod collaboration;
 mod control_bridge;
 mod floating;
 mod glass;
@@ -164,6 +165,7 @@ fn record_transcript(transcripts: &mut Vec<TranscriptUi>, role: &str, text: Stri
 }
 
 struct UiState {
+    collaboration: collaboration::View,
     settings: Settings,
     brain_state: String,
     /// V3 unified EventStream snapshot tail from the control bridge (already
@@ -205,6 +207,7 @@ struct UiState {
 impl UiState {
     fn new(settings: Settings, mic_available: bool, hotkey_label: String) -> UiState {
         UiState {
+            collaboration: Default::default(),
             settings,
             brain_state: "starting".into(),
             events: Vec::new(),
@@ -270,7 +273,7 @@ impl UiState {
                 })
             })
             .collect();
-        json!({
+        let mut snapshot = json!({
             "settings": settings_for_ui(&self.settings),
             "providers": providers,
             "brain": {
@@ -323,7 +326,10 @@ impl UiState {
                 .get()
                 .and_then(|m| m.lock().ok().map(|v| v.clone()))
                 .unwrap_or(Value::Null),
-        })
+        });
+        self.collaboration
+            .project(&mut snapshot, effective_mode(&self.settings).as_str());
+        snapshot
     }
 }
 
@@ -369,6 +375,7 @@ fn push_main(webview: &WebView, state: &UiState, last: &mut String, ready: bool)
         return;
     }
     *last = json.clone();
+    let json = collaboration::sequence(&json);
     let script = format!("window.__ff && window.__ff.state({json});");
     let _ = webview.evaluate_script(&script);
 }
@@ -404,7 +411,7 @@ fn current_ui_style() -> String {
 }
 
 fn refresh_float_rich(state: &UiState) {
-    let rich = json!({
+    let mut rich = json!({
         "run": state.run,
         "tasks": state.tasks,
         "apps": state.apps,
@@ -427,6 +434,9 @@ fn refresh_float_rich(state: &UiState) {
         "events_seq": state.events_seq,
         "events_resync_count": state.events_resync_count,
     });
+    state
+        .collaboration
+        .project(&mut rich, effective_mode(&state.settings).as_str());
     if let Some(slot) = FLOAT_RICH.get() {
         if let Ok(mut g) = slot.lock() {
             *g = rich;
@@ -462,7 +472,13 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
             && let Some(extra) = g.as_object()
         {
             for (k, v) in extra {
-                obj.insert(k.clone(), v.clone());
+                if k == "capabilities" {
+                    if let (Some(c), Some(extra)) = (obj.get_mut(k).and_then(Value::as_object_mut), v.as_object()) {
+                        c.extend(extra.clone());
+                    }
+                } else {
+                    obj.insert(k.clone(), v.clone());
+                }
             }
         }
     }
@@ -674,6 +690,9 @@ fn handle_quick_ipc(
             schedule_tick(interaction);
             if let Some(f) = floating {
                 position_quick_bottom(f, main_window, None);
+                if let (Some(id), Some(rev)) = (v["task_id"].as_str(), v["revision"].as_u64()) {
+                    f.evaluate_input(&format!("window.__floating?.revise?.({},{rev});", json!(id)));
+                }
             }
             true
         }
@@ -1400,6 +1419,7 @@ fn main() {
     let mut confirm_ready = false;
     let mut last_json = String::new();
     let mut ptt_active = false;
+    let mut answered_confirmation: Option<String> = None;
     let mut live_on = false;
     let mut speaker: Option<tts::Speaker> = None;
     let mut overlay_ready = false;
@@ -1422,6 +1442,16 @@ fn main() {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { window_id, event, .. } => {
+                if window_id == confirm_window.id() && matches!(event, WindowEvent::CloseRequested) {
+                    if let Some(c) = state.confirm.take() {
+                        let _ = session_tx.send(UiCommand::Confirm {
+                            confirm_id: c.id,
+                            approved: false,
+                        });
+                    }
+                    confirm_window.set_visible(false);
+                    return;
+                }
                 if let Some(f) = &floating
                     && f.handle_window_event(window_id, &event)
                 {
@@ -1494,6 +1524,22 @@ fn main() {
                         }
                     }
                     MainMsg::Session(ev) => match ev {
+                        SessionEvent::CollabReset(epoch) => {
+                            state.collaboration.reset(epoch);
+                            state.run = None;
+                            let reduction = interaction
+                                .reduce_at(InteractionEvent::Generation { generation: epoch }, Instant::now());
+                            apply_effects(
+                                &mut interaction,
+                                reduction.effects,
+                                &floating,
+                                &main_window,
+                                &session_tx,
+                                &speaker,
+                            );
+                        }
+                        SessionEvent::CollabStatus(epoch, data) => state.collaboration.sync(epoch, data),
+                        SessionEvent::CollabResult(epoch, row) => state.collaboration.merge(epoch, row),
                         SessionEvent::Status {
                             phase,
                             detail,
@@ -1534,11 +1580,22 @@ fn main() {
                                     state.tasks.drain(..drain);
                                 }
                             }
-                            if tstate == "active" || tstate == "queued" {
+                            if tstate == "active" || (tstate == "queued" && state.run.is_none()) {
                                 state.current_task = Some(id);
                             }
                         }
                         SessionEvent::TaskRun(task) => {
+                            if let Some(t) = &task {
+                                state.collaboration.remember(t);
+                                if ptt_active && !interaction::phase_from_str(&t.phase).is_terminal() {
+                                    ptt_active = false;
+                                    state.ptt = false;
+                                    if let Some(m) = &mic {
+                                        m.stop();
+                                    }
+                                    let _ = session_tx.send(UiCommand::CancelRecording);
+                                }
+                            }
                             state.run = task;
                         }
                         SessionEvent::Events {
@@ -1644,6 +1701,7 @@ fn main() {
                             summary,
                             countdown_s,
                         } => {
+                            answered_confirmation = None;
                             state.confirm = Some(ConfirmUi {
                                 id: confirm_id,
                                 summary,
@@ -1694,6 +1752,7 @@ fn main() {
                             state.apps_loaded = true;
                         }
                         SessionEvent::Stopped { by_user } => {
+                            state.consent = None;
                             if overlay_ready {
                                 let _ =
                                     overlay_webview.evaluate_script("window.__overlay && window.__overlay.clear();");
@@ -1734,6 +1793,12 @@ fn main() {
                             if overlay_ready && overlay_safe {
                                 if !clear && !overlay_visible {
                                     overlay_window.set_visible(true);
+                                    // tao can restore APPWINDOW on show. Verify before drawing.
+                                    if overlay::setup_overlay_window(&overlay_window, overlay_exclude).is_err() {
+                                        overlay_window.set_visible(false);
+                                        overlay_safe = false;
+                                        return;
+                                    }
                                     overlay_visible = true;
                                 }
                                 let script = if clear {
@@ -1959,6 +2024,13 @@ fn main() {
                                         let bounds = overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
                                         if let Some(script) = overlay::script_for_in(&value, bounds) {
                                             overlay_window.set_visible(true);
+                                            // tao can restore APPWINDOW on show. Verify before drawing.
+                                            if overlay::setup_overlay_window(&overlay_window, overlay_exclude).is_err()
+                                            {
+                                                overlay_window.set_visible(false);
+                                                overlay_safe = false;
+                                                return;
+                                            }
                                             overlay_visible = true;
                                             let _ = overlay_webview.evaluate_script(&script);
                                         }
@@ -2002,7 +2074,7 @@ fn main() {
                     },
                     MainMsg::Hotkey(ev) => match ev {
                         HotkeyEvent::PttDown => {
-                            if !ptt_active {
+                            if !ptt_active && !interaction.task().is_some_and(|t|!t.phase.is_terminal()) {
                                 if let Some(m) = &mic {
                                     m.start();
                                     ptt_active = true;
@@ -2033,7 +2105,9 @@ fn main() {
                         Some("confirm_answer") => {
                             let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
                             let approved = v.get("approved").and_then(Value::as_bool).unwrap_or(false);
-                            if state.confirm.as_ref().is_some_and(|c| c.id == id) {
+                            if state.confirm.as_ref().is_some_and(|c| c.id == id)
+                                && answered_confirmation.as_ref()!=Some(&id) {
+                                answered_confirmation=Some(id.clone());
                                 let _ = session_tx.send(UiCommand::Confirm {
                                     confirm_id: id,
                                     approved,
@@ -2042,6 +2116,29 @@ fn main() {
                         }
                         _ => {}
                     },
+                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v)
+                        if matches!(v["cmd"].as_str(),Some("enqueue"|"queue_remove"|"queue_resume"|"queue_clear"))
+                         || (v.get("command_id").is_some() && matches!(v["cmd"].as_str(),Some("pause"|"resume"|"cancel"|"revise"))) => {
+                        if state.collaboration.begin(&v,&interaction,&state.settings.private_app,effective_mode(&state.settings).as_str())
+                            && session_tx.send(UiCommand::Bound(v.clone())).is_err(){
+                            state.collaboration.merge(v["session_generation"].as_u64().unwrap_or_default(),
+                                collaboration::outcome(&v,"rejected","Session unavailable"));
+                        }
+                    }
+                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v) if v["cmd"]=="ptt_cancel" => {
+                        if ptt_active {
+                            ptt_active=false;
+                            state.ptt=false;
+                            if let Some(m)=&mic{m.stop();}
+                            let _=session_tx.send(UiCommand::CancelRecording);
+                            let r=interaction.reduce_at(InteractionEvent::Ptt(false),Instant::now());
+                            apply_effects(&mut interaction,r.effects,&floating,&main_window,&session_tx,&speaker);
+                        }
+                    }
+                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v) if v["cmd"]=="ptt_start"
+                        && interaction.task().is_some_and(|t| !t.phase.is_terminal()) => {
+                        state.ptt_error=Some("Use text to adjust a running task".into());
+                    }
                     MainMsg::IpcFloating(v) => {
                         if !handle_quick_ipc(&v, &mut interaction, &floating, &main_window, &session_tx, &speaker) {
                             match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
@@ -2058,8 +2155,12 @@ fn main() {
                         "open_manager" | "open_settings" | "open_history" => {
                             let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
                             let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                            state.collaboration.navigation_seq+=1;
+                            state.collaboration.history=v["task_id"].as_str().map(String::from);
                             state.manager_tab = if cmd == "open_history" || tab == "history" {
                                 "history".into()
+                            } else if tab=="tasks" {
+                                "tasks".into()
                             } else {
                                 "settings".into()
                             };
@@ -2093,7 +2194,7 @@ fn main() {
                                 if let Some(sp) = &speaker {
                                     sp.stop();
                                 }
-                                state.entry("user", text.clone());
+                                state.entry("user", "Request received");
                                 state.steps.clear();
                                 state.run = None;
                                 state.say.clear();
@@ -2268,6 +2369,12 @@ fn main() {
                                 .evaluate_script(&format!("window.__overlay && window.__overlay.setOrigin([{},{}]);", ov.0, ov.1));
                             if overlay_safe && !overlay_queue.is_empty() {
                                 overlay_window.set_visible(true);
+                                    // tao can restore APPWINDOW on show. Verify before drawing.
+                                    if overlay::setup_overlay_window(&overlay_window, overlay_exclude).is_err() {
+                                        overlay_window.set_visible(false);
+                                        overlay_safe = false;
+                                        return;
+                                    }
                                 overlay_visible = true;
                                 for item in overlay_queue.drain(..) {
                                     let script = format!("window.__overlay && window.__overlay.add({item});");
@@ -2290,11 +2397,15 @@ fn main() {
                         "resize_pill" => {
                             resize_pill_window(&v, &floating, &main_window);
                         }
-                        "open_settings" | "open_history" => {
+                        "open_manager" | "open_settings" | "open_history" => {
                             let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
                             let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                            state.collaboration.navigation_seq+=1;
+                            state.collaboration.history=v["task_id"].as_str().map(String::from);
                             state.manager_tab = if cmd == "open_history" || tab == "history" {
                                 "history".into()
+                            } else if tab=="tasks" {
+                                "tasks".into()
                             } else {
                                 "settings".into()
                             };
@@ -2328,7 +2439,7 @@ fn main() {
                                 sp.stop();
                             }
                             if !text.is_empty() {
-                                state.entry("user", text.clone());
+                                state.entry("user", "Request received");
                                 state.steps.clear();
                                 state.run = None;
                                 state.say.clear();
@@ -2506,15 +2617,11 @@ fn main() {
                                 schedule_tick(&interaction);
                             }
                         }
-                        "confirm_answer" => {
-                            let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                            let approved = v.get("approved").and_then(Value::as_bool).unwrap_or(false);
-                            if state.confirm.as_ref().is_some_and(|c| c.id == id) {
-                                let _ = session_tx.send(UiCommand::Confirm {
-                                    confirm_id: id,
-                                    approved,
-                                });
-                            }
+                        // Only MainMsg::IpcConfirm may answer a trusted prompt.
+                        "open_confirmation" if state.confirm.is_some() => {
+                            position_confirm_window(&confirm_window,&main_window);
+                            confirm_window.set_visible(true);
+                            confirm_window.set_focus();
                         }
                         "consent_accept" => {
                             let recipients = state.consent.take().unwrap_or_default();

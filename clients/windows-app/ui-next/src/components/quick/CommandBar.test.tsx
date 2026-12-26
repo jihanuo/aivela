@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { CommandBar } from "@/components/quick/CommandBar"
 import { setMockTransport } from "@/bridge/ipc"
 import type { HostCommand } from "@/bridge/contracts"
@@ -9,6 +9,14 @@ import { PREVIEW_STATES } from "@/fixtures/states"
 const build = (id: string) => PREVIEW_STATES.find((s) => s.id === id)!.build({ theme: "light", language: "en" })
 let sent: HostCommand[] = []
 
+function modern(id = "task-1", revision = 1) {
+  const raw = build("running-listening")
+  return { ...raw, session_generation: 1, task: { ...raw.task!, id, revision },
+    capabilities: { ...raw.capabilities, explicit_enqueue_v1: true, command_receipts_v1: true }}
+}
+function push(raw: ReturnType<typeof build>) {
+  act(() => usePresentationStore.getState().applySnapshot(raw))
+}
 function apply(id: string) {
   usePresentationStore.getState().applySnapshot(build(id), { prefersDark: false, languageOverride: "en" })
 }
@@ -107,7 +115,7 @@ describe("CommandBar (quick window)", () => {
   })
 
   it("steers the running task by default and queues a separate task when flipped", async () => {
-    apply("running-listening")
+    push(modern())
     render(<CommandBar />)
     const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
     const send = screen.getByTestId("send-button") as HTMLButtonElement
@@ -119,14 +127,16 @@ describe("CommandBar (quick window)", () => {
     fireEvent.keyDown(ta, { key: "Enter", code: "Enter" })
     expect(sent.filter((c) => c.cmd === "submit")).toHaveLength(0)
     expect(sent.filter((c) => c.cmd === "revise")).toEqual([
-      { cmd: "revise", task_id: "task-1", revision: expect.any(Number), instruction: "Use English instead" },
+      expect.objectContaining({ cmd: "revise", task_id: "task-1", revision: 1, instruction: "Use English instead", command_id: expect.any(String) }),
     ])
-    fireEvent.click(toggle)
+    const command = sent.find(c => c.cmd === "revise")!
+    push({...modern("task-1",2),command_receipts:[{command_id:command.command_id, intent:"revise", task_id:"task-1", revision:2, outcome:"applied"}]})
+    fireEvent.click(screen.getByTestId("queue-toggle"))
     expect(toggle.getAttribute("aria-pressed")).toBe("false")
     fireEvent.change(ta, { target: { value: "Open Calculator" } })
     await waitFor(() => expect(send.disabled).toBe(false))
     fireEvent.keyDown(ta, { key: "Enter", code: "Enter" })
-    expect(sent.filter((c) => c.cmd === "submit")).toEqual([{ cmd: "submit", text: "Open Calculator" }])
+    expect(sent.filter(c => c.cmd === "enqueue")).toEqual([expect.objectContaining({cmd:"enqueue", text:"Open Calculator", session_generation:1})])
   })
 
   it("offers a stop control for the running task and sends cancel for it", () => {
@@ -144,4 +154,160 @@ describe("CommandBar (quick window)", () => {
     expect(screen.queryByTestId("command-stop")).not.toBeInTheDocument()
     expect(screen.queryByTestId("command-task-chip")).not.toBeInTheDocument()
   })
+})
+
+describe("V3.3 explicit destination and command ownership", () => {
+  function draft(text = "只保留华东") {
+    push(modern())
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    fireEvent.change(ta, { target: { value: text } })
+    return ta
+  }
+  const enter = (el: HTMLElement) => fireEvent.keyDown(el, {key:"Enter", code:"Enter"})
+  const writes = () => sent.filter(c => ["submit","enqueue","revise"].includes(c.cmd))
+
+  it.each([["task-B",1], ["task-1",2]] as const)("blocks changed identity %s revision %i", (id, revision) => {
+    const ta = draft()
+    push(modern(id, revision))
+    enter(ta)
+    expect(ta.value).toBe("只保留华东")
+    expect(screen.getByTestId("send-button")).toBeDisabled()
+    expect(writes()).toHaveLength(0)
+    fireEvent.click(screen.getByText("Use current target"))
+    expect(writes()).toHaveLength(0)
+    enter(ta)
+    expect(writes()).toMatchObject([{cmd:"revise",task_id:id,revision}])
+  })
+
+  it("keeps a draft blocked when A ends instead of submitting a new task", () => {
+    const ta = draft()
+    push({...build("idle-icon"), session_generation:1})
+    enter(ta)
+    expect(writes()).toHaveLength(0)
+    expect(ta.value).toBe("只保留华东")
+  })
+
+  it("cannot turn pending revisions into submit even if selection was toggled", () => {
+    const ta = draft()
+    fireEvent.click(screen.getByTestId("queue-toggle"))
+    fireEvent.click(screen.getByTestId("steer-toggle"))
+    enter(ta)
+    enter(ta)
+    push(modern("task-1",2))
+    enter(ta)
+    expect(writes()).toMatchObject([{cmd:"revise"}])
+    expect(ta.readOnly).toBe(true)
+    const cmd = writes()[0]
+    if (cmd.cmd !== "revise") throw Error("wrong operation")
+    push({...modern(), command_receipts:[{command_id:cmd.command_id, task_id:"task-1", intent:"revise",outcome:"rejected"}]})
+    expect(ta.readOnly).toBe(false)
+    expect(ta.value).toBe("只保留华东")
+  })
+
+  it("ignores stale snapshot sequences and keeps a read-only query local", () => {
+    const ta = draft()
+    push({...modern(),snapshot_seq:12})
+    push({...modern("other"),snapshot_seq:3})
+    fireEvent.click(screen.getByTestId("command-progress"))
+    expect(ta.value).toBe("只保留华东")
+    expect(writes()).toHaveLength(0)
+    enter(ta)
+    expect(writes()).toMatchObject([{cmd:"revise",task_id:"task-1"}])
+  })
+
+  it("keeps the operation unavailable with legacy capabilities", () => {
+    apply("running")
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea")
+    fireEvent.change(ta, { target:{value:"请修改"} })
+    enter(ta)
+    expect(writes()).toHaveLength(0)
+    expect(screen.getByTestId("mic-button")).toBeDisabled()
+  })
+
+  it("cancels rather than finalizing a keyboard recording on lost focus", () => {
+    render(<CommandBar />)
+    const mic = screen.getByTestId("mic-button")
+    fireEvent.keyDown(mic, {code:"Space"})
+    fireEvent.keyDown(mic, {code:"Space",repeat:true})
+    fireEvent.blur(mic)
+    fireEvent.keyUp(mic, {code:"Space"})
+    expect(sent.filter(c => c.cmd.startsWith("ptt"))).toEqual([{cmd:"ptt_start"},{cmd:"ptt_cancel"}])
+  })
+
+  it("does not send on repeated Enter and limits text by Unicode characters", () => {
+    const ta = draft("😀".repeat(4000))
+    fireEvent.keyDown(ta, {key:"Enter",repeat:true})
+    expect(screen.getByTestId("send-button")).not.toBeDisabled()
+    fireEvent.change(ta,{target:{value:"😀".repeat(4001)}})
+    enter(ta)
+    expect(writes()).toHaveLength(0)
+    expect(screen.getByTestId("send-button")).toBeDisabled()
+  })
+})
+
+describe("V3.3 reconnect and race checks", () => {
+  it("preserves a local draft when the first session becomes available", () => {
+    push({...build("idle-icon"), session_generation:0})
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    fireEvent.change(ta,{target:{value:"独立请求"}})
+    push(modern())
+    expect(ta.value).toBe("独立请求")
+    fireEvent.keyDown(ta,{key:"Enter"})
+    expect(sent.filter(c => c.cmd === "enqueue")).toMatchObject([{text:"独立请求",session_generation:1}])
+  })
+
+  it("keeps unknown deliveries read-only until a matching receipt, without replay", () => {
+    push(modern())
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    fireEvent.change(ta,{target:{value:"只保留华东"}})
+    fireEvent.keyDown(ta,{key:"Enter"})
+    const cmd = sent.find(c=>c.cmd==="revise")!
+    const r = {command_id:cmd.command_id, task_id:"task-1", intent:"revise"}
+    push({...modern(), command_receipts:[{...r, outcome:"unknown"}]})
+    expect(ta.readOnly).toBe(true)
+    push({...modern(), command_receipts:[{...r, intent:"pause", outcome:"applied"}]})
+    expect(ta.readOnly).toBe(true)
+    fireEvent.keyDown(ta,{key:"Enter"})
+    expect(sent.filter(c => c.cmd==="revise")).toHaveLength(1)
+    push({...modern(),command_receipts:[{...r, outcome:"applied", revision:2}]})
+    expect(ta.readOnly).toBe(true)
+    expect(ta.value).not.toBe("")
+    push({...modern("task-1",2),command_receipts:[{...r, outcome:"applied", revision:2}]})
+    expect(ta.value).toBe("")
+  })
+
+  it("keeps unsent text when IPC delivery fails synchronously", () => {
+    push(modern())
+    setMockTransport(null)
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    fireEvent.change(ta,{target:{value:"需要保留"}})
+    fireEvent.keyDown(ta,{key:"Enter"})
+    expect(ta.value).toBe("需要保留")
+    expect(ta.readOnly).toBe(false)
+    expect(usePresentationStore.getState().pending).toBeNull()
+  })
+
+  it("rejects retargeting under 100 deterministic snapshot interleavings", () => {
+    push(modern())
+    render(<CommandBar />)
+    const ta = screen.getByTestId("command-textarea") as HTMLTextAreaElement
+    let seed = 33
+    for (let i=1;i<=100;i++) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0
+      const task = "original-" + i
+      push({...modern(task),snapshot_seq:i*4})
+      fireEvent.change(ta,{target:{value:"draft-"+i}})
+      push({...modern(seed%2 ? "replacement" : task,2),snapshot_seq:i*4+2})
+      if (seed%3) push({...modern(task),snapshot_seq:i*4+1})
+      fireEvent.keyDown(ta,{key:"Enter"})
+      expect(ta.value).toBe("draft-"+i)
+      fireEvent.change(ta,{target:{value:""}})
+    }
+    expect(sent.filter(c=>["revise","submit","enqueue"].includes(c.cmd))).toHaveLength(0)
+  }, 30000)
 })

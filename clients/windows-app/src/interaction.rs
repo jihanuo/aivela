@@ -363,8 +363,8 @@ pub struct Interaction {
     screen_scope: Option<String>,
     live_enabled: bool,
     task: Option<TaskView>,
-    /// Highest task revision seen; the guard for events from another task.
-    revision: Option<u64>,
+    /// Revisions are local to a task. Previously replaced task ids cannot take over.
+    retired_tasks: std::collections::HashSet<String>,
     generation: u64,
     seq: u64,
     confirm: Option<ConfirmView>,
@@ -400,7 +400,7 @@ impl Interaction {
             screen_scope: None,
             live_enabled: false,
             task: None,
-            revision: None,
+            retired_tasks: Default::default(),
             generation: 0,
             seq: 0,
             confirm: None,
@@ -547,7 +547,7 @@ fn state_fold(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Re
                 let had_confirm = state.confirm.take().is_some();
                 state.task = None;
                 state.target = None;
-                state.revision = None;
+                state.retired_tasks.clear();
                 state.notice = None;
                 state.auto_hide_at = None;
                 // Contract 6.1: nothing is controllable until the worker
@@ -618,8 +618,8 @@ fn state_fold(state: &mut Interaction, ev: InteractionEvent, now: Instant) -> Re
                 // A repeat is not news, and must not restart the result timer.
                 return Reduction::unchanged();
             }
-            if let Some(rev) = task.revision {
-                state.revision = Some(state.revision.map_or(rev, |held| held.max(rev)));
+            if let Some(previous) = state.task.as_ref().filter(|t| t.id != task.id) {
+                state.retired_tasks.insert(previous.id.clone());
             }
             state.task = Some(task);
             // A new task event clears the result timer (contract 3.3).
@@ -873,14 +873,10 @@ fn surface_effects(from: Surface, to: Surface) -> Vec<Effect> {
 /// Ordering rule for task events (contract 3.2).
 ///
 /// Same task: a lower revision, or anything at all once a revision is
-/// terminal, is stale. A different task: the revision still guards against an
-/// old task's event arriving after a newer one.
+/// terminal, is stale. A new queued task starts its own revision sequence.
 fn task_is_newer(state: &Interaction, task: &TaskView) -> bool {
     let Some(current) = state.task.as_ref() else {
-        return match (task.revision, state.revision) {
-            (Some(rev), Some(held)) => rev >= held,
-            _ => true,
-        };
+        return true;
     };
     if current.id == task.id {
         match (current.revision, task.revision) {
@@ -889,10 +885,7 @@ fn task_is_newer(state: &Interaction, task: &TaskView) -> bool {
             _ => true,
         }
     } else {
-        match (task.revision, state.revision) {
-            (Some(rev), Some(held)) => rev >= held,
-            _ => true,
-        }
+        !state.retired_tasks.contains(&task.id)
     }
 }
 
@@ -1196,6 +1189,25 @@ mod tests {
         assert!(state.reduce(InteractionEvent::Task(task("task-1", Some(7), TaskPhase::Running))).is_noop());
         assert!(state.reduce(InteractionEvent::Task(task("task-1", Some(7), TaskPhase::Completed))).is_noop());
         assert_eq!(state.task().unwrap().phase, TaskPhase::Completed);
+    }
+
+    #[test]
+    fn queued_task_has_independent_revision_and_cannot_be_replaced_by_old_updates() {
+        for phase in [TaskPhase::Running, TaskPhase::Completed] {
+            let mut state = Interaction::new();
+            state.reduce(InteractionEvent::Task(task("A", Some(1), phase)));
+            assert!(
+                state
+                    .reduce(InteractionEvent::Task(task("B", Some(0), TaskPhase::Running)))
+                    .changed
+            );
+            assert!(
+                state
+                    .reduce(InteractionEvent::Task(task("A", Some(2), TaskPhase::Completed)))
+                    .is_noop()
+            );
+            assert_eq!(state.task().unwrap().id, "B");
+        }
     }
 
     /// T02, confirmation half: only the confirmation we hold can be closed.

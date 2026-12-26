@@ -152,7 +152,7 @@ fn sensitive_text(raw: &str) -> bool {
     false
 }
 
-fn sanitize_event_text(raw: &str, max: usize) -> String {
+pub(crate) fn sanitize_event_text(raw: &str, max: usize) -> String {
     if sensitive_text(raw) {
         return "[redacted]".into();
     }
@@ -488,7 +488,7 @@ fn step_of(value: &Value) -> Option<TaskStep> {
     })
 }
 
-fn task_of(status: &Value) -> Option<ExternalTask> {
+pub(crate) fn task_of(status: &Value) -> Option<ExternalTask> {
     let task = status.get("task")?.as_object()?;
     let steps = status
         .get("steps")
@@ -730,6 +730,66 @@ impl Bridge {
                                 .unwrap_or_else(|| "unknown".into());
                             (ep, phase)
                         };
+                        if let Some((epoch, origin, generation, action)) = req.explicit {
+                            use crate::collaboration::{field, outcome};
+                            let Some(ep) = ep.filter(|x| x.origin == origin && x.generation == generation) else {
+                                let _ = session_tx.send(UiCommand::CollabResult(
+                                    epoch,
+                                    outcome(&action, "rejected", "Session changed"),
+                                ));
+                                continue;
+                            };
+                            // Never serialize UI input into the authenticated envelope wholesale.
+                            // A slow update must not block a subsequent cancellation.
+                            let tx = session_tx.clone();
+                            let _ = std::thread::Builder::new()
+                                .name("aivela-bound-control".into())
+                                .spawn(move || {
+                                    let mut fields = json!({"command_id":action["command_id"]});
+                                    let cmd = field(&action, "cmd");
+                                    if cmd.starts_with("queue_") {
+                                        if cmd == "queue_remove" {
+                                            fields["queue_id"] = action["queue_id"].clone();
+                                        }
+                                    } else {
+                                        fields["task_id"] = action["task_id"].clone();
+                                        fields["revision"] = action["revision"].clone();
+                                    }
+                                    let op = if cmd == "revise" {
+                                        fields["instruction"] = action["instruction"].clone();
+                                        fields["reason"] = action["instruction"].clone();
+                                        fields["constraints"] = json!({});
+                                        "update"
+                                    } else {
+                                        cmd
+                                    };
+                                    let row = match call(&ep, op, fields, CONTROL_TIMEOUT) {
+                                        Ok(value) => {
+                                            let mut row = outcome(
+                                                &action,
+                                                value["outcome"].as_str().unwrap_or("received"),
+                                                field(&value, "error"),
+                                            );
+                                            if value["revision"].is_u64() {
+                                                row["revision"] = value["revision"].clone();
+                                            }
+                                            row
+                                        }
+                                        Err(e)
+                                            if e.contains(": read:")
+                                                || e.contains(": write:")
+                                                || e.contains(": flush:")
+                                                || e.contains("closed without")
+                                                || e.contains(": decode:") =>
+                                        {
+                                            outcome(&action, "unknown", "Delivery unconfirmed")
+                                        }
+                                        Err(_) => outcome(&action, "rejected", "Control request refused"),
+                                    };
+                                    let _ = tx.send(UiCommand::CollabResult(epoch, row));
+                                });
+                            continue;
+                        }
                         let kind = req.op.kind().to_string();
                         let Some(ep) = ep else {
                             let _ = session_tx.send(UiCommand::ControlResult {
@@ -823,6 +883,7 @@ impl Bridge {
             std::thread::Builder::new()
                 .name("aivela-bridge-poll".into())
                 .spawn(move || {
+                    let mut last_collab=None;
                     let mut last_caps: Option<Capabilities> = None;
                     let mut last_task_key: Option<ExternalTask> = None;
                     let mut last_watch_seq: u64 = 0;
@@ -836,8 +897,6 @@ impl Bridge {
                     let publish_failure = |session_tx: &Sender<UiCommand>,
                                            last_annotation: &mut Option<String>,
                                            pres_generation: u64| {
-                        let _ = session_tx.send(UiCommand::PublishTask(None));
-                        let _ = session_tx.send(UiCommand::PublishCapabilities(Capabilities::NONE));
                         if let Some(id) = last_annotation.take() {
                             let _ = session_tx.send(UiCommand::PublishAnnotation {
                                 annotation_id: id,
@@ -860,6 +919,7 @@ impl Bridge {
                             .min(Duration::from_millis(50));
                         match runtime_rx.recv_timeout(wait.max(Duration::from_millis(5))) {
                             Ok(BridgeUpdate::Ready(ep)) => {
+                                last_collab=None;
                                 let accepted = {
                                     let mut g = match shared.lock() {
                                         Ok(g) => g,
@@ -915,9 +975,7 @@ impl Bridge {
                                     events_client.reset();
                                     push_events(&session_tx, &events_client);
                                     publish_failure(&session_tx, &mut last_annotation, last_pres_generation);
-                                    // Worker clears its own external_task on
-                                    // runtime.stopped as well; a duplicate
-                                    // PublishTask(None) is harmless.
+                                    // The worker already withdrew capabilities and the old task.
                                 }
                             }
                             Err(RecvTimeoutError::Timeout) => {}
@@ -949,15 +1007,21 @@ impl Bridge {
                                 if let Ok(mut slot) = last_error.lock() {
                                     *slot = None;
                                 }
+                                let collab=json!({"capabilities":status["capabilities"],"history":status["history"],"queue":status["queue"],
+                                    "queue_paused":status["queue_paused"],"command_receipts":status["command_receipts"]});
+                                if last_collab.as_ref()!=Some(&collab){
+                                    let _=session_tx.send(UiCommand::CollabStatus(ep.origin.clone(),ep.generation,collab.clone()));
+                                    last_collab=Some(collab);
+                                }
                                 let caps = caps_of(&status);
                                 if last_caps != Some(caps) {
-                                    let _ = session_tx.send(UiCommand::PublishCapabilities(caps));
+                                    let _ = session_tx.send(UiCommand::PublishCapabilities(ep.origin.clone(), ep.generation, caps));
                                     last_caps = Some(caps);
                                 }
                                 let task = task_of(&status);
                                 let key = task.clone();
                                 if key != last_task_key {
-                                    let _ = session_tx.send(UiCommand::PublishTask(task.clone()));
+                                    let _ = session_tx.send(UiCommand::PublishTask(ep.origin.clone(), ep.generation, task.clone()));
                                     last_task_key = key;
                                 }
                                 if let Ok(mut g) = shared.lock() {
@@ -1116,6 +1180,10 @@ impl Bridge {
                                 }
                                 let current = shared.lock().ok().and_then(|g| g.endpoint.clone());
                                 if current.as_ref().map(|e| e.generation) == Some(ep.generation) && !failed {
+                                    last_collab=None;
+                                    let _=session_tx.send(UiCommand::CollabStatus(ep.origin.clone(),ep.generation,json!({})));
+                                    let _ = session_tx.send(UiCommand::PublishTask(ep.origin.clone(), ep.generation, None));
+                                    let _ = session_tx.send(UiCommand::PublishCapabilities(ep.origin.clone(), ep.generation, Capabilities::NONE));
                                     failed = true;
                                     last_caps = Some(Capabilities::NONE);
                                     last_task_key = None;

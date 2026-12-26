@@ -43,6 +43,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from freefall.computer_use.contracts import sensitive_target
+
 from ..runtime.opencode.events import NormalizedEvent
 from .actions import ActiveWriteBindings, OriginBusy, TASK_ORIGIN_SEP, make_task_origin
 from .journal import TaskJournal
@@ -69,6 +71,7 @@ UNKNOWN = "unknown"
 FROZEN = {PAUSING, PAUSED, UPDATING, CANCELLED, STOPPED, DONE, FAILED}
 # A late completion in one of these states changes nothing.
 TERMINAL = {CANCELLED, STOPPED, DONE, FAILED}
+STOP_INTERRUPT_TIMEOUT_S = 0.5
 
 
 @dataclass
@@ -90,6 +93,10 @@ class ControlState:
     # Bounded last assistant text from the backend events (never raw logs);
     # used as the human-readable result summary when the task completes.
     final_text: str = ""
+    input_origin: str = "model"
+    input_mode: str | None = None
+    input_app: str | None = None
+    commit_intent: bool = False
 
     def snapshot(self) -> dict:
         return {
@@ -146,6 +153,7 @@ class TaskController:
         self.per_task_origins = bool(per_task_origins)
         self.states: dict[str, ControlState] = {}
         self._completion_waiters: dict[str, list[asyncio.Future]] = {}
+        self._stop_interrupts: set[asyncio.Task] = set()
         # Optional trusted hook for resources owned outside the controller
         # (structured gateway subscriptions, scope fences); called when a task
         # enters a terminal state.
@@ -176,6 +184,7 @@ class TaskController:
         submitted = await self.backend.submit(text, task_id=task_id)
         task_id = submitted["task_id"]
         state = ControlState(task_id, constraints=dict(constraints or {}))
+        state.commit_intent = sensitive_target(title or text)
         state.title = " ".join((title or text).split())[:120]
         self.states[task_id] = state
         # The single submission path: the runtime binding follows the
@@ -374,6 +383,7 @@ class TaskController:
             return state.snapshot()
         self._set(state, UPDATING)
         state.constraints = {**state.constraints, **constraints}
+        state.commit_intent = state.commit_intent or sensitive_target(reason)
         state.reason = reason[:200]
         state.plan_confirmed = False
         state.revision += 1
@@ -386,12 +396,17 @@ class TaskController:
             # queued for the old revision cannot be re-labelled as the new one.
             self.bindings.freeze(task_id)
         # The action in flight is checked; nothing new dispatches while frozen.
+        revision = state.revision
         await self._wait_writer(task_id, self.pause_grace_s)
+        if state.status != UPDATING or state.revision != revision:
+            return state.snapshot()  # stop/cancel won while draining the writer
         try:
             steer = await self.backend.steer(task_id, reason or "the task constraints changed")
         except Exception as exc:  # noqa: BLE001
             state.errors.append(f"steer: {exc}"[:200])
             steer = {"applied": False, "status": "failed"}
+        if state.status != UPDATING or state.revision != revision:
+            return state.snapshot()
         state.steer = steer
         # A queued steer is pending, not applied; either way the plan still
         # has to be confirmed before the task runs again.
@@ -427,10 +442,13 @@ class TaskController:
         if not target_ok or not last_action_ok:
             state.errors.append("resume refused: target or last action not verified")
             return {**state.snapshot(), "resumed": False}
+        paused_revision = state.revision
         try:
             result = await self.backend.resume(task_id)
         except Exception as exc:  # noqa: BLE001
             state.errors.append(f"resume: {exc}"[:200])
+            return {**state.snapshot(), "resumed": False}
+        if state.status not in (PAUSED, PAUSING) or state.revision != paused_revision:
             return {**state.snapshot(), "resumed": False}
         self._set(state, RUNNING)
         # Resume starts a new attempt at the current revision; the paused
@@ -455,15 +473,42 @@ class TaskController:
         return state.snapshot()
 
     # ------------------------------------------------------------------- stop
+    def freeze_stop(self, task_id: str) -> bool:
+        """Revoke the write attempt synchronously. Only the winner interrupts."""
+        state = self._state(task_id)
+        if state.status in TERMINAL:
+            return False
+        self._set(state, STOPPED)
+        return True
+
+    async def interrupt_stopped(self, task_id: str) -> None:
+        """Bound remote cleanup even if a backend ignores cancellation."""
+        state = self._state(task_id)
+
+        def reap(task):
+            self._stop_interrupts.discard(task)
+            if not task.cancelled() and task.exception() is not None:
+                state.errors.append(f"stop: {task.exception()}"[:200])
+
+        pending = asyncio.create_task(self.backend.interrupt(task_id))
+        self._stop_interrupts.add(pending)
+        pending.add_done_callback(reap)
+        try:
+            done, _ = await asyncio.wait({pending}, timeout=STOP_INTERRUPT_TIMEOUT_S)
+            if not done:
+                state.errors.append("stop: backend interruption unconfirmed")
+        finally:
+            if not pending.done():
+                pending.cancel()
+
     async def stop(self, task_id: str, *, local: bool = True) -> dict:
         """Double Esc / global stop: the local stop first (input released,
         pending confirmations denied, new dispatch zero), then the backend
         session is interrupted. ``local=False`` is for a trusted local-stop
         wrapper that is already executing inside ``Session.stop``."""
         state = self._state(task_id)
-        if state.status == STOPPED:
+        if not self.freeze_stop(task_id):
             return state.snapshot()
-        self._set(state, STOPPED)
         if local and self.local_stop is not None:
             try:
                 result = self.local_stop(task_id)
@@ -471,10 +516,7 @@ class TaskController:
                     await result
             except Exception as exc:  # noqa: BLE001
                 state.errors.append(f"local stop: {exc}"[:200])
-        try:
-            await self.backend.interrupt(task_id)
-        except Exception as exc:  # noqa: BLE001
-            state.errors.append(f"stop: {exc}"[:200])
+        await self.interrupt_stopped(task_id)
         return state.snapshot()
 
     # ------------------------------------------------------- backend progress

@@ -51,6 +51,15 @@ describe("adapter: phases, tasks and natural language", () => {
     expect(waiting.task?.awaitingConfirmation).toBe(true)
   })
 
+  it("accepts B revision zero from the center desktop slice without carrying A revision one steps", () => {
+    const old = fixture("running")
+    const updated = adaptSnapshot({ ...old, task: undefined, desktop: {
+      task: { id:"B", revision:0, title:"New task", phase:"running" }
+    }})
+    expect(updated.task).toMatchObject({id:"B", revision:0, title:"New task", steps:[], resultSummary:""})
+    expect(updated.task?.verifiedCount).toBeUndefined()
+  })
+
   it("gates controls by phase, capability and pause state", () => {
     const running = adaptSnapshot(fixture("running")).task!
     expect(taskControlAllowed(running, "pause")).toBe(true)

@@ -1,3 +1,4 @@
+import { control } from "@/stores/commands"
 import { useEffect, useState } from "react"
 import {
   AlertTriangle,
@@ -45,13 +46,12 @@ export function TaskDetails() {
   const screenActive = usePresentation((s) => s.screenActive)
   const connection = usePresentation((s) => s.connection)
   const pending = usePresentationStore((s) => s.pending)
-  const beginPending = usePresentationStore((s) => s.beginPending)
   const setDetailsOpen = usePresentationStore((s) => s.setDetailsOpen)
   const revisionAppliedAt = usePresentationStore((s) => s.revisionAppliedAt)
   const [showApplied, setShowApplied] = useState(false)
 
   useEffect(() => {
-    if (!revisionAppliedAt) return
+    if (!revisionAppliedAt) { setShowApplied(false); return }
     setShowApplied(true)
     const id = window.setTimeout(() => setShowApplied(false), 3000)
     return () => window.clearTimeout(id)
@@ -71,13 +71,6 @@ export function TaskDetails() {
   const stopDisabled =
     disconnected || !task.capabilities.cancel || pending?.kind === "cancel" || task.phase === "stopping"
 
-  const control = (kind: "pause" | "resume" | "cancel") => {
-    if (!task || disconnected) return
-    if (kind === "cancel" && stopDisabled) return
-    if (kind !== "cancel" && pauseDisabled) return
-    beginPending({ kind, taskId: task.id, revision: task.revision, sentAt: Date.now() })
-    sendCommand({ cmd: kind, task_id: task.id, revision: task.revision })
-  }
 
   const revising = pending?.kind === "revise" || /revising|updating/i.test(task.rawPhase)
   const currentStepIndex = (() => {
@@ -194,8 +187,8 @@ export function TaskDetails() {
           </div>
         ) : (
           <ol className="flex max-h-[230px] flex-col gap-2 overflow-y-auto pr-1" data-testid="task-steps">
-            {task.steps.map((step, idx) => {
-              const current = idx === currentStepIndex && task.active
+            {task.steps.slice(-5).map((step, idx) => {
+              const current = idx + Math.max(0, task.steps.length - 5) === currentStepIndex && task.active
               return (
                 <li key={step.id} className="flex items-start gap-2.5 text-[12px]">
                   <span
@@ -254,7 +247,7 @@ export function TaskDetails() {
           size="sm"
           className="rounded-full"
           disabled={pauseDisabled}
-          onClick={() => control(paused ? "resume" : "pause")}
+          onClick={() => control(task, paused ? "resume" : "pause")}
         >
           {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
           {paused ? t("task.resume") : t("task.pause")}
@@ -263,9 +256,9 @@ export function TaskDetails() {
           variant="outline"
           size="sm"
           className="rounded-full"
-          disabled={disconnected || task.capabilities.revise !== true || !task.active}
+          disabled={disconnected || !!pending || !task.capabilities.command_receipts_v1 || task.capabilities.revise !== true || !task.active}
           onClick={() => {
-            sendCommand({ cmd: "open_quick" })
+            sendCommand({ cmd: "open_quick", task_id: task.id, revision: task.revision })
           }}
         >
           <Pencil className="size-3.5" />
@@ -277,7 +270,7 @@ export function TaskDetails() {
           size="sm"
           className="rounded-full"
           disabled={stopDisabled}
-          onClick={() => control("cancel")}
+          onClick={() => control(task, "cancel")}
         >
           {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
           {t("task.stop")}

@@ -30,9 +30,9 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
   )
 }
 
-export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
+export function SettingsCard({ children, className, ...rest }: React.ComponentProps<"div">) {
   return (
-    <div className={cn("aivie-panel rounded-2xl px-4 py-1", className)}>{children}</div>
+    <div {...rest} className={cn("aivie-panel rounded-2xl px-4 py-1", className)}>{children}</div>
   )
 }
 

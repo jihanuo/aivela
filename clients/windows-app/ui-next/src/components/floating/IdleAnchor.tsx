@@ -1,3 +1,4 @@
+import { usePushToTalk } from "@/hooks/usePushToTalk"
 import { useRef } from "react"
 import { Mic, Monitor } from "lucide-react"
 import { BrandMark } from "@/components/brand/BrandMark"
@@ -39,6 +40,8 @@ export function IdleAnchor() {
   const screenActive = usePresentationStore((s) => s.state.screenActive)
   const taskActive = usePresentationStore((s) => Boolean(s.state.task?.active))
   const micOn = usePresentationStore((s) => s.state.audio.micEnabled)
+  const available = usePresentationStore(s => s.state.audio.micAvailable && s.state.connection === "connected")
+  const ptt = usePushToTalk(available && !taskActive)
   const { dragProps, wasDragged } = useDrag()
 
   if (entryStyle === "tray") return null
@@ -77,23 +80,7 @@ export function IdleAnchor() {
           className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           aria-label={t("anchor.holdToTalk")}
           title={t("anchor.holdToTalk")}
-          onPointerDown={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            sendCommand({ cmd: "ptt_start" })
-          }}
-          onPointerUp={(e) => {
-            e.stopPropagation()
-            sendCommand({ cmd: "ptt_stop" })
-          }}
-          onPointerLeave={(e) => {
-            e.stopPropagation()
-            sendCommand({ cmd: "ptt_stop" })
-          }}
-          onPointerCancel={(e) => {
-            e.stopPropagation()
-            sendCommand({ cmd: "ptt_stop" })
-          }}
+          {...ptt}
         >
           <Mic className="size-4" />
         </button>

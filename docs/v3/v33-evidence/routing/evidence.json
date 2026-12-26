@@ -1,0 +1,97 @@
+{
+  "kind": "v3.3 offline Edge built UI, mock IPC",
+  "checks": [
+    {
+      "name": "T04 empty draft follows active task",
+      "ok": true
+    },
+    {
+      "name": "T04 details route B revision zero",
+      "ok": true
+    },
+    {
+      "name": "T06 input usable width at 480 (444.5px)",
+      "ok": true
+    },
+    {
+      "name": "T13 progress keeps the draft",
+      "ok": true
+    },
+    {
+      "name": "T01 no retarget on task change",
+      "ok": true
+    },
+    {
+      "name": "T02 no retarget on revision change",
+      "ok": true
+    },
+    {
+      "name": "T03 double Enter sends one bound revision",
+      "ok": true
+    },
+    {
+      "name": "T03 original context",
+      "ok": true
+    },
+    {
+      "name": "T08 pending consistent across windows",
+      "ok": true
+    },
+    {
+      "name": "T09 applying is not applied",
+      "ok": true
+    },
+    {
+      "name": "T09 explicit admission",
+      "ok": true
+    },
+    {
+      "name": "T12 independent intent",
+      "ok": true
+    },
+    {
+      "name": "T14 full queue rejection preserves draft",
+      "ok": true
+    },
+    {
+      "name": "T16 queue control addresses queue id",
+      "ok": true
+    },
+    {
+      "name": "T25 exact receipt",
+      "ok": true
+    },
+    {
+      "name": "T25 missing receipt",
+      "ok": true
+    },
+    {
+      "name": "T25 redacted receipt does not fall back to run fields",
+      "ok": true
+    },
+    {
+      "name": "T26 incomplete result",
+      "ok": true
+    },
+    {
+      "name": "T26/T27 unknown recovery is safe",
+      "ok": true
+    },
+    {
+      "name": "T26/T27 target_lost recovery is safe",
+      "ok": true
+    },
+    {
+      "name": "no network or page errors",
+      "ok": true
+    }
+  ],
+  "errors": [],
+  "network_requests": 0,
+  "sha256": {
+    "center.html": "9566c2b1ecdbeed0e818b6c26b2ca4d185e457232dd62b8695185b6787fe3b0d",
+    "floating.html": "3471f1c16e88a48f0ff0eb28dec26f497be1ea3ebcd1a46a8d9b82f8778a1586",
+    "preview.html": "fb239117d3074cbb68859e0868779e3b423763aedcf37f615ebf6e7df504e3b9",
+    "quick.html": "ff8d7b641b72f385a9395b2ea958bc25f30b8d2e293c52365ad6ec757893b757"
+  }
+}

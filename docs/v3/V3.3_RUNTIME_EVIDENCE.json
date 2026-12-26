@@ -1,0 +1,57 @@
+{
+  "generated_utc": "2026-12-26T13:35:36Z",
+  "baseline": "f0352c1 + V3.3 worktree",
+  "native_host": false,
+  "browser": {
+    "isolated_profile": true,
+    "tabs": 2,
+    "target_readback": [
+      "idle",
+      "clicked"
+    ],
+    "open_gateway": [
+      "verified",
+      "refused"
+    ],
+    "stale_after_open": true,
+    "cross_tab_refused": true,
+    "stale_after_reload": true,
+    "unauthorized_before_creation": true,
+    "hits": {
+      "/popup.html": 3
+    },
+    "executable": "msedge.exe",
+    "stopped_before_navigation": true,
+    "profile_removed": true,
+    "status": "pass"
+  },
+  "excel": {
+    "provider": "Microsoft Excel",
+    "version": "16.0",
+    "new_hidden_instance": true,
+    "initial_value": 27000,
+    "final_readback": 12000,
+    "query_revision": 0,
+    "revised_outcome": "applied",
+    "model": "deterministic fake",
+    "prepared": [
+      "office_write_range",
+      "office_write_range",
+      "office_write_range"
+    ],
+    "finished": [
+      "verified",
+      "verified",
+      "stale"
+    ],
+    "stale_write_refused": true,
+    "save_declined": true,
+    "no_file_saved": true,
+    "queued_then_held": true,
+    "queued_then_cleared": true,
+    "stopped_late_write_refused": true,
+    "isolated_process_exited": true,
+    "cleanup_wait_s": 0.109,
+    "status": "pass"
+  }
+}

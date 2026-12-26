@@ -34,6 +34,7 @@ use crate::control_bridge::{BridgeUpdate, Endpoint};
 /// [`UiCommand::ControlResult`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlRequest {
+    pub explicit: Option<(u64, String, u64, Value)>,
     pub task_id: String,
     pub revision: u64,
     pub op: TaskOp,
@@ -168,6 +169,10 @@ pub struct Configure {
 
 #[derive(Debug)]
 pub enum UiCommand {
+    Bound(Value),
+    CancelRecording,
+    CollabStatus(String, u64, Value),
+    CollabResult(u64, Value),
     Configure(Configure),
     Submit(String),
     Stop,
@@ -203,10 +208,10 @@ pub enum UiCommand {
     /// task. `Stop` remains the only global stop.
     StopSpeaking,
     /// The Aivela bridge publishes the running task; `None` clears it.
-    PublishTask(Option<ExternalTask>),
+    PublishTask(String, u64, Option<ExternalTask>),
     /// The Aivela bridge publishes what the controller can do; the Freefall
     /// worker publishes `Capabilities::NONE` on Configure.
-    PublishCapabilities(Capabilities),
+    PublishCapabilities(String, u64, Capabilities),
     /// The bridge's answer to a forwarded [`ControlRequest`].
     ControlResult {
         task_id: String,
@@ -246,6 +251,9 @@ pub struct AppInfo {
 
 #[derive(Debug, Clone)]
 pub enum SessionEvent {
+    CollabReset(u64),
+    CollabStatus(u64, Value),
+    CollabResult(u64, Value),
     Status {
         phase: String,
         detail: String,
@@ -554,6 +562,9 @@ struct Worker {
     recipients: Vec<String>,
     /// Text submitted before consent was asked for; sent once accepted.
     pending_text: Option<String>,
+    pending_action: Option<Value>,
+    collab_epoch: u64,
+    runtime_origin: Option<String>,
     active: bool,
     live: bool,
     ptt: bool,
@@ -609,6 +620,9 @@ impl Worker {
             gate: consent::Gate::new(consent, false, Box::new(|_| None)),
             recipients: Vec::new(),
             pending_text: None,
+            pending_action: None,
+            collab_epoch: 0,
+            runtime_origin: None,
             active: false,
             live: false,
             ptt: false,
@@ -719,6 +733,7 @@ impl Worker {
         // Forwarded: the bridge answers through `UiCommand::ControlResult`,
         // and that answer (not this forward) becomes the TaskControl event.
         let request = ControlRequest {
+            explicit: None,
             task_id: task_id.clone(),
             revision,
             op,
@@ -749,8 +764,128 @@ impl Worker {
         });
     }
 
+    fn notify_bound(&self, v: &Value, status: &str, reason: &str) {
+        let epoch = v["session_generation"].as_u64().unwrap_or(0);
+        self.emit(SessionEvent::CollabResult(
+            epoch,
+            crate::collaboration::outcome(v, status, reason),
+        ));
+    }
+
+    fn invalidate_bound(&mut self) {
+        self.pending_text = None;
+        self.pending_action = None;
+        self.runtime_origin = None;
+        self.collab_epoch += 1;
+        self.emit(SessionEvent::CollabReset(self.collab_epoch));
+    }
+
+    fn bound_action(&mut self, v: Value) {
+        use crate::collaboration::field;
+        let Some(origin) = self
+            .runtime_origin
+            .clone()
+            .filter(|_| v["session_generation"].as_u64() == Some(self.collab_epoch))
+        else {
+            self.notify_bound(&v, "rejected", "Session changed");
+            return;
+        };
+        let cmd = field(&v, "cmd");
+        if cmd == "enqueue" || cmd == "revise" {
+            if !self
+                .cfg
+                .as_ref()
+                .is_some_and(|cfg| cfg.private_app == field(&v, "scope") && cfg.mode.as_str() == field(&v, "mode"))
+            {
+                self.notify_bound(&v, "rejected", "Scope changed");
+                return;
+            }
+        }
+        if cmd == "enqueue" {
+            if self.pending_text.is_some() || self.pending_action.is_some() {
+                self.notify_bound(&v, "rejected", "Another request awaits consent");
+                return;
+            }
+            if !self.gate.pending(&self.recipients).is_empty() {
+                self.pending_action = Some(v);
+                self.emit(SessionEvent::ConsentNeeded {
+                    recipients: self.recipients.clone(),
+                });
+                return;
+            }
+            let Some(run) = self.run.as_mut() else {
+                self.notify_bound(&v, "rejected", "Disconnected");
+                return;
+            };
+            match run.client.send_explicit_task(
+                field(&v, "text"),
+                field(&v, "command_id"),
+                field(&v, "scope"),
+                field(&v, "mode"),
+                v["replay"] == true,
+            ) {
+                Ok(()) => self.notify_bound(&v, "sending", ""),
+                Err(_) => self.notify_bound(&v, "unknown", "Delivery unconfirmed"),
+            }
+            return;
+        }
+        let id = field(&v, "task_id");
+        let rev = v["revision"].as_u64().unwrap_or_default();
+        let op = match cmd {
+            "revise" => TaskOp::Revise {
+                instruction: field(&v, "instruction").into(),
+            },
+            "pause" => TaskOp::Pause,
+            "resume" => TaskOp::Resume,
+            "cancel" => TaskOp::Cancel,
+            "queue_clear" | "queue_remove" | "queue_resume" => TaskOp::Pause, // queue routing is by envelope
+            _ => {
+                self.notify_bound(&v, "rejected", "Unsupported action");
+                return;
+            }
+        };
+        if !cmd.starts_with("queue_")
+            && (!op.allowed_by(&self.capabilities) || !matches!(&self.external_task,Some((t,r)) if t==id && *r==rev))
+        {
+            self.notify_bound(&v, "rejected", "Task changed");
+            return;
+        }
+        let request = ControlRequest {
+            task_id: id.into(),
+            revision: rev,
+            op,
+            explicit: Some((self.collab_epoch, origin, self.runtime_generation, v.clone())),
+        };
+        if !self.control.as_ref().is_some_and(|tx| tx.send(request).is_ok()) {
+            self.notify_bound(&v, "rejected", "Control channel unavailable");
+        }
+    }
+
     fn on_command(&mut self, cmd: UiCommand) {
         match cmd {
+            UiCommand::Bound(v) => self.bound_action(v),
+            UiCommand::CollabStatus(origin, generation, data) => {
+                if self.runtime_origin.as_deref() == Some(&origin) && self.runtime_generation == generation {
+                    self.emit(SessionEvent::CollabStatus(self.collab_epoch, data));
+                }
+            }
+            UiCommand::CollabResult(epoch, row) => {
+                if self.collab_epoch == epoch {
+                    self.emit(SessionEvent::CollabResult(epoch, row))
+                }
+            }
+            UiCommand::CancelRecording => {
+                if self.ptt {
+                    self.ptt = false;
+                    if let Some(run) = self.run.as_mut() {
+                        let _ = run.client.cancel_audio();
+                    }
+                    self.emit(SessionEvent::Ptt {
+                        recording: false,
+                        error: None,
+                    });
+                }
+            }
             UiCommand::Shutdown => {}
             UiCommand::Configure(cfg) => {
                 if self.cfg.as_ref() != Some(&cfg) {
@@ -789,6 +924,10 @@ impl Worker {
                 }
             }
             UiCommand::Submit(text) => {
+                if self.pending_text.is_some() || self.pending_action.is_some() {
+                    self.status("waiting", "Another request awaits consent");
+                    return;
+                }
                 let text = text.trim().to_string();
                 if text.is_empty() {
                     return;
@@ -812,7 +951,19 @@ impl Worker {
                 self.proceed_send(text);
             }
             UiCommand::ConsentAccept { recipients } => {
+                if recipients != self.recipients {
+                    self.on_command(UiCommand::ConsentDecline);
+                    return;
+                }
                 let _ = self.gate.accept(&recipients);
+                if !self.gate.pending(&self.recipients).is_empty() {
+                    self.on_command(UiCommand::ConsentDecline);
+                    return;
+                }
+                if let Some(action) = self.pending_action.take() {
+                    self.bound_action(action);
+                    return;
+                }
                 if let Some(text) = self.pending_text.take() {
                     if let Err(e) = self.ensure_client() {
                         self.emit(SessionEvent::Error {
@@ -825,6 +976,9 @@ impl Worker {
                 }
             }
             UiCommand::ConsentDecline => {
+                if let Some(v) = self.pending_action.take() {
+                    self.notify_bound(&v, "rejected", "Consent declined");
+                }
                 self.pending_text = None;
                 self.status("waiting", "Nothing was sent: you did not accept");
             }
@@ -900,6 +1054,9 @@ impl Worker {
                 });
             }
             UiCommand::AudioChunk(bytes) => {
+                if !self.ptt && !self.live {
+                    return;
+                }
                 let mut err = None;
                 if let Some(run) = self.run.as_mut()
                     && let Err(e) = run.client.send_audio(&bytes)
@@ -911,6 +1068,9 @@ impl Worker {
                 }
             }
             UiCommand::AudioEnd => {
+                if !self.ptt {
+                    return;
+                }
                 self.ptt = false;
                 if let Some(run) = self.run.as_mut() {
                     let pointer = cursor_pos();
@@ -931,7 +1091,10 @@ impl Worker {
             }
             UiCommand::TaskControl { task_id, revision, op } => self.on_task_control(task_id, revision, op),
             UiCommand::StopSpeaking => self.stop_speaking(),
-            UiCommand::PublishTask(task) => {
+            UiCommand::PublishTask(origin, generation, task) => {
+                if self.runtime_origin.as_deref() != Some(&origin) || self.runtime_generation != generation {
+                    return;
+                }
                 match task {
                     Some(t) => {
                         self.emit(SessionEvent::TaskRun(Some(t.clone())));
@@ -999,7 +1162,11 @@ impl Worker {
             UiCommand::PublishEvents { events, seq, resync_count } => {
                 self.emit(SessionEvent::Events { events, seq, resync_count });
             }
-            UiCommand::PublishCapabilities(c) => self.publish_capabilities(c),
+            UiCommand::PublishCapabilities(origin, generation, c) => {
+                if self.runtime_origin.as_deref() == Some(&origin) && self.runtime_generation == generation {
+                    self.publish_capabilities(c);
+                }
+            }
             UiCommand::ControlResult {
                 task_id,
                 revision,
@@ -1186,6 +1353,7 @@ impl Worker {
     }
 
     fn stop_all(&mut self, by_user: bool) {
+        self.runtime_stopped(None);
         self.live = false;
         self.active = false;
         self.ptt = false;
@@ -1527,8 +1695,20 @@ impl Worker {
                     && token_ok
                     && generation_ok
                     && r.control.port != 0
-                    && let Some(tx) = &self.runtime
+                    && let Some(tx) = self.runtime.clone()
                 {
+                    // The first ready message can arrive while the first text
+                    // is awaiting hosted-service consent. It is still this session.
+                    if self.runtime_origin.is_some() {
+                        self.invalidate_bound();
+                        self.external_task = None;
+                        self.publish_capabilities(Capabilities::NONE);
+                        self.emit(SessionEvent::TaskRun(None));
+                    } else {
+                        self.collab_epoch += 1;
+                        self.emit(SessionEvent::CollabReset(self.collab_epoch));
+                    }
+                    self.runtime_origin = Some(r.control.origin.clone());
                     self.runtime_generation = r.generation;
                     let _ = tx.send(BridgeUpdate::Ready(Endpoint {
                         host: r.control.host,
@@ -1567,6 +1747,7 @@ impl Worker {
     /// bridge endpoint, disable the capabilities and make a live external
     /// task visibly unknown instead of leaving the last view in place.
     fn runtime_stopped(&mut self, generation: Option<u64>) {
+        self.invalidate_bound();
         self.emit(SessionEvent::TaskRun(None));
         if let Some(tx) = &self.runtime {
             let _ = tx.send(BridgeUpdate::Stopped { generation });
@@ -2282,24 +2463,80 @@ mod tests {
     }
 
     #[test]
+    fn pending_consent_cannot_be_overwritten_or_applied_to_a_different_scope() {
+        let (mut w, _rt_rx, rx) = owner_worker();
+        w.runtime_origin = Some("s_1".into());
+        w.collab_epoch = 5;
+        let consent = std::env::temp_dir().join(format!(
+            "aivela-consent-{}-{:?}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        w.gate = consent::Gate::new(Some(consent.clone()), false, Box::new(|_| None));
+        w.recipients = vec!["example.org".into()];
+        let mut action = serde_json::json!({"cmd":"enqueue","command_id":"first","text":"example","scope":"",
+            "session_generation":5,"mode":w.cfg.as_ref().unwrap().mode.as_str()});
+        w.bound_action(action.clone());
+        action["command_id"] = serde_json::json!("second");
+        w.bound_action(action);
+        assert_eq!(w.pending_action.as_ref().unwrap()["command_id"], "first");
+        w.cfg.as_mut().unwrap().private_app = "other".into();
+        w.on_command(UiCommand::ConsentAccept {
+            recipients: w.recipients.clone(),
+        });
+        let _ = std::fs::remove_file(consent);
+        assert!(w.pending_action.is_none());
+        let results: Vec<_> = rx
+            .try_iter()
+            .filter_map(|event| match event {
+                SessionEvent::CollabResult(5, row) => Some(row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0]["command_id"], "second");
+        assert_eq!(results[1]["error"], "Scope changed");
+    }
+
+    #[test]
     fn published_external_task_is_marked_with_its_source() {
         let (mut w, _rt_rx, rx) = owner_worker();
-        w.on_command(UiCommand::PublishTask(Some(ExternalTask {
-            id: "t1".into(),
-            revision: 4,
-            phase: "running".into(),
-            title: "Fill the form".into(),
-            verified_count: Some(1),
-            total: Some(3),
-            app: Some("Notepad".into()),
-            mode: Some("background".into()),
-            started_at: Some(1.0),
-            updated_at: Some(2.0),
-            finished_at: None,
-            last_error: String::new(),
-            result_summary: String::new(),
-            steps: Vec::new(),
-        })));
+        w.runtime_origin = Some("local".into());
+        w.runtime_generation = 2;
+        w.on_command(UiCommand::PublishCapabilities(
+            "local".into(),
+            1,
+            Capabilities {
+                pause: true,
+                ..Capabilities::NONE
+            },
+        ));
+        assert!(w.capabilities.all_false());
+        w.on_command(UiCommand::PublishTask(
+            "local".into(),
+            2,
+            Some(ExternalTask {
+                id: "t1".into(),
+                revision: 4,
+                phase: "running".into(),
+                title: "Fill the form".into(),
+                verified_count: Some(1),
+                total: Some(3),
+                app: Some("Notepad".into()),
+                mode: Some("background".into()),
+                started_at: Some(1.0),
+                updated_at: Some(2.0),
+                finished_at: None,
+                last_error: String::new(),
+                result_summary: String::new(),
+                steps: Vec::new(),
+            }),
+        ));
+        w.on_command(UiCommand::PublishTask("local".into(), 1, None));
+        assert_eq!(w.external_task, Some(("t1".into(), 4)));
         let mut saw_busy = false;
         let mut state = None;
         while let Ok(ev) = rx.try_recv() {

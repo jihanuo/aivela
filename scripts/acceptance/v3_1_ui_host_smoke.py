@@ -19,6 +19,7 @@ URL); this verifies the host/UI contract, not model execution.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import hashlib
 import json
 import os
@@ -36,7 +37,7 @@ import v3_ui_styles_smoke as base  # noqa: E402  (shared CDP/eval helpers)
 
 ROOT = HERE.parents[1]
 APP = pathlib.Path(os.environ.get("AIVELA_APP") or (ROOT / "clients" / "target" / "release" / "aivela.exe"))
-OUT_DIR = ROOT / "docs" / "v3" / "runs" / "v3.1-ui-2026-12-25" / "host"
+OUT_DIR = pathlib.Path(os.environ.get("AIVELA_UI_SMOKE_DIR") or ROOT / "docs" / "v3" / "runs" / "v3.3-ui") / "host"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 base.OUT_DIR = OUT_DIR
 
@@ -131,10 +132,14 @@ class HostSession:
         env.update(self.env_extra)
         self.log = open(self.log_path, "w", encoding="utf-8")
         self.app = subprocess.Popen([str(APP)], env=env, cwd=str(ROOT), stdout=self.log, stderr=subprocess.STDOUT)
-        self.mgr = await base.connect_target(self.cdp_port, "Aivela", 160, 0.25)
-        if not self.mgr:
-            raise AssertionError(f"Aivela manager page did not appear (exit={self.app.poll()})")
-        self.prim = await base.connect_target(self.cdp_port, "Aivela Floating", 80, 0.25)
+        try:
+            self.mgr = await asyncio.wait_for(base.connect_target(self.cdp_port, "Aivela", 160, 0.25), 40)
+            if not self.mgr:
+                raise AssertionError(f"Aivela manager page did not appear (exit={self.app.poll()})")
+            self.prim = await asyncio.wait_for(base.connect_target(self.cdp_port, "Aivela Floating", 80, 0.25), 25)
+        except BaseException:
+            await self.close()
+            raise
         return self
 
     async def close(self) -> dict:
@@ -168,8 +173,8 @@ class HostSession:
 def write_evidence(status: str, summaries: list[dict], extra: dict | None = None) -> None:
     ev = {
         "schema_version": 1,
-        "date": "2026-12-25",
-        "kind": "v3.1-ui-host-smoke",
+        "date": datetime.date.today().isoformat(),
+        "kind": "v3.3-ui-host-smoke",
         "status": status,
         "executable": str(APP),
         "executable_sha256": hashlib.sha256(APP.read_bytes()).hexdigest() if APP.is_file() else None,
@@ -306,7 +311,8 @@ async def main() -> int:
             dbg_focus = await base.eval_js(quick, "JSON.stringify({hasFocus: document.hasFocus(), active: document.activeElement && document.activeElement.tagName})")
             await base.eval_js(quick, "document.querySelector('[data-testid=command-textarea]').focus(); true")
             await base.wait_js(quick, "document.activeElement && document.activeElement.tagName === 'TEXTAREA'", 2.0)
-            await type_text(quick, "Check the latest report")
+            draft = await base.eval_js(quick, "document.querySelector('[data-testid=command-textarea]').value")
+            check("quick_preserves_hidden_draft", draft == "Check the latest report")
             await asyncio.sleep(0.3)
             dbg_before = await base.eval_js(quick, "JSON.stringify({val: document.querySelector('[data-testid=command-textarea]').value, taDisabled: document.querySelector('[data-testid=command-textarea]').disabled, sendDisabled: document.querySelector('[data-testid=send-button]').disabled, hasFocus: document.hasFocus(), active: document.activeElement && document.activeElement.tagName})")
             if not json.loads(dbg_before).get("val"):
@@ -329,19 +335,20 @@ async def main() -> int:
                 await asyncio.sleep(0.1)
             screenshots.append((await base.shot(sess.prim, "floating-after-submit.png")).name)
 
-            # The submit handler records the user line in the host snapshot;
-            # Advanced -> recent activity renders it (proving the IPC arrived).
+            # The host records a receipt, never the submitted text.
             await base.eval_js(sess.mgr, """(() => {
               const b = Array.from(document.querySelectorAll('[data-sidebar=menu-button]')).find(x => x.textContent.includes('Advanced'));
               b.click(); return true;
             })()""")
             ok_adv = await base.wait_js(sess.mgr, "(document.querySelector('[data-testid=center-page] h1')||{}).textContent === 'Advanced'", 5.0)
             await asyncio.sleep(0.35)
-            in_logs = await base.wait_js(sess.mgr, "document.body.innerText.includes('Check the latest report')", 3.0)
+            in_logs = await base.wait_js(sess.mgr, "document.body.innerText.includes('Request received')", 3.0)
+            leaked = await base.eval_js(sess.mgr, "document.body.innerText.includes('Check the latest report')")
+            check("quick_user_text_excluded_from_diagnostics", ok_adv and bool(in_logs) and leaked is False)
             check(
                 "quick_reopen_submit_via_button_reaches_host",
                 bool(ok_reopen) and quick_hidden is True and bool(ok_adv) and bool(in_logs),
-                {"reopened": bool(ok_reopen), "quick_hidden": quick_hidden, "advanced": bool(ok_adv), "logged": bool(in_logs), "focus": dbg_focus, "before": dbg_before},
+                {"reopened": bool(ok_reopen), "quick_hidden": quick_hidden, "advanced": bool(ok_adv), "receipt": bool(in_logs), "focus": dbg_focus, "before": {k:v for k,v in json.loads(dbg_before).items() if k!="val"}},
             )
             screenshots.append((await base.shot(sess.mgr, "center-advanced-after-submit.png")).name)
 

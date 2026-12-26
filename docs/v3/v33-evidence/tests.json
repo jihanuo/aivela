@@ -1,0 +1,281 @@
+{
+  "date": "2026-12-26",
+  "os": "Windows x64",
+  "python": "3.12",
+  "overlap": "Overlapping batches. Do not sum results.",
+  "python_runs": {
+    "safe4": {
+      "result": "2882 passed, 9 skipped in 352.89s (0:05:52)",
+      "skipped": [
+        "SKIPPED [1] tests/test_run_guards.py:40: no Unix socket pairs here",
+        "SKIPPED [5] tests/test_elements.py: Windows: hard-codes /tmp, which Windows does not have (issue #63)",
+        "SKIPPED [2] tests/test_elements.py:274: Windows: hard-codes /tmp, which Windows does not have (issue #63)",
+        "SKIPPED [1] tests/test_elements.py:461: the test server listens on a unix socket"
+      ],
+      "failures": []
+    },
+    "safe5": {
+      "result": "2882 passed, 9 skipped in 314.76s (0:05:14)",
+      "skipped": [
+        "SKIPPED [1] tests/test_run_guards.py:40: no Unix socket pairs here",
+        "SKIPPED [5] tests/test_elements.py: Windows: hard-codes /tmp, which Windows does not have (issue #63)",
+        "SKIPPED [2] tests/test_elements.py:274: Windows: hard-codes /tmp, which Windows does not have (issue #63)",
+        "SKIPPED [1] tests/test_elements.py:461: the test server listens on a unix socket"
+      ],
+      "failures": []
+    },
+    "aivelaClean": {
+      "result": "321 passed, 8 skipped in 24.41s",
+      "skipped": [
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:247: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:270: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:281: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:321: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:40: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:48: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:65: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:103: sherpa-onnx adapter or bilingual streaming model not installed"
+      ],
+      "failures": []
+    },
+    "freefall-windowsRouterFinal": {
+      "result": "167 passed, 8 skipped in 11.62s",
+      "skipped": [
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:247: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:270: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:281: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_ptt_streaming_sherpa.py:321: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:40: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:48: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:65: sherpa-onnx adapter or bilingual streaming model not installed",
+        "SKIPPED [1] tests/test_v3_sherpa_asr.py:103: sherpa-onnx adapter or bilingual streaming model not installed"
+      ],
+      "failures": []
+    },
+    "aivelaAll": {
+      "result": "1 failed, 326 passed in 104.24s (0:01:44)",
+      "skipped": [],
+      "failures": [
+        "_______________ test_the_real_binary_starts_healthily_and_stops _______________",
+        "E   aivela.runtime.opencode.server.OpenCodeServerError: OpenCode did not become healthy in 60s (health: ConnectError): opencode server listening on http://127.0.0.1:2358"
+      ]
+    },
+    "aivelaParity": {
+      "result": "78 passed in 108.34s (0:01:48)"
+    },
+    "freefall-windowsParity": {
+      "result": "78 passed in 108.85s (0:01:48)"
+    },
+    "aivelaExtra": {
+      "result": "1 failed, 79 passed in 940.61s (0:15:40)",
+      "failed": "test_every_deny_pattern_stays_linear_on_adversarial_repeats",
+      "over_10ms_cap": 143
+    },
+    "freefall-windowsExtra": {
+      "result": "1 failed, 79 passed in 951.36s (0:15:51)",
+      "failed": "test_every_deny_pattern_stays_linear_on_adversarial_repeats",
+      "over_10ms_cap": 139
+    }
+  },
+  "rust_host": {
+    "result": "test result: FAILED. 147 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.04s",
+    "cases": [
+      "test audio::tests::a_new_utterance_after_completion_reports_playing_again ... ok",
+      "test audio::tests::input_handler_emits_one_level_per_chunk ... ok",
+      "test audio::tests::level_smooths_and_stays_in_range ... ok",
+      "test audio::tests::resampler_doubles_and_halves_without_jumps ... ok",
+      "test audio::tests::playback_reports_playing_then_natural_completion ... ok",
+      "test audio::tests::rms_matches_a_sine_and_is_empty_safe ... ok",
+      "test audio::tests::resampler_keeps_a_sine_frequency_and_reset_drops_stale_samples ... ok",
+      "test audio::tests::stop_clears_queue_resampler_and_reports_stopped ... ok",
+      "test audio::tests::stop_when_idle_is_silent_and_repeated_stop_is_idempotent ... ok",
+      "test audio::tests::resampler_output_is_continuous_across_chunk_boundaries ... ok",
+      "test collaboration::tests::bound_request_has_one_target_and_never_exposes_its_body ... ok",
+      "test brain::tests::the_command_names_the_model_voice_and_owner_token ... ok",
+      "test brain::tests::opencode_settings_reach_the_command ... ok",
+      "test collaboration::tests::completed_between_polls_is_retained_once ... ok",
+      "test collaboration::tests::late_ack_is_not_success_and_does_not_cross_generation ... ok",
+      "test collaboration::tests::queue_receipt_tracks_actual_start_and_survives_late_status ... ok",
+      "test collaboration::tests::stale_generation_scope_task_and_revision_are_refused ... ok",
+      "test control_bridge::tests::endpoint_debug_redacts_the_token ... ok",
+      "test control_bridge::tests::event_sanitizer_drops_secrets_keys_and_raw_paths ... ok",
+      "test control_bridge::tests::invalid_targets_are_not_annotated ... ok",
+      "test control_bridge::tests::presentation_events_translate_to_bounded_overlay_commands ... ok",
+      "test control_bridge::tests::status_parsing_reads_task_caps_and_table_target ... ok",
+      "test floating::tests::a_missing_marker_is_an_error_not_a_silent_pass ... ok",
+      "test floating::tests::assets_cannot_end_their_own_block ... ok",
+      "test floating::tests::capture_and_listening_stay_visible_even_when_idle_hidden ... ok",
+      "test floating::tests::composition_keeps_the_script_after_the_markup ... ok",
+      "test floating::tests::composition_replaces_both_marked_blocks ... ok",
+      "test floating::tests::idle_without_capture_respects_hidden_and_icon_preferences ... ok",
+      "test floating::tests::next_ui_documents_are_self_contained_entries ... ok",
+      "test floating::tests::shell_sizes_match_the_contract ... ok",
+      "test floating::tests::shipped_ui_has_no_fake_task_mock_and_shows_capture_chip ... ok",
+      "test floating::tests::window_titles_are_distinct ... ok",
+      "test glass::tests::accessibility_and_transparency_settings_force_readable_fallback ... ok",
+      "test glass::tests::css_material_matches_choice_for_this_machine ... ok",
+      "test glass::tests::floating_surfaces_fall_back_to_tint_and_settings_use_native_backdrop ... ok",
+      "test glass::tests::material_and_feedback_preferences_parse_strictly ... ok",
+      "test glass::tests::overlay_is_never_blurred ... ok",
+      "test hotkey::tests::hook_reports_ptt_down_and_up_for_injected_keys ... ignored, needs an interactive Windows desktop for keybd_event injection",
+      "test hotkey::tests::modifier_state_and_chord_matching ... ok",
+      "test hotkey::tests::parses_the_default_and_others ... ok",
+      "test interaction::tests::both_phase_vocabularies_map ... ok",
+      "test interaction::tests::confirm_closed_must_match_the_held_id ... ok",
+      "test interaction::tests::control_requires_capability_and_the_current_revision ... ok",
+      "test interaction::tests::errors_and_paused_never_auto_hide ... ok",
+      "test interaction::tests::freefall_tasks_have_no_task_control ... ok",
+      "test interaction::tests::listening_and_running_coexist ... ok",
+      "test interaction::tests::ordering_rules_drop_stale_events ... ok",
+      "test interaction::tests::queued_task_has_independent_revision_and_cannot_be_replaced_by_old_updates ... ok",
+      "test interaction::tests::reconnect_clears_the_stream_state ... ok",
+      "test interaction::tests::snapshot_shape_matches_the_contract ... ok",
+      "test interaction::tests::surface_policy_and_auto_hide ... ok",
+      "test overlay::tests::annotation_json_is_lenient_only_where_documented ... ok",
+      "test overlay::tests::annotation_kinds_are_closed_and_round_trip ... ok",
+      "test overlay::tests::clear_carries_gen_and_seq ... ok",
+      "test overlay::tests::duplicate_id_is_a_replace ... ok",
+      "test overlay::tests::edges_cannot_overflow ... ok",
+      "test overlay::tests::origin_sets_window_position ... ok",
+      "test overlay::tests::overlay_setup_rejects_a_missing_hwnd ... ok",
+      "test overlay::tests::rect_fully_outside_is_out_of_bounds ... ok",
+      "test overlay::tests::remove_serialises_the_id ... ok",
+      "test overlay::tests::script_escapes_a_label_containing_script_tag ... ok",
+      "test overlay::tests::script_for_in_rejects_rects_outside_the_overlay ... ok",
+      "test overlay::tests::script_round_trips_the_upsert_shape ... ok",
+      "test overlay::tests::target_rect_comes_from_rect_or_mapping_region ... ok",
+      "test overlay::tests::unknown_commands_have_no_script ... ok",
+      "test overlay::tests::zero_size_is_invalid ... ok",
+      "test placement::tests::all_corners_protected_picks_least_overlap ... ok",
+      "test placement::tests::anchor_serde_defaults_and_settings_strings ... ok",
+      "test placement::tests::auto_hide_taskbar_work_equals_bounds ... ok",
+      "test placement::tests::bounds_defaulting_to_work_area ... ok",
+      "test placement::tests::clamp_rect_on_negative_monitor ... ok",
+      "test placement::tests::confirm_card_centred_near_top_on_each_monitor ... ok",
+      "test placement::tests::dragged_window_on_negative_monitor_round_trips ... ok",
+      "test placement::tests::dragged_window_saves_the_monitor_it_landed_on ... ok",
+      "test placement::tests::left_secondary_at_150_percent_uses_its_own_scale ... ok",
+      "test placement::tests::mixed_dpi_primary_100_and_secondary_150 ... ok",
+      "test placement::tests::monitor_for_point_accepts_bounds_beyond_work_area ... ok",
+      "test placement::tests::next_clockwise_covers_all_four ... ok",
+      "test placement::tests::overlay_follows_the_authorized_target_monitor ... ok",
+      "test placement::tests::pointer_negative_coordinates_land_on_left_monitor ... ok",
+      "test placement::tests::pointer_outside_all_monitors_falls_back_to_primary ... ok",
+      "test placement::tests::primary_1920x1080_default_corner ... ok",
+      "test placement::tests::protected_rect_moves_to_next_corner_clockwise ... ok",
+      "test placement::tests::protected_rects_walk_clockwise_until_a_legal_corner ... ok",
+      "test placement::tests::quick_panel_clamps_to_forty_percent_height_and_max_width ... ok",
+      "test placement::tests::quick_panel_on_negative_monitor_stays_in_bounds ... ok",
+      "test placement::tests::saved_anchor_monitor_wins_over_target ... ok",
+      "test placement::tests::saved_anchor_recomputes_after_dpi_change ... ok",
+      "test placement::tests::saved_normalized_anchor_is_used_and_clamped ... ok",
+      "test placement::tests::size_larger_than_work_area_is_clamped ... ok",
+      "test placement::tests::taskbar_excludes_bottom_48px ... ok",
+      "test placement::tests::to_anchor_round_trips_the_corner ... ok",
+      "test placement::tests::unknown_saved_monitor_clamps_when_primary_is_small ... ok",
+      "test placement::tests::unknown_saved_monitor_falls_back_to_primary_and_clamps ... ok",
+      "test presentation_settings::tests::a_mistyped_key_does_not_discard_the_others ... ok",
+      "test presentation_settings::tests::a_whole_settings_object_round_trips ... ok",
+      "test presentation_settings::tests::defaults_match_the_contract ... ok",
+      "test presentation_settings::tests::material_and_feedback_modes_load_and_fall_back ... ok",
+      "test presentation_settings::tests::old_and_partial_files_load ... ok",
+      "test session::tests::annotation_rect_accepts_arrays_and_objects_only ... ok",
+      "test session::tests::capture_state_is_published_only_on_change ... ok",
+      "test session::tests::control_is_refused_until_a_capability_is_published ... ok",
+      "test session::tests::control_needs_the_current_task_and_revision ... ok",
+      "test session::tests::freefall_phases_map_to_the_contract_vocabulary ... ok",
+      "test session::tests::level_throttle_is_about_fifteen_hz_and_drops_repeats ... ok",
+      "test session::tests::pending_consent_cannot_be_overwritten_or_applied_to_a_different_scope ... ok",
+      "test session::tests::published_external_task_is_marked_with_its_source ... ok",
+      "test session::tests::runtime_ready_needs_owner_session_loopback_token_and_generation ... ok",
+      "test session::tests::runtime_stopped_clears_capabilities_and_marks_a_live_task_unknown ... ok",
+      "test session::tests::stop_speaking_silences_voice_without_stopping_the_task ... ok",
+      "test settings::tests::appdata_dir_is_aivela_not_freefall ... ok",
+      "test settings::tests::browser_domain_allowlist_is_normalized_and_validated ... ok",
+      "test settings::tests::credential_targets_use_the_aivela_prefix ... ok",
+      "test settings::tests::default_provider_is_deepseek_flash_with_deepseek_asr ... ok",
+      "test settings::tests::defaults_are_production_opencode_with_desktop_features_on ... ok",
+      "test settings::tests::entry_style_migrates_legacy_hidden_to_the_input_bar ... ok",
+      "test settings::tests::first_existing_skips_missing_entries_and_returns_a_file ... ok",
+      "test settings::tests::live_provider_controls_the_key_injected_into_the_brain ... ok",
+      "test settings::tests::native_mode_ignores_a_stale_opencode_path ... ok",
+      "test settings::tests::old_settings_files_keep_their_explicit_values ... ok",
+      "test settings::tests::opencode_without_a_path_is_an_actionable_error ... ok",
+      "test settings::tests::parses_the_backend_fields_and_keeps_missing_ones_default ... ok",
+      "test settings::tests::provider_spec_and_brain_args ... ok",
+      "test settings::tests::run_value_name_is_aivela ... ok",
+      "test settings::tests::settings_round_trip_through_json ... ok",
+      "test settings::tests::settings_snapshot_exposes_the_v3_controls ... ok",
+      "test settings::tests::ui_style_parses_and_normalizes ... ok",
+      "test settings::tests::unknown_backend_is_refused ... ok",
+      "test tests::apply_settings_detects_backend_and_feature_changes ... ok",
+      "test tests::apply_settings_maps_local_streaming_stt ... ok",
+      "test tests::apply_settings_persists_language_without_brain_restart ... ok",
+      "test tests::apply_settings_persists_material_and_feedback_mode ... ok",
+      "test tests::apply_settings_persists_theme_without_brain_restart ... ok",
+      "test tests::apply_settings_validates_live_provider ... ok",
+      "test tests::apply_settings_validates_ui_style_atomically_and_persists_omniparser ... ok",
+      "test tests::fullscreen_geometry_and_auto_quiet_setting ... ok",
+      "test tests::next_center_document_is_self_contained ... ok",
+      "test tests::record_transcript_coalesces_partials_and_supersedes_on_final ... ok",
+      "test tray::tests::menu_items_map_to_events ... ok",
+      "test tray::tests::single_instance_mutex_is_aivela_owned ... ok",
+      "test tts::tests::a_replaced_utterance_ignores_old_end_and_completes_with_the_new_one ... ok",
+      "test tts::tests::a_stopped_channel_is_a_silent_no_op ... ok",
+      "test tts::tests::playing_then_natural_completion_is_reported ... ok",
+      "test tts::tests::reliable_false_reports_unknown_not_playing ... ok",
+      "test tts::tests::sapi_speech_reports_start_and_real_completion ... ok",
+      "test tts::tests::stop_during_playing_reports_stopped_and_ignores_the_purged_end ... ok",
+      "test tts::tests::stop_when_idle_is_silent_and_repeated_stop_is_idempotent ... ok",
+      "test tts::tests::text_cleanup_drops_code_fences_and_controls ... ok",
+      "test control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... FAILED",
+      "test control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... FAILED"
+    ]
+  },
+  "rust_release": [
+    "warning: `freefall-app` (bin \"aivela\") generated 31 warnings (run `cargo fix --bin \"aivela\" -p freefall-app` to apply 2 suggestions)",
+    "    Finished `release` profile [optimized] target(s) in 1m 55s"
+  ],
+  "vitest": [
+    "",
+    " Test Files  4 passed (4)",
+    "      Tests  49 passed (49)",
+    "   Start at  21:31:28",
+    "   Duration  12.19s (environment 40%, tests 34%, import 16%, setup 8%, transform 2%)",
+    ""
+  ],
+  "ui": {
+    "typecheck": "pass",
+    "build": "pass",
+    "preview": [
+      55,
+      55
+    ],
+    "dist": [
+      21,
+      21
+    ],
+    "adapter_journey": [
+      18,
+      18
+    ],
+    "confirmation": [
+      5,
+      5
+    ]
+  },
+  "unpacked": {
+    "pip_check": "No broken requirements found.",
+    "imports": [
+      "aivela.integration.production",
+      "freefall.server.session",
+      "onnxruntime",
+      "rapidocr_onnxruntime",
+      "cv2",
+      "win32com.client",
+      "playwright",
+      "websockets",
+      "mcp"
+    ]
+  }
+}

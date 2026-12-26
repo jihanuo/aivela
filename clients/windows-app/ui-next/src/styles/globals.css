@@ -355,3 +355,20 @@ html.reduce-motion * {
   outline: none;
 }
 
+
+.command-bar button:focus-visible, .floating-stage button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  .command-bar, .floating-stage [data-shape] {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .command-bar [aria-pressed="true"] { outline: 2px solid Highlight; }
+}
+@media (max-width: 420px) {
+  .command-bar [data-testid="scope-button"] { max-width: 94px; }
+  .command-bar [data-testid="send-button"] { margin-inline-start: auto; }
+}

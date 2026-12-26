@@ -20,7 +20,11 @@ export function ErrorCard() {
     task?.lastError ||
     raw?.live_error ||
     t("task.recoverHint")
+  const unknown = /unknown|unverified/i.test(notice.code ?? "") ||
+    task?.steps.some(s => /unknown|unverified/i.test(s.status)) ||
+    raw?.command_receipts?.some(r => r.task_id === task?.id && r.outcome === "unknown")
   const retry = () => {
+    if (unknown) return sendCommand({cmd:"open_history", task_id: task?.id})
     const titleText = task?.title || raw?.run?.title || raw?.current_task || ""
     if (titleText) sendCommand({ cmd: "prefill_input", text: titleText })
     else sendCommand({ cmd: "open_quick" })
@@ -50,7 +54,7 @@ export function ErrorCard() {
         </Button>
         <Button variant="outline" size="sm" className="rounded-full" onClick={retry}>
           <RotateCcw className="size-3.5" />
-          {t("common.retry")}
+          {t(unknown ? "v33.verify" : "v33.retry")}
         </Button>
         <span className="flex-1" />
         <Button variant="ghost" size="sm" className="rounded-full" onClick={() => sendCommand({ cmd: "dismiss_notice" })}>

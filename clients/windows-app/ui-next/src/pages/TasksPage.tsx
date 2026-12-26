@@ -1,3 +1,5 @@
+import { control, commandRef } from "@/stores/commands"
+import { useBoundDraft } from "@/hooks/useBoundDraft"
 import { useEffect, useState } from "react"
 import {
   AlertTriangle,
@@ -32,11 +34,9 @@ export function TasksPage() {
   const state = usePresentation((s) => s)
   const raw = usePresentationStore((s) => s.raw)
   const pending = usePresentationStore((s) => s.pending)
-  const beginPending = usePresentationStore((s) => s.beginPending)
+  const draft = useBoundDraft()
   const revisionAppliedAt = usePresentationStore((s) => s.revisionAppliedAt)
   const [reviseOpen, setReviseOpen] = useState(false)
-  const [instruction, setInstruction] = useState("")
-  const [reviseError, setReviseError] = useState("")
   const [showTechnical, setShowTechnical] = useState(false)
   const [now, setNow] = useState(() => Date.now() / 1000)
 
@@ -51,36 +51,49 @@ export function TasksPage() {
 
   const appliedFlash = revisionAppliedAt != null && Date.now() - revisionAppliedAt < 3000
 
-  const control = (kind: "pause" | "resume" | "cancel") => {
-    if (!task || disconnected) return
-    beginPending({ kind, taskId: task.id, revision: task.revision, sentAt: Date.now() })
-    sendCommand({ cmd: kind, task_id: task.id, revision: task.revision })
-  }
-
   const openRevise = () => {
-    setInstruction("")
-    setReviseError("")
+    if (!task) return
+    if (!draft.value) draft.startRevision(task.id, task.revision)
     setReviseOpen(true)
   }
 
-  const sendRevise = () => {
-    if (!task) return
-    const text = instruction.trim()
-    if (!text) {
-      setReviseError(t("dialogs.reviseEmpty"))
-      return
-    }
-    beginPending({ kind: "revise", taskId: task.id, revision: task.revision, sentAt: Date.now() })
-    sendCommand({ cmd: "revise", task_id: task.id, revision: task.revision, instruction: text })
-    setReviseOpen(false)
+  const queue = raw?.queue ?? []
+  const canManage = !disconnected && (raw?.capabilities ?? raw?.desktop?.capabilities)?.queue_control_v1
+  const manage = (cmd: "queue_remove" | "queue_resume" | "queue_clear", id?: string) => {
+    const ref = commandRef(raw)
+    if (!ref || !canManage) return
+    if (cmd === "queue_remove") {
+      if (id) sendCommand({ cmd, queue_id: id, ...ref })
+    } else sendCommand({ cmd, ...ref })
   }
-
   const tasks = Array.isArray(raw?.tasks) ? [...raw.tasks].reverse() : []
 
   return (
     <div>
       <PageHeader title={t("tasks.title")} lead={t("tasks.lead")} />
+      {(active || !!queue.length || state.audio.captureActive) && (
+        <div className="my-3 flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">{t("v33.emergencyHint")}</p>
+          <Button variant="outline" className="rounded-full text-danger" size="sm"
+            onClick={() => sendCommand({cmd:"stop"})}>{t("v33.emergency")}</Button>
+        </div>
+      )}
 
+      {(queue.length > 0 || raw?.queue_paused) && <SettingsCard className="mb-4 p-4 text-sm" data-testid="waiting-queue">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto font-semibold">{t(raw?.queue_paused ? "v33.queuePaused" : "v33.waiting")} · {queue.length}/4</h2>
+          {raw?.queue_paused && <Button size="sm" disabled={!canManage} onClick={() => manage("queue_resume")}>{t("v33.resume")}</Button>}
+          <Button variant="outline" size="sm" disabled={!canManage || !queue.length} onClick={() => manage("queue_clear")}>{t("v33.empty")}</Button>
+        </div>
+        <ol>{queue.map(item => <li key={item.queue_id} className="mt-2 flex items-center gap-2 border-t pt-2">
+          <span className="tabular-nums text-muted-foreground">{item.position}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate">{item.target_app || t("command.fullScreen")} · {item.mode}</div>
+            <span className="text-xs text-muted-foreground">{item.queue_id} · {t(item.blocked ? "v33.blocked" : "task.queued")}</span>
+          </div>
+          <Button variant="outline" size="sm" disabled={!canManage} onClick={() => manage("queue_remove", item.queue_id)}>{t("v33.remove")}</Button>
+        </li>)}</ol>
+      </SettingsCard>}
       <SectionTitle>{t("tasks.current")}</SectionTitle>
       {active && task ? (
         <SettingsCard className="p-4" data-testid="tasks-active-card">
@@ -116,7 +129,7 @@ export function TasksPage() {
                   task.phase === "stopping" ||
                   !(task.paused ? task.capabilities.resume === true : task.capabilities.pause === true)
                 }
-                onClick={() => control(task.paused ? "resume" : "pause")}
+                onClick={() => control(task, task.paused ? "resume" : "pause")}
               >
                 {task.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
                 {task.paused ? t("task.resume") : t("task.pause")}
@@ -125,7 +138,7 @@ export function TasksPage() {
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                disabled={disconnected || task.capabilities.revise !== true}
+                disabled={disconnected || !!pending || !draft.modern || task.capabilities.revise !== true}
                 onClick={openRevise}
               >
                 <Pencil className="size-3.5" />
@@ -136,7 +149,7 @@ export function TasksPage() {
                 size="sm"
                 className="rounded-full"
                 disabled={disconnected || !task.capabilities.cancel || pending?.kind === "cancel" || task.phase === "stopping"}
-                onClick={() => control("cancel")}
+                onClick={() => control(task, "cancel")}
               >
                 <Square className="size-3.5" />
                 {t("task.stop")}
@@ -303,23 +316,22 @@ export function TasksPage() {
             </label>
             <Textarea
               id="task-revise-input"
-              value={instruction}
-              onChange={(e) => {
-                setInstruction(e.target.value)
-                setReviseError("")
-              }}
+              value={draft.value}
+              readOnly={!!draft.sending}
+              onChange={e => draft.edit(e.target.value)}
               placeholder={t("dialogs.revisePlaceholder")}
               rows={3}
-              maxLength={1000}
               className="min-h-[84px] rounded-xl"
             />
-            {reviseError && <div className="text-[12px] text-danger">{reviseError}</div>}
+            {draft.message && <div role="status" className="text-xs">{t(draft.message)}</div>}
+            {draft.stale && !draft.sending && task?.active &&
+              <Button variant="outline" onClick={() => draft.choose(true)}>{t("v33.rebind")} · {task.title}</Button>}
           </div>
           <DialogFooter>
-            <Button variant="ghost" className="rounded-full" onClick={() => setReviseOpen(false)}>
+            <Button variant="ghost" className="rounded-full" onClick={() => { if (!draft.sending) draft.clear(); setReviseOpen(false) }}>
               {t("dialogs.reviseCancel")}
             </Button>
-            <Button className="rounded-full" onClick={sendRevise} disabled={!instruction.trim()}>
+            <Button className="rounded-full" onClick={draft.submit} disabled={!draft.canSend || !draft.steering}>
               {t("dialogs.reviseSend")}
             </Button>
           </DialogFooter>

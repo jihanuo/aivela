@@ -1,0 +1,19 @@
+{
+  "file": "Aivela-V3.3-internal-win-x64.zip",
+  "size": 272768957,
+  "sha256": "2371ca355ed0b2677f21f9a7a2deeff2ff92c50d56394764fd1ea59c0fc528a8",
+  "entries": 7096,
+  "exe_sha256": "9bad07ebc15abbed3af49b34a4871a7d8ff76788ea9155e460876910e50c17c2",
+  "embedded": {
+    "center.html": "9566c2b1ecdbeed0e818b6c26b2ca4d185e457232dd62b8695185b6787fe3b0d",
+    "floating.html": "3471f1c16e88a48f0ff0eb28dec26f497be1ea3ebcd1a46a8d9b82f8778a1586",
+    "quick.html": "ff8d7b641b72f385a9395b2ea958bc25f30b8d2e293c52365ad6ec757893b757",
+    "confirm.html": "1465a6e16babe279539d669f3a2e2a3c5df7a596711f14e73b891e2d3265da8c"
+  },
+  "python": "3.12.14",
+  "python_files": 176,
+  "opencode": "1.19.6",
+  "opencode_sha256": "9a735720499bfaed8fc62db6f45123aebff929f33af885038068e8068da51cf5",
+  "zip_crc": "ok",
+  "release_approved": false
+}

@@ -108,6 +108,7 @@ export function AdvancedPage() {
         </div>
       )}
 
+      <p className="my-2 text-xs text-muted-foreground">{t("v33.capacity")} {t("v33.visual")}</p>
       <SectionTitle>{t("advanced.executable")}</SectionTitle>
       <SettingsCard>
         <SettingsRow title={t("advanced.executable")} description={t("models.bundledEngine")} htmlFor="adv-bin">

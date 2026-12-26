@@ -120,7 +120,7 @@ function projectSteps(steps: TaskStep[] | undefined, lang: Lang) {
 function pickTask(raw: RawSnapshot, confirmationPending: boolean, lang: Lang): ProjectedTask | null {
   const base: TaskView | null =
     raw.task ?? raw.desktop?.task ?? raw.session?.task ?? null
-  const run: ExternalTask | null = raw.run && typeof raw.run === "object" ? raw.run : null
+  const run: ExternalTask | null = raw.run && typeof raw.run === "object" && (!base || (base.id === raw.run.id && (base.revision == null || base.revision === raw.run.revision))) ? raw.run : null
   const id = str(base?.id ?? run?.id)
   if (!id) return null
   const rawPhase = str(base?.phase ?? run?.phase ?? "idle")
@@ -143,7 +143,7 @@ function pickTask(raw: RawSnapshot, confirmationPending: boolean, lang: Lang): P
   }
   const tasks = Array.isArray(raw.tasks) ? raw.tasks : []
   const otherTasks = tasks.filter((x) => x && str(x.id) !== id)
-  const queuedCount = otherTasks.filter((x) => {
+  const queuedCount = raw.queue?.length ?? otherTasks.filter((x) => {
     const s = str(x.state).toLowerCase()
     return s === "queued" || s === "waiting"
   }).length
@@ -320,9 +320,9 @@ export function adaptSnapshot(rawInput: RawSnapshot, opts: AdaptOptions = {}): P
   const entryStyle = normalizeEntryStyle(raw.entry_style ?? settings.idle_visibility)
   const material = str(raw.material ?? settings.material ?? "auto") || "auto"
   const privateApp = str(raw.private_app ?? settings.private_app)
-  const mode = str(raw.mode ?? settings.mode ?? "dry-run") || "dry-run"
+  const mode = str(raw.effective_mode ?? raw.mode ?? settings.mode ?? "dry-run") || "dry-run"
   return {
-    sessionId: raw.generation != null ? `gen-${raw.generation}` : "current",
+    sessionId: raw.session_generation != null ? `session-${raw.session_generation}` : raw.generation != null ? `gen-${raw.generation}` : "current",
     sequence: finite(raw.events_seq) ?? finite(raw.seq) ?? 0,
     connection: conn.connection,
     connectionDetail: conn.detail,

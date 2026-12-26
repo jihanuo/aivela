@@ -95,7 +95,7 @@
   .timer { font-variant-numeric: tabular-nums; font-size: .857em; font-weight: 650; color: var(--ff-timer-text); background: var(--ff-timer-bg); border: 1px solid var(--ff-timer-border); padding: 3px 10px; border-radius: 999px; }
   .timer[hidden] { display: none; }
   .timer.low { color: var(--ff-danger); background: var(--ff-danger-bg); border-color: transparent; }
-  #summary { font-size: 1.08em; font-weight: 700; line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--ff-text); }
+  #summary { font-size: 1.08em; font-weight: 700; line-height: 1.4; overflow-y: auto; overflow-wrap: anywhere; max-height: 3em; color: var(--ff-text); }
   .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 3px; }
   button {
     border: none; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 650; font-size: .929em;
@@ -232,7 +232,7 @@
     </span>
     <span class="timer" id="timer">60 s</span>
   </div>
-  <div id="summary"></div>
+  <div id="summary" tabindex="0"></div>
   <div class="row">
     <button id="cancel" class="p-button p-button-default p-button-large" type="button">Cancel</button>
     <button id="approve" class="p-button p-button-primary p-button-large" type="button">Approve Now</button>
@@ -342,6 +342,7 @@
     }
     current = c;
     summary.textContent = c.summary;
+    summary.scrollTop = 0;
     if (typeof c.display_index === 'number') {
       card.dataset.displayIndex = String(c.display_index);
     } else {
@@ -373,6 +374,10 @@
     stopTimer();
     window.ipc.postMessage(JSON.stringify({ cmd: 'confirm_answer', id: current.id, approved: ok }));
   }
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); answer(false); }
+    if (event.key === "Enter" && event.repeat) event.preventDefault();
+  });
   cancel.addEventListener('click', () => answer(false));
   approve.addEventListener('click', () => answer(true));
   window.ipc.postMessage(JSON.stringify({ cmd: 'confirm_ready' }));

@@ -181,7 +181,28 @@ export interface DesktopSlice {
   capabilities?: Capabilities
 }
 
+export interface CommandReceipt {
+  command_id: string
+  intent: string
+  task_id?: string | null
+  revision?: number | null
+  outcome: "sending" | "received" | "applying" | "applied" | "rejected" | "unknown" | "queued" | "started" | "removed" | "blocked" | "failed" | "superseded"
+  error?: string
+  queue_id?: string
+}
+export interface Receipt {
+  task_id: string
+  revision: number
+  title: string
+  phase: string
+  summary: string
+  verified_count?: number
+  total?: number
+}
 export interface Capabilities {
+  explicit_enqueue_v1?: boolean
+  command_receipts_v1?: boolean
+  queue_control_v1?: boolean
   pause?: boolean
   resume?: boolean
   revise?: boolean
@@ -212,6 +233,15 @@ export interface ConfirmUi {
 
 /** Union of the manager snapshot and the floating snapshot additive fields. */
 export interface RawSnapshot {
+  session_generation?: number
+  snapshot_seq?: number
+  navigation_seq?: number
+  effective_mode?: string
+  queue?: { queue_id: string; position: number; mode: string; target_app: string; blocked: boolean }[]
+  queue_paused?: boolean
+  command_receipts?: CommandReceipt[]
+  history_task_id?: string | null
+  receipts?: Receipt[]
   schema_version?: number
   generation?: number
   seq?: number
@@ -284,27 +314,35 @@ export interface RegionShape {
 
 export type SettingsPatch = Record<string, string | boolean | number | null>
 
+interface BoundCommand {
+  command_id: string
+  session_generation: number
+}
 export type HostCommand =
+  | (BoundCommand & { cmd: "enqueue"; text: string; scope: string; mode: string; replay?: true })
+  | (BoundCommand & { cmd: "queue_remove"; queue_id: string })
+  | (BoundCommand & { cmd: "queue_resume" | "queue_clear" })
+  | { cmd: "ptt_cancel" }
   | { cmd: "ready" }
   | { cmd: "floating_ready" }
   | { cmd: "resize_pill"; scope: "primary" | "input"; w: number; h: number; regions: RegionShape[] }
-  | { cmd: "open_quick" }
+  | { cmd: "open_quick"; task_id?: string; revision?: number }
   | { cmd: "hide_quick" }
   | { cmd: "quick_closed" }
   | { cmd: "submit"; text: string }
   | { cmd: "ptt_start" }
   | { cmd: "ptt_stop" }
   | { cmd: "live"; on: boolean }
-  | { cmd: "pause"; task_id: string; revision: number }
-  | { cmd: "resume"; task_id: string; revision: number }
-  | { cmd: "cancel"; task_id: string; revision: number }
-  | { cmd: "revise"; task_id: string; revision: number; instruction: string }
+  | (Partial<BoundCommand> & { cmd: "pause"; task_id: string; revision: number })
+  | (Partial<BoundCommand> & { cmd: "resume"; task_id: string; revision: number })
+  | (Partial<BoundCommand> & { cmd: "cancel"; task_id: string; revision: number })
+  | (BoundCommand & { cmd: "revise"; task_id: string; revision: number; instruction: string; scope: string; mode: string })
   | { cmd: "set_mode"; mode: string }
   | { cmd: "set_private"; app: string }
   | { cmd: "list_apps" }
   | { cmd: "open_manager"; tab?: string }
   | { cmd: "open_settings"; tab?: string }
-  | { cmd: "open_history"; tab?: string }
+  | { cmd: "open_history"; tab?: string; task_id?: string }
   | { cmd: "prefill_input"; text: string }
   | { cmd: "dismiss_notice" }
   | { cmd: "drag" }

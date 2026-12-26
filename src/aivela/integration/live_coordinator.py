@@ -170,11 +170,20 @@ _RESUME_RE = re.compile(
     re.IGNORECASE,
 )
 _QUERY_RE = re.compile(
-    r"(?:what.*(?:progress|status|happening|doing|state)|how\s+(?:far|is\s+it|is\s+the\s+task)|where\s+are\s+we|"
-    r"task\s+(?:status|progress)|any\s+progress|are\s+we\s+done|still\s+(?:running|working)|"
-    r"进度|进展|做到哪|怎么样|怎么样啦|完成了?吗|搞定了吗|还在跑吗|还在做吗|现在什么状态|状态如何|到哪一步)",
+    r"(?:what(?:'s| is)? (?:the |your |current |task )*(?:progress|status|state|happening)|"
+    r"what are you doing|how (?:far(?: (?:along|is the task|are you))?|is (?:it|the task)(?: going)?)|"
+    r"where are we|task (?:status|progress)|any progress|are we done|still (?:running|working)|"
+    r"(?:现在|目前|当前|这个|这个任务|任务)*(?:进度|进展|状态)(?:怎么样|如何|怎样|到哪|到哪一步)?[了啦吗呢]?|"
+    r"(?:现在|目前|任务)?(?:做到哪|到哪一步|怎么样|完成了?吗|搞定了吗|还在跑吗|还在做吗|什么状态)[了啦吗呢]?)",
     re.IGNORECASE,
 )
+
+
+def is_progress_query(text: str) -> bool:
+    """Only a standalone progress question; punctuation alone carries no intent."""
+    return _QUERY_RE.fullmatch(" ".join(text.split()).rstrip(" .!?。！？")) is not None
+
+
 _CORRECTION_RE = re.compile(
     r"(?:不对|不是|不要|别用|不用|算了|换一个|换个|换掉|改为|改成|换成|去掉|先别|"
     r"actually|no[, ]|not that|don'?t use|do not use|never mind|instead|rather|use the other|remove the second|change (?:it|that|the .*) to)",
@@ -299,7 +308,7 @@ def classify_intent(
         return LiveIntent(kind="resume", task_id=target["task_id"], expected_revision=target["revision"], raw_text=raw, references=refs)
 
     # Status questions are read-only and may summarize all active tasks.
-    if _QUERY_RE.search(raw):
+    if is_progress_query(raw):
         target, clar = _choose_target(raw, tasks)
         if clar and _DEICTIC_RE.search(raw) and len(tasks) > 1:
             return LiveIntent(kind="clarify", needs_clarification=True, instruction=clar, raw_text=raw, references=refs)

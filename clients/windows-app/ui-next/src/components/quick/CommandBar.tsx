@@ -3,9 +3,6 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
-  CornerUpLeft,
-  ListPlus,
-  Loader2,
   Lock,
   Mic,
   Monitor,
@@ -23,10 +20,14 @@ import { usePresentationStore } from "@/stores/presentation"
 import { useHostThemeSync, useT } from "@/hooks/useT"
 import { Waveform } from "@/components/floating/Waveform"
 import { useFloatingSize } from "@/components/floating/useFloatingSize"
+import { useBoundDraft } from "@/hooks/useBoundDraft"
+import { usePushToTalk } from "@/hooks/usePushToTalk"
+import { control } from "@/stores/commands"
 import { Button } from "@/components/ui/button"
 
 export interface QuickController {
-  prefill(text: string): void
+  prefill(text: string, replay?: boolean): void
+  revise(id: string, revision: number): void
   closed(): void
 }
 
@@ -69,10 +70,10 @@ export function CommandBar() {
   useHostThemeSync()
   const state = usePresentationStore((s) => s.state)
   const raw = usePresentationStore((s) => s.raw)
-  const [value, setValue] = useState("")
+  const draft = useBoundDraft()
+  const { value, steering, canSend } = draft
+  const [progress, setProgress] = useState(false)
   const [scopeOpen, setScopeOpen] = useState(false)
-  // null = follow the default for the current task; the choice resets per task.
-  const [steerChoice, setSteerChoice] = useState<boolean | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const scopeButtonRef = useRef<HTMLButtonElement>(null)
   const scopePanelRef = useRef<HTMLDivElement>(null)
@@ -81,18 +82,9 @@ export function CommandBar() {
   const taskActive = !!state.task?.active
   const task = state.task
   const pending = usePresentationStore((s) => s.pending)
-  const beginPending = usePresentationStore((s) => s.beginPending)
-  const revisePending = pending?.kind === "revise"
-  const canSteer = taskActive && task?.capabilities.revise === true && !revisePending
-  const steering = taskActive && !!task && (steerChoice ?? canSteer)
-  const canStop =
-    taskActive && !!task && task.capabilities.cancel && !disconnected && pending?.kind !== "cancel" && task.phase !== "stopping"
-  const taskId = task?.id ?? ""
-  const taskRevision = task?.revision ?? 0
-  const taskTitle = task?.title ?? ""
-  useEffect(() => {
-    if (!taskActive) setSteerChoice(null)
-  }, [taskActive])
+  const canStop = !!task?.active && task.capabilities.cancel && !disconnected && pending?.kind !== "cancel" && task.phase !== "stopping"
+  useEffect(() => setProgress(false), [task?.id])
+  const ptt = usePushToTalk(!taskActive && !value && !disconnected && state.audio.micAvailable)
   const audio = state.audio
   const apps = Array.isArray(raw?.apps) ? raw.apps : []
   const privateApp = state.privateApp
@@ -106,26 +98,6 @@ export function CommandBar() {
       : taskActive
         ? t("command.placeholderQueue")
         : t("command.placeholder")
-  const canSend = value.trim().length > 0 && !disconnected
-
-  const submit = useCallback(() => {
-    const text = value.trim()
-    if (!text || disconnected) return
-    setValue("")
-    if (steering && canSteer && taskId) {
-      beginPending({ kind: "revise", taskId, revision: taskRevision, sentAt: Date.now() })
-      sendCommand({ cmd: "revise", task_id: taskId, revision: taskRevision, instruction: text })
-      return
-    }
-    sendCommand({ cmd: "submit", text })
-  }, [value, disconnected, steering, canSteer, taskId, taskRevision, beginPending])
-
-  const stopTask = () => {
-    if (!canStop || !taskId) return
-    beginPending({ kind: "cancel", taskId, revision: taskRevision, sentAt: Date.now() })
-    sendCommand({ cmd: "cancel", task_id: taskId, revision: taskRevision })
-  }
-
   const close = useCallback(() => {
     setScopeOpen(false)
     sendCommand({ cmd: "hide_quick" })
@@ -157,13 +129,13 @@ export function CommandBar() {
 
   useEffect(() => {
     setQuickController({
-      prefill(text: string) {
-        setValue(text)
+      revise: draft.startRevision,
+      prefill(text: string, replay = true) {
+        draft.prefill(text, replay)
         setScopeOpen(false)
         window.setTimeout(focusTextarea, 0)
       },
       closed() {
-        setValue("")
         setScopeOpen(false)
         try {
           document.activeElement instanceof HTMLElement && document.activeElement.blur()
@@ -173,7 +145,7 @@ export function CommandBar() {
       },
     })
     return () => setQuickController(null)
-  }, [])
+  }, [draft])
 
   useEffect(() => {
     if (!scopeOpen) return
@@ -204,11 +176,11 @@ export function CommandBar() {
     state.targetLabel,
     privateApp,
     steering,
-    canSteer,
+    draft.message, progress,
     canStop,
-    revisePending,
+
     pending?.kind,
-    taskTitle,
+    task?.title,
     task?.phase,
     apps.length,
     scopeLabel,
@@ -307,24 +279,38 @@ export function CommandBar() {
 
       <PromptInput
         value={value}
-        onValueChange={setValue}
-        onSubmit={submit}
-        maxHeight={168}
+        onValueChange={draft.edit}
+        onSubmit={draft.submit}
+        maxHeight={132}
         disabled={disconnected}
         className="aivie-glass-strong command-bar w-[480px] max-w-[calc(100vw-16px)] rounded-[28px] border-0 bg-transparent p-0 shadow-none"
         data-shape="command-bar"
         data-testid="command-bar"
       >
-        <div className="flex items-end gap-2 p-2 pl-2.5">
-          <BrandMark size="sm" className="mb-1" />
-          <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-col gap-1 p-2.5">
+          {taskActive && task && (
+            <div className="flex min-w-0 items-center gap-1 px-1 text-xs">
+              <BrandMark size="sm" />
+              <span data-testid="command-task-chip" className="min-w-0 flex-1 truncate font-semibold" title={task.title}>{task.title}</span>
+              <button type="button" data-testid="command-progress" aria-expanded={progress} className="h-8 rounded-full px-2 text-primary hover:bg-accent" onClick={() => setProgress(!progress)}>{t("v33.progress")}</button>
+              {canStop && <button type="button" data-testid="command-stop" className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-danger hover:bg-muted" onClick={() => control(task, "cancel")}>
+                <Square className="size-3" />{t("v33.stop")}
+              </button>}
+            </div>
+          )}
+          {progress && taskActive && task && <div role="status" className="rounded-xl bg-muted px-3 py-2 text-xs">
+            {task.stepText}
+            {task.verifiedCount != null && " · " + t("task.verifiedN", {done: task.verifiedCount})}
+          </div>}
+          <div className="flex min-w-0 flex-col">
             <PromptInputTextarea
               data-testid="command-textarea"
               aria-label={t("anchor.openInput")}
               placeholder={placeholder}
-              maxLength={4000}
+              readOnly={!!draft.sending}
+              onCompositionStart={draft.compose}
               autoFocus
-              className="min-h-[36px] max-h-[168px] py-1.5 text-[14px] leading-[20px] text-foreground placeholder:text-muted-foreground"
+              className="min-h-[36px] max-h-[132px] py-1.5 text-[14px] leading-[20px] text-foreground placeholder:text-muted-foreground"
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault()
@@ -336,27 +322,8 @@ export function CommandBar() {
                 }
               }}
             />
-            {(taskActive || contextText || audio.captureActive || state.screenActive || disconnected || audio.error) && (
+            {(contextText || audio.captureActive || state.screenActive || disconnected || audio.error) && (
               <div className="flex flex-wrap items-center gap-1.5 pb-1 pt-0.5 text-[11px] text-muted-foreground">
-                {taskActive && (
-                  <span
-                    className="inline-flex max-w-full items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-primary"
-                    data-testid="command-task-chip"
-                  >
-                    {revisePending ? (
-                      <span className="truncate">{t("task.changePending")}</span>
-                    ) : (
-                      <>
-                        {task?.phase === "awaiting_confirmation" ? (
-                          <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" aria-hidden="true" />
-                        ) : (
-                          <Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />
-                        )}
-                        <span className="truncate">{taskTitle}</span>
-                      </>
-                    )}
-                  </span>
-                )}
                 {contextText && <span className="truncate">{contextText}</span>}
                 {audio.captureActive && (
                   <span
@@ -392,24 +359,31 @@ export function CommandBar() {
               </div>
             )}
           </div>
-          <div className="mb-0.5 flex shrink-0 items-center gap-1">
-            {canStop && (
-              <button
-                type="button"
-                data-testid="command-stop"
-                className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] hover:text-danger disabled:pointer-events-none disabled:opacity-35"
-                aria-label={t("task.stop")}
-                title={t("task.stop")}
-                onClick={stopTask}
-              >
-                {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
-              </button>
-            )}
+          {!!draft.message && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-muted px-3 py-1.5 text-xs">
+            <span className="flex-1">{t(draft.message)}</span>
+            {!draft.sending && draft.stale && task?.capabilities.revise && !draft.replay &&
+              <button type="button" className="h-8 text-primary" onClick={() => draft.choose(true)}>{t("v33.rebind")}</button>}
+            {!draft.sending && draft.stale && draft.canQueue &&
+              <button type="button" className="h-8 text-primary" onClick={() => draft.choose(false)}>{t("command.queue")}</button>}
+            {!draft.sending && value && <button type="button" className="h-8 text-danger" onClick={draft.clear}>{t("v33.discard")}</button>}
+          </div>}
+          <div className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-medium">
+            {taskActive && task ? <div className="inline-flex rounded-full bg-muted p-0.5">
+              <button type="button" data-testid="steer-toggle" aria-pressed={steering}
+                disabled={!!draft.sending || draft.stale || !draft.modern || !task.capabilities.revise || draft.replay}
+                className="h-8 rounded-full px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60"
+                onClick={() => draft.choose(true)}>{t("v33.adjust")}</button>
+              <button type="button" data-testid="queue-toggle" aria-pressed={!steering}
+                disabled={!!draft.sending || draft.stale || !draft.canQueue}
+                className="h-8 rounded-full px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60"
+                onClick={() => draft.choose(false)}>{t("command.queue")}</button>
+            </div> : <BrandMark size="sm" />}
             <button
               ref={scopeButtonRef}
               type="button"
               data-testid="scope-button"
-              className="inline-flex h-7 max-w-[128px] items-center gap-1 rounded-full bg-muted px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              disabled={!!draft.sending || taskActive}
+              className="inline-flex h-8 max-w-[110px] items-center gap-1 rounded-full bg-muted px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               aria-haspopup="dialog"
               aria-expanded={scopeOpen}
               aria-label={t("command.scope")}
@@ -419,26 +393,7 @@ export function CommandBar() {
               <span className="truncate">{scopeLabel}</span>
               <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
             </button>
-            {taskActive && (
-              <button
-                type="button"
-                data-testid="steer-toggle"
-                aria-pressed={steering}
-                disabled={!canSteer && !steering}
-                className={`inline-flex h-7 max-w-[168px] items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${
-                  steering ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
-                title={steering ? t("command.steerHint") : t("command.queueHint")}
-                onClick={() => setSteerChoice(!steering)}
-              >
-                {steering ? (
-                  <CornerUpLeft className="size-3 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ListPlus className="size-3 shrink-0" aria-hidden="true" />
-                )}
-                <span className="truncate">{steering ? t("command.steer") : t("command.queue")}</span>
-              </button>
-            )}
+            <span className="flex-1" />
             {audio.liveSupported && (
               <button
                 type="button"
@@ -466,33 +421,21 @@ export function CommandBar() {
                   : "text-muted-foreground hover:bg-accent hover:text-foreground"
               } disabled:pointer-events-none disabled:opacity-35`}
               aria-label={t("anchor.holdToTalk")}
-              title={t("voice.ptt")}
-              disabled={disconnected || !audio.micAvailable}
-              onPointerDown={(e) => {
-                e.preventDefault()
-                if (disconnected || !audio.micAvailable) return
-                sendCommand({ cmd: "ptt_start" })
-              }}
-              onPointerUp={(e) => {
-                e.preventDefault()
-                sendCommand({ cmd: "ptt_stop" })
-              }}
-              onPointerLeave={() => sendCommand({ cmd: "ptt_stop" })}
-              onPointerCancel={() => sendCommand({ cmd: "ptt_stop" })}
+              title={taskActive ? t("v33.pttBlocked") : t("v33.ptt")}
+              {...ptt}
             >
               <Mic className="size-4" />
             </button>
             <Button
               type="button"
               data-testid="send-button"
-              size="icon"
-              className="size-8 rounded-full"
-              disabled={!canSend || (steering && !canSteer)}
-              aria-label={steering ? t("command.apply") : t("command.send")}
-              title={steering ? t("command.apply") : t("command.send")}
-              onClick={submit}
+              size="sm"
+              className="h-8 rounded-full px-2.5 text-xs"
+              disabled={!canSend}
+              onClick={draft.submit}
             >
               <Send className="size-3.5" />
+              {t(steering ? "command.apply" : taskActive ? "v33.enqueue" : "command.send")}
             </Button>
           </div>
         </div>

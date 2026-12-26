@@ -33,9 +33,9 @@ describe("presentation store: pending commands only clear on real receipts", () 
     expect(usePresentationStore.getState().pending).toBeNull()
   })
 
-  it("shows revise applied only after the task revision increases", () => {
+  it("shows revise applied only after the explicit receipt for the new version", () => {
     usePresentationStore.getState().applySnapshot(snap("running"), { prefersDark: false })
-    usePresentationStore.getState().beginPending({ kind: "revise", taskId: "task-1", revision: 1, sentAt: Date.now() })
+    usePresentationStore.getState().beginPending({ kind: "revise", taskId: "task-1", revision: 1, sentAt: Date.now(), commandId: "r1" })
     usePresentationStore.getState().applySnapshot(snap("running"), { prefersDark: false })
     expect(usePresentationStore.getState().pending?.kind).toBe("revise")
     expect(usePresentationStore.getState().revisionAppliedAt).toBeNull()
@@ -47,6 +47,12 @@ describe("presentation store: pending commands only clear on real receipts", () 
       }),
       { prefersDark: false },
     )
+    expect(usePresentationStore.getState().revisionAppliedAt).toBeNull()
+    expect(usePresentationStore.getState().pending?.kind).toBe("revise")
+    const last = usePresentationStore.getState().raw!
+    usePresentationStore.getState().applySnapshot({...last, command_receipts: [
+      {command_id:"r1", intent:"revise", task_id:"task-1", outcome:"applied", revision:2}
+    ]})
     expect(usePresentationStore.getState().pending).toBeNull()
     expect(usePresentationStore.getState().revisionAppliedAt).not.toBeNull()
   })
@@ -82,5 +88,22 @@ describe("presentation store: pending commands only clear on real receipts", () 
       { prefersDark: false },
     )
     expect(usePresentationStore.getState().pending).toBeNull()
+  })
+
+  it("waits for the matching task revision if applied arrives first, then flashes just once", () => {
+    const { applySnapshot } = usePresentationStore.getState()
+    const first = snap("running")
+    applySnapshot(first)
+    first.command_receipts = [{command_id:"early", intent:"revise", task_id:"task-1", revision:2, outcome:"applied"}]
+    applySnapshot({ ...first })
+    expect(usePresentationStore.getState().revisionAppliedAt).toBeNull()
+    const merged = {...first, task:{...first.task!, revision:2}}
+    applySnapshot(merged)
+    expect(usePresentationStore.getState().revisionAppliedAt).not.toBeNull()
+    usePresentationStore.setState({ revisionAppliedAt: 1 })
+    applySnapshot({...merged})
+    expect(usePresentationStore.getState().revisionAppliedAt).toBe(1)
+    applySnapshot({...merged, task:{...merged.task, id:"B", revision:0}})
+    expect(usePresentationStore.getState().revisionAppliedAt).toBeNull()
   })
 })

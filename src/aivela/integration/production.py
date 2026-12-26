@@ -42,7 +42,9 @@ from pathlib import Path
 from typing import Any
 
 from ..desktop_state import AppIdentity, Scope, WindowIdentity, scope_from_info
+from ..tasks.actions import ActionRefused
 from .bootstrap import Settings, bootstrap
+from .command_receipts import CommandReceipts
 from .selflock import session_act
 
 log = logging.getLogger("aivela.integration.production")
@@ -119,13 +121,7 @@ def desktop_prompt(text: str, *, mode: str = "", target: str = "", structured: b
     return f"{base}\n{context}\n\nUser task: {text}"
 
 
-_PROGRESS_QUERY = re.compile(
-    r"(what.*(progress|status|happening|doing)|how\s+(far|is\s+it|is\s+the\s+task)|where\s+are\s+we|"
-    r"task\s+(status|progress)|any\s+progress|are\s+we\s+done|still\s+(running|working)|"
-    r"进度|进展|做到哪|怎么样了|还在跑吗|完成了吗|状态)",
-    re.IGNORECASE,
-)
-_ACTIVE_CONTROL = frozenset({"running", "pausing", "paused", "updating"})
+_ACTIVE_CONTROL = frozenset({"running", "pausing", "paused", "updating", "unknown"})
 
 
 def _task_intent(text: str) -> tuple[str, str] | None:
@@ -160,12 +156,13 @@ def _task_intent(text: str) -> tuple[str, str] | None:
 def _looks_like_progress_query(text: str) -> bool:
     """Whether a typed message during an active task asks for progress.
 
-    Only a question/status phrasing is routed to a read-only progress answer;
-    anything else stays a second task request and is refused as busy."""
+    The legacy text router only treats explicit progress questions as read-only."""
     t = text.strip()
     if not t:
         return False
-    return "?" in t or "？" in t or bool(_PROGRESS_QUERY.search(t))
+    from .live_coordinator import is_progress_query
+
+    return is_progress_query(t)
 
 
 @dataclass(frozen=True)
@@ -199,6 +196,12 @@ class _RuntimeSlot:
     # Default capacity is one; opt-in parallel raises it to at most two only
     # when the per-task origin plan is fully available.
     queued: list[dict] = field(default_factory=list)
+    receipts: CommandReceipts = field(default_factory=CommandReceipts)
+    queue_paused: bool = False
+    starting: int = 0
+    stop_generation: int = 0
+    stopping: int = 0
+    task_scopes: dict[str, tuple] = field(default_factory=dict)
     parallel_tasks: bool = False
 
 
@@ -708,6 +711,8 @@ class RuntimeHook:
             controller = getattr(runtime, "controller", None) or slot.holder.get("controller")
             if controller is None:
                 return False
+            if slot.stopping or (task_id in slot.task_scopes and self._scope_problem(slot, slot.task_scopes[task_id])):
+                return False
             state = controller.states.get(task_id)
             if state is None:
                 return False
@@ -761,6 +766,8 @@ class RuntimeHook:
             if not isinstance(task_id, str) or not task_id:
                 return False
             if isinstance(revision, bool) or not isinstance(revision, int):
+                return False
+            if slot.stopping or (task_id in slot.task_scopes and self._scope_problem(slot, slot.task_scopes[task_id])):
                 return False
             state = controller.states.get(task_id)
             if state is None:
@@ -846,6 +853,113 @@ class RuntimeHook:
 
         return local_stop
 
+    @staticmethod
+    def _scope_key(slot):
+        session = slot.session
+        gateway = getattr(slot.runtime, "computer_use", None)
+        env = getattr(gateway, "env", None)
+        return (
+            getattr(session, "target_app", None) or "",
+            getattr(session, "mode", None) or "",
+            getattr(session, "capture_mode", None),
+            getattr(env, "scope_generation", None),
+            _scope_for(session),
+        )
+
+    def _scope_problem(self, slot, key):
+        session = slot.session
+        if (self._active is not slot or not slot.active or slot.revocation_reason or slot.stopping
+                or getattr(session, "closed", False) or not getattr(session, "owner", False)
+                or getattr(session, "id", None) != slot.session_id):
+            return "session unavailable"
+        if self._scope_key(slot) != key:
+            return "target or mode changed"
+        if key[1] == "drive" and not getattr(session, "consent", False):
+            return "drive permission revoked"
+        desktop = getattr(slot.runtime, "desktop_state", None)
+        if key[0] and desktop is not None and not getattr(desktop, "authorized", False):
+            return "target no longer authorized"
+        return None
+
+    @staticmethod
+    def _clear_waiting(slot):
+        for item in slot.queued:
+            slot.receipts.set(item["command_id"], "removed")
+        slot.queued.clear()
+        slot.queue_paused = False
+
+    def _queue_view(self, slot):
+        items = []
+        for pos, item in enumerate(slot.queued, start=1):
+            reason = self._scope_problem(slot, item["scope"])
+            items.append({
+                "queue_id": item["queue_id"], "position": pos, "mode": item["mode"],
+                "target_app": item["scope"][0], "blocked": bool(reason), "reason": reason,
+            })
+        return items, slot.queue_paused
+
+    def _queue_command(self, slot, op, queue_id):
+        if self._active is not slot or not slot.active or slot.stopping or slot.revocation_reason:
+            raise ActionRefused("queue unavailable")
+        if op == "queue_remove":
+            item = next((i for i in slot.queued if i["queue_id"] == queue_id), None)
+            if not item:
+                raise ActionRefused("item has already started or left the queue; refresh status")
+            slot.queued.remove(item)
+            slot.receipts.set(item["command_id"], "removed")
+            if not slot.queued:
+                slot.queue_paused = False
+        elif op == "queue_resume":
+            if slot.queued and self._scope_problem(slot, slot.queued[0]["scope"]):
+                raise ActionRefused("restore the original target or remove the blocked item")
+            slot.queue_paused = False
+        elif op == "queue_clear":
+            self._clear_waiting(slot)
+        else:
+            raise ActionRefused("unsupported queue command")
+        if not slot.queue_paused and slot.queued:
+            asyncio.create_task(self._drain_task_queue(slot))
+        return {"queue_id": queue_id} if op == "queue_remove" else {}
+
+    async def _start_admitted(self, slot, item):
+        """Reserve synchronously. Never hold a scheduler lock over model I/O."""
+        generation = slot.stop_generation
+        runtime = slot.runtime
+        controller = runtime.controller
+        scope = item["scope"]
+        text = item["text"]
+        cid = item["command_id"]
+        slot.starting += 1
+        try:
+            prompt = desktop_prompt(text, mode=item["mode"], target=scope[0],
+                                    structured=bool(slot.holder.get("structured")))
+            started = await self._start_task(slot, runtime, controller, prompt, title=text)
+            task_id = started["task_id"]
+            state = getattr(controller, "states", {}).get(task_id)
+            if state is not None and hasattr(state, "input_origin"):
+                state.input_origin = "user" if item["user"] else "model"
+                state.input_mode, state.input_app = item["mode"], scope[0]
+            slot.task_scopes[task_id] = scope
+            if generation != slot.stop_generation or self._scope_problem(slot, scope):
+                slot.receipts.set(cid, "superseded", task_id=task_id, error="session or target changed")
+                await controller.stop(task_id, local=False)
+                return {"state": "stopped", "outcome": "superseded", "task_id": task_id}
+            slot.receipts.set(cid, "started", task_id=task_id, revision=0)
+            return {"task_id": task_id, "state": "active", "outcome": "started",
+                    "title": text[:120], "origin": "user" if item["user"] else "model"}
+        except asyncio.CancelledError:
+            slot.receipts.set(cid, "unknown", error="check task before retrying")
+            raise
+        except Exception:  # a runtime may have started a task before losing the reply
+            slot.receipts.set(cid, "unknown", error="could not confirm startup")
+            slot.queue_paused = bool(slot.queued)
+            return {"task_id": None, "state": "failed", "outcome": "unknown",
+                    "error": "could not confirm startup"}
+        finally:
+            slot.starting -= 1
+            if slot.queued and not slot.queue_paused and generation == slot.stop_generation:
+                asyncio.create_task(self._drain_task_queue(slot))
+
     def _install_task_router(self, slot: _RuntimeSlot, session, *, structured: bool = False) -> None:
         """Route user tasks through the OpenCode controller as soon as the
         owner session exists. While the runtime is still starting the
@@ -870,7 +984,31 @@ class RuntimeHook:
                 pass
             return {"task_id": None, "state": "failed", "error": message}
 
-        async def submitter(sess, text, *, mode=None, decider=None, user=False):
+        async def submitter(sess, text, *, mode=None, decider=None, user=False,
+                            intent=None, command_id=None, scope=None):
+            generation = slot.stop_generation
+            explicit = intent == "enqueue"
+            if intent is not None and not explicit:
+                raise ActionRefused("invalid submission intent")
+            if sess is not slot.session or slot.stopping:
+                raise ActionRefused("session unavailable")
+            if explicit:
+                old = slot.receipts.begin(command_id, "enqueue", {
+                    "mode": mode, "scope": scope, "text": text, "user": user,
+                })
+                if old:
+                    return {**old, "state": "active" if old["outcome"] == "started" else old["outcome"]}
+            else:
+                command_id = None
+
+            async def reject(message):
+                if not explicit:
+                    return await fail_task(sess, text, message)
+                receipt = slot.receipts.set(command_id, "rejected", error=message)
+                return {**receipt, "task_id": None, "state": "failed"}
+
+            if explicit and (not isinstance(text, str) or not text.strip() or len(text) > 4000):
+                return await reject("invalid task text")
             if not slot.ready.is_set():
                 try:
                     await asyncio.wait_for(slot.ready.wait(), timeout=120.0)
@@ -880,12 +1018,17 @@ class RuntimeHook:
                     raise
             if not slot.active or self._active is not slot or slot.revocation_reason is not None or slot.failed:
                 message = slot.failed or slot.revocation_reason or "OpenCode runtime is not available"
-                return await fail_task(sess, text, message)
+                return await reject("OpenCode runtime unavailable" if explicit else message)
+            if generation != slot.stop_generation or slot.stopping:
+                return await reject("stopped before submission")
             runtime = slot.runtime
             controller = getattr(runtime, "controller", None) if runtime is not None else None
             settings = getattr(runtime, "settings", None) if runtime is not None else None
             if controller is None or settings is None or getattr(settings, "planner_backend", "native") != "opencode":
-                return await fail_task(sess, text, "OpenCode runtime is not ready")
+                return await reject("OpenCode runtime is not ready")
+            key = self._scope_key(slot)
+            if explicit and (scope != key[0] or mode != key[1]):
+                return await reject("target or mode changed")
             # E05: a text question while a task is active is answered from the
             # verified controller/journal facts, not started as a second task.
             active = None
@@ -895,8 +1038,7 @@ class RuntimeHook:
                     active, active_state = task_id, state
                     break
             max_active = self._max_active_tasks(slot, runtime)
-            active_now = self._active_tasks(controller)
-            if active is not None and active_state is not None and _looks_like_progress_query(text):
+            if not explicit and active is not None and active_state is not None and _looks_like_progress_query(text):
                 try:
                     info = await controller.status(active)
                     progress = info.get("progress") if isinstance(info, dict) else {}
@@ -929,7 +1071,7 @@ class RuntimeHook:
             # V2.2 orthogonal chat-style control while a task runs: explicit
             # pause/resume/stop/revise intents go through the trusted task
             # control entry instead of creating a second task.
-            if active is not None and active_state is not None:
+            if not explicit and active is not None and active_state is not None:
                 intent = _task_intent(text)
                 if intent is not None:
                     op, instruction = intent
@@ -994,7 +1136,7 @@ class RuntimeHook:
             # Explicit fast-path controls/progress above stay authoritative; this
             # adds broader status/revise/clarify handling without queueing it as
             # a second task or waiting for OpenCode.
-            if active is not None and active_state is not None:
+            if not explicit and active is not None and active_state is not None:
                 try:
                     from .live_coordinator import LiveCoordinator, classify_intent
 
@@ -1042,45 +1184,32 @@ class RuntimeHook:
             # the active task reaches a terminal state. Opt-in parallel mode
             # raises capacity to at most two only when the validated per-task
             # origin plan is complete; progress queries above never queue.
-            if len(active_now) >= max_active:
+            problem = self._scope_problem(slot, key)
+            if problem or generation != slot.stop_generation:
+                return await reject(problem or "submission stopped")
+            item = {"text": text, "scope": key, "mode": mode or key[1], "user": bool(user),
+                    "command_id": command_id}
+            # Recheck capacity here, after any await in the legacy intent path.
+            active_now = self._active_tasks(controller)
+            if slot.queue_paused or slot.queued or len(active_now) + slot.starting >= max_active:
                 if len(slot.queued) >= MAX_QUEUED_TASKS:
-                    return await fail_task(
-                        sess, text, f"Task queue is full ({MAX_QUEUED_TASKS} tasks already queued)."
-                    )
+                    return await reject(f"Task queue is full ({MAX_QUEUED_TASKS} tasks already queued).")
                 self._queue_seq += 1
                 qid = f"q_{self._queue_seq:03d}"
-                slot.queued.append({
-                    "queue_id": qid,
-                    "text": text,
-                    "mode": mode,
-                    "user": user,
-                })
+                item["queue_id"] = qid
+                slot.queued.append(item)
+                slot.receipts.set(command_id, "queued", queue_id=qid)
                 return {
-                    "task_id": qid,
-                    "state": "queued",
-                    "title": text[:120],
-                    "origin": "user" if user else "model",
-                    "queued_behind": active_now[0],
+                    "task_id": None if explicit else qid, "command_id": command_id,
+                    "queue_id": qid, "state": "queued", "outcome": "queued",
+                    "title": text[:120], "origin": "user" if user else "model",
+                    "queued_behind": active_now[0] if active_now else None,
                     "queue_position": len(slot.queued),
                 }
-            target = getattr(sess, "target_app", None) or ""
-            prompt = desktop_prompt(
-                text,
-                mode=mode or getattr(sess, "mode", ""),
-                target=target if isinstance(target, str) else "",
-                structured=structured,
-            )
-            try:
-                started = await self._start_task(slot, runtime, controller, prompt, title=text)
-            except Exception as exc:  # noqa: BLE001 - report through the session, never crash it
-                message = " ".join(str(exc).split())[:200] or type(exc).__name__
-                return await fail_task(sess, text, message)
-            return {
-                "task_id": started.get("task_id"),
-                "state": "active",
-                "title": text[:120],
-                "origin": "user" if user else "model",
-            }
+            result = await self._start_admitted(slot, item)
+            if not explicit and result.get("error"):
+                return await fail_task(sess, text, result["error"])
+            return {**result, "command_id": command_id}
 
         try:
             session.task_submitter = submitter
@@ -1092,9 +1221,16 @@ class RuntimeHook:
         controller = getattr(runtime, "controller", None) if runtime is not None else None
         if controller is None or getattr(controller, "_aivela_queue_hooked", False):
             return
+        entry = getattr(runtime, "task_control", None)
+        if entry is not None and hasattr(entry, "receipts") and callable(getattr(session, "task_submitter", None)):
+            entry.receipts = slot.receipts
+            entry.queue_view = lambda: self._queue_view(slot)
+            entry.queue_command = lambda op, qid: self._queue_command(slot, op, qid)
+            entry.hold_queue = lambda: setattr(slot, "queue_paused", bool(slot.queued))
         original = getattr(controller, "on_terminal", None)
 
         def on_terminal(task_id):
+            slot.task_scopes.pop(task_id, None)
             try:
                 if callable(original):
                     original(task_id)
@@ -1123,42 +1259,18 @@ class RuntimeHook:
             if controller is None or session is None or getattr(session, "closed", False):
                 return
             max_active = self._max_active_tasks(slot, runtime)
-            if len(self._active_tasks(controller)) >= max_active:
+            if slot.stopping or slot.queue_paused or not slot.queued:
                 return
-            if not slot.queued:
+            if len(self._active_tasks(controller)) + slot.starting >= max_active:
                 return
-            item = slot.queued.pop(0)
-            text = str(item.get("text") or "").strip()
-            if not text:
-                continue
-            target = getattr(session, "target_app", None) or ""
-            prompt = desktop_prompt(
-                text,
-                mode=item.get("mode") or getattr(session, "mode", ""),
-                target=target if isinstance(target, str) else "",
-                structured=bool(slot.holder.get("structured")),
-            )
-            try:
-                await self._start_task(slot, runtime, controller, prompt, title=text)
-            except Exception as exc:  # noqa: BLE001 - one failed queued task must not wedge the queue
-                message = " ".join(str(exc).split())[:200] or type(exc).__name__
-                try:
-                    await session.emit("error", code="task_failed", message=message)
-                    await session.emit(
-                        "task.updated",
-                        task_id=0,
-                        state="stopped",
-                        title=text[:120],
-                        notes=[message],
-                        origin="user" if item.get("user") else "model",
-                    )
-                except Exception:  # noqa: BLE001 - session may be closing
-                    pass
-                continue
-            # Loop only if another slot of capacity remains; in the default
-            # serialized mode the next active check returns immediately.
-            if not slot.queued:
+            item = slot.queued[0]
+            problem = self._scope_problem(slot, item["scope"])
+            if problem:
+                slot.queue_paused = True
+                slot.receipts.set(item["command_id"], "blocked", error=problem)
                 return
+            slot.queued.pop(0)
+            await self._start_admitted(slot, item)
 
     def _install_stop_wrapper(self, slot: _RuntimeSlot, runtime, session) -> None:
         """Make the trusted local Stop/Esc path freeze the structured runtime.
@@ -1168,44 +1280,64 @@ class RuntimeHook:
         first freezes the gateway, cancels pending confirmations and stops
         active structured tasks before the legacy stop runs. No second stop
         path or IPC surface is introduced."""
-        if session is None or getattr(session, "_aivela_stop_wrapped", False):
+        if session is None:
             return
-        orig_stop = getattr(session, "stop", None)
+        orig_stop = getattr(session, "_aivela_original_stop", None) or getattr(session, "stop", None)
         if not callable(orig_stop):
             return
 
-        async def freeze() -> None:
-            try:
-                slot.queued.clear()
-            except Exception:  # noqa: BLE001
-                pass
-            cu = getattr(runtime, "computer_use", None)
+        def freeze() -> list:
+            slot.stop_generation += 1
+            self._clear_waiting(slot)
+            current = slot.runtime or runtime
+            cu = getattr(current, "computer_use", None)
             if cu is not None:
                 try:
                     if hasattr(cu, "emergency_stop"):
                         cu.emergency_stop("stopped by the user")
                 except Exception:  # noqa: BLE001
                     pass
-            controller = getattr(runtime, "controller", None)
+            controller = getattr(current, "controller", None)
             if controller is None:
-                return
+                return []
+            interrupts = []
             for task_id, state in list(getattr(controller, "states", {}).items()):
                 status = str(getattr(state, "status", ""))
-                if status in ("done", "failed", "cancelled", "stopped", "unknown"):
+                if status in ("done", "failed", "cancelled", "stopped"):
                     continue
                 try:
-                    await controller.stop(task_id, local=False)
+                    if callable(getattr(controller, "freeze_stop", None)):
+                        if controller.freeze_stop(task_id):
+                            interrupts.append(controller.interrupt_stopped(task_id))
+                    else:
+                        interrupts.append(controller.stop(task_id, local=False))
                 except Exception:  # noqa: BLE001 - freeze continues for other tasks
                     pass
+            return interrupts
 
-        async def stop(notify=True):
-            await freeze()
+        async def native_stop(notify):
             try:
                 return await orig_stop(notify)
             except TypeError:
                 return await orig_stop()
 
+        async def stop(notify=True):
+            slot.stopping += 1
+            try:
+                # No await until every local write binding is revoked. Native
+                # audio/recognition cleanup never queues behind a backend RPC.
+                interrupts = freeze()
+                if not interrupts:
+                    return await native_stop(notify)
+                native, _ = await asyncio.gather(
+                    native_stop(notify), asyncio.gather(*interrupts, return_exceptions=True)
+                )
+                return native
+            finally:
+                slot.stopping -= 1
+
         try:
+            session._aivela_original_stop = orig_stop
             session.stop = stop
             session._aivela_stop_wrapped = True
         except Exception:  # noqa: BLE001 - the legacy path still works
@@ -1215,6 +1347,7 @@ class RuntimeHook:
     async def _close_slot(self, slot: _RuntimeSlot, *, emit_stopped: bool, reason: str) -> None:
         # Revoke first: no authorization survives the moment a close starts.
         slot.active = False
+        self._clear_waiting(slot)
         if slot.failed is None:
             slot.failed = reason[:200]
         slot.ready.set()
@@ -1229,11 +1362,8 @@ class RuntimeHook:
                 except Exception:  # noqa: BLE001
                     pass
         session = slot.session
-        if session is not None and getattr(session, "task_submitter", None) is not None:
-            try:
-                session.task_submitter = None
-            except Exception:  # noqa: BLE001 - best effort on a closing session
-                pass
+        # A revoked router fails closed. Clearing it on startup failure or
+        # replacement would silently hand the next input to the native planner.
         slot.holder["closing"] = True
         slot.holder.pop("runtime", None)
         slot.holder.pop("controller", None)
@@ -1280,6 +1410,21 @@ class RuntimeHook:
                 pass
 
     # ------------------------------------------------------------- hook calls
+    def prepare_session(self, session) -> bool:
+        """Reserve this owner's router before the Hub can consume buffered input."""
+        if not getattr(session, "owner", False) or os.environ.get(
+            "FREEFALL_PLANNER_BACKEND", ""
+        ).strip().lower() == "native":
+            return False
+        slot = _RuntimeSlot(generation=0, session=session, session_id=session.id.strip())
+        session._aivela_pending_slot = slot
+        structured = os.environ.get("FREEFALL_COMPUTER_USE", "").strip().lower() == "structured"
+        self._install_task_router(slot, session, structured=structured)
+        self._install_stop_wrapper(slot, None, session)
+        if not callable(getattr(session, "task_submitter", None)):
+            raise ValueError("could not reserve the owner task router")
+        return True
+
     async def session_ready(self, session, host=None, port=None):
         """Called by the Hub after owner proof and ``session.create``.
 
@@ -1292,6 +1437,11 @@ class RuntimeHook:
             return
         session_id = session_id.strip()
         ws_port = port if port is not None else self.port
+        slot = getattr(session, "_aivela_pending_slot", None)
+        if slot is None and self.prepare_session(session):
+            slot = session._aivela_pending_slot
+        if slot is not None:
+            session._aivela_pending_slot = None
         async with self._lock:
             previous = self._active
             if previous is not None:
@@ -1299,17 +1449,11 @@ class RuntimeHook:
                 await self._close_slot(previous, emit_stopped=True, reason="replaced by a new owner session")
             self._generation += 1
             generation = self._generation
-            slot = _RuntimeSlot(generation=generation, session=session, session_id=session_id)
+            if slot is None:
+                slot = _RuntimeSlot(generation=generation, session=session, session_id=session_id)
+            slot.generation = generation
             self._active = slot
             mcp_token = None
-            # OpenCode is the production default. Install the task router
-            # before any startup step so a task submitted while startup is
-            # running (or after it failed) never silently falls through to the
-            # native planner. An explicit native backend keeps the native path.
-            explicit_backend = os.environ.get("FREEFALL_PLANNER_BACKEND", "").strip().lower()
-            structured_mode = os.environ.get("FREEFALL_COMPUTER_USE", "").strip().lower() == "structured"
-            if explicit_backend != "native":
-                self._install_task_router(slot, session, structured=structured_mode)
             try:
                 runtime_cfg = _parse_config(self.cfg)
                 slot.parallel_tasks = bool(runtime_cfg.parallel_tasks)

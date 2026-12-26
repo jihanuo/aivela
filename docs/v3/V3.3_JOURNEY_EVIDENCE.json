@@ -1,0 +1,25 @@
+{
+  "checks": [
+    "one enqueue",
+    "enqueue generation",
+    "bound scope",
+    "first task started",
+    "progress preserves draft",
+    "one revise",
+    "revise generation",
+    "pending revision retained",
+    "actual admission clears draft",
+    "one enqueue",
+    "enqueue generation",
+    "bound scope",
+    "explicit intent preserved",
+    "one cancel",
+    "cancel generation",
+    "queue suspended",
+    "manual resume starts correct task",
+    "queue cleared"
+  ],
+  "host": "Playwright IPC adapter (not Wry)",
+  "runtime": "production session router and TaskControl TCP",
+  "model": "in-memory fake"
+}

@@ -11,6 +11,7 @@ document.documentElement.dataset.uiEngine = "next"
 
 installSnapshotBridge("quick", {
   state: (raw) => usePresentationStore.getState().applySnapshot(raw),
+  revise: (id, revision) => getQuickController()?.revise(id, revision),
   prefill: (text) => getQuickController()?.prefill(text),
   quick_closed: () => getQuickController()?.closed(),
 })

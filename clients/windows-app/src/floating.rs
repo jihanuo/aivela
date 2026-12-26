@@ -718,6 +718,7 @@ impl Floating {
             if *last != json {
                 *last = json.clone();
                 drop(last);
+                let json=crate::collaboration::sequence(&json);
                 self.evaluate_primary(&format!(
                     "window.__floating && window.__floating.state({json});"
                 ));
@@ -733,6 +734,7 @@ impl Floating {
             let mut qlast = lock(&quick.last);
             if *qlast != json {
                 *qlast = json.clone();
+                let json=crate::collaboration::sequence(&json);
                 execute_script(
                     &quick.webview,
                     &format!("window.__floating && window.__floating.state({json});"),

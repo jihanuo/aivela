@@ -21,6 +21,7 @@ export function Onboarding() {
   const providers = raw?.providers ?? []
   const settings = raw?.settings ?? {}
   const [step, setStep] = useState(1)
+  const [practice, setPractice] = useState<number | null>(null)
   const [scene, setScene] = useState<string>("act")
   const [providerId, setProviderId] = useState<string>(() => settings.provider || "deepseek")
   const [model, setModel] = useState("")
@@ -156,7 +157,19 @@ export function Onboarding() {
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               {t("onb.previewNote")}
             </div>
-            <div className="mt-6 flex justify-end">
+            {practice !== null && (
+              <div className="mt-3 rounded-xl bg-muted p-3 text-sm" data-testid="onboarding-practice">
+                <p className="text-xs text-muted-foreground">{t("v33.localOnly")}</p>
+                <p className="my-2 font-medium" role="status">{t(["v33.sample", "v33.inspected", "v33.adjusted", "v33.stopped"][practice])}</p>
+                {practice < 3 && <Button size="sm" variant="outline" onClick={() => setPractice(practice + 1)}>
+                  {t(["v33.progress", "v33.limit", "v33.stop"][practice])}
+                </Button>}
+              </div>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setPractice(practice == null ? 0 : null)}>
+                {t(practice == null ? "v33.practice" : "common.close")}
+              </Button>
               <Button className="rounded-full" onClick={() => setStep(2)}>
                 {t("onb.getStarted")}
                 <ChevronRight className="size-4" />

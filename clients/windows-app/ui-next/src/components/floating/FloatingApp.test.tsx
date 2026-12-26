@@ -33,6 +33,7 @@ describe("FloatingApp — Idle Anchor and entry variants", () => {
     const { unmount } = render(<FloatingApp />)
     expect(screen.getByTestId("idle-bar")).toBeInTheDocument()
     const mic = screen.getByLabelText("Hold to talk")
+    Object.defineProperty(mic, "setPointerCapture", { value: () => {} })
     fireEvent.pointerDown(mic)
     fireEvent.pointerUp(mic)
     expect(sent.some((c) => c.cmd === "ptt_start")).toBe(true)
@@ -66,7 +67,8 @@ describe("FloatingApp — Task Capsule, details and controls", () => {
   })
 
   it("expands details with natural steps, hides raw operations, and offers Revise via the command bar", () => {
-    apply("details")
+    const raw = build("details")
+    usePresentationStore.getState().applySnapshot({...raw, session_generation: 1, capabilities:{...raw.capabilities, command_receipts_v1:true}})
     usePresentationStore.getState().setDetailsOpen(true)
     render(<FloatingApp />)
     const details = screen.getByTestId("task-details")

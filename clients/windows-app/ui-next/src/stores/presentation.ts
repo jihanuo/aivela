@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { adaptSnapshot, normalizePhase } from "@/bridge/adapter"
+import { adaptSnapshot } from "@/bridge/adapter"
 import type { PresentationState, RawSnapshot, TaskPhase } from "@/bridge/contracts"
 
 export type PendingKind = "pause" | "resume" | "cancel" | "revise"
@@ -9,6 +9,7 @@ export interface PendingCommand {
   taskId: string
   revision: number
   sentAt: number
+  commandId?: string
 }
 
 interface PresentationStore {
@@ -52,6 +53,12 @@ export const usePresentationStore = create<PresentationStore>((set, get) => ({
   pending: null,
   applySnapshot(raw, opts) {
     const prev = get()
+    const old = prev.raw
+    if (old?.session_generation != null && raw.session_generation != null) {
+      if (raw.session_generation < old.session_generation) return
+      if (raw.session_generation === old.session_generation && old.snapshot_seq != null &&
+          raw.snapshot_seq != null && raw.snapshot_seq < old.snapshot_seq) return
+    }
     const next = adaptSnapshot(raw, {
       prefersDark: opts?.prefersDark ?? prefersDark(),
       languageOverride: opts?.languageOverride,
@@ -62,28 +69,41 @@ export const usePresentationStore = create<PresentationStore>((set, get) => ({
 
     let pending = prev.pending
     let revisionAppliedAt = prev.revisionAppliedAt
-    if (pending) {
-      const nextTask = next.task
-      const sameTask = !!nextTask && nextTask.id === pending.taskId
-      let acked = false
-      if (pending.kind === "revise") {
-        if (!sameTask) acked = true
-        else if (nextTask.revision > pending.revision) {
-          acked = true
-          revisionAppliedAt = Date.now()
-        }
-      } else {
-        const beforePhase = prev.state.task?.phase
-        if (!sameTask) acked = true
-        else if (phaseAcked(pending.kind, beforePhase, nextTask.phase)) acked = true
-      }
-      const newErrorNotice =
-        next.notice?.kind === "error" &&
-        next.notice.text !== prev.state.notice?.text
-      if (acked || newErrorNotice) pending = null
+    const changed = prev.state.sessionId !== next.sessionId || prev.state.task?.id !== next.task?.id
+    if (changed || !next.task?.active) {
+      pending = null
+      revisionAppliedAt = null
     }
-    if (next.connection === "disconnected") pending = null
-    if (prev.state.sessionId !== next.sessionId) pending = null
+    if (pending && !pending.commandId) {
+      // Pre-v3.3 transport only. A revision number alone never proves adoption.
+      if (phaseAcked(pending.kind, prev.state.task?.phase, next.task?.phase) ||
+          next.connection === "disconnected" ||
+          (next.notice?.kind === "error" && next.notice.text !== prev.state.notice?.text)) pending = null
+    }
+    const receipts = raw.command_receipts ?? []
+    const local = pending?.commandId && receipts.find(r => r.command_id === pending?.commandId)
+    if (local && !["sending", "received", "applying", "unknown"].includes(local.outcome)) pending = null
+    if (next.task?.active) {
+      const controls = receipts.filter(r => r.task_id === next.task?.id &&
+        ["pause", "resume", "cancel", "revise"].includes(r.intent))
+      const latest = controls.at(-1)
+      const previous = old?.command_receipts?.find(r => r.command_id === latest?.command_id)
+      if (!changed && latest?.intent === "revise" && latest.outcome === "applied" &&
+          latest.revision === next.task.revision && next.task.phase !== "stopping" &&
+          (previous?.outcome !== "applied" || prev.state.task?.revision !== latest.revision)) {
+        // The receipt may arrive before its matching task snapshot. Flash once
+        // when both agree, regardless of which reached this WebView first.
+        revisionAppliedAt = Date.now()
+      }
+      const awaitingRevision = latest?.intent === "revise" && latest.outcome === "applied" &&
+        latest.revision != null && latest.revision > next.task.revision
+      if (latest && (awaitingRevision || ["sending", "received", "applying", "unknown"].includes(latest.outcome)) &&
+          (!pending || latest.intent === "cancel")) {
+        pending = { kind: latest.intent as PendingKind, taskId: next.task.id,
+          revision: latest.revision ?? next.task.revision, sentAt: Date.now(), commandId: latest.command_id }
+      }
+      if (pending || next.task.phase === "stopping" || latest?.revision !== next.task.revision || latest.outcome !== "applied" || latest.intent !== "revise") revisionAppliedAt = null
+    }
 
     set({
       raw,

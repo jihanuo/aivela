@@ -1,0 +1,23 @@
+{
+  "kind": "offline Edge, injected IPC, no Windows focus transfer",
+  "sha256": "1465a6e16babe279539d669f3a2e2a3c5df7a596711f14e73b891e2d3265da8c",
+  "checks": [
+    "held Enter",
+    "plain text",
+    "Escape refuses",
+    "one approval per id",
+    "expiry"
+  ],
+  "answers": [
+    {
+      "cmd": "confirm_answer",
+      "id": "first",
+      "approved": false
+    },
+    {
+      "cmd": "confirm_answer",
+      "id": "second",
+      "approved": true
+    }
+  ]
+}

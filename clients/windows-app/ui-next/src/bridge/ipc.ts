@@ -9,6 +9,7 @@ declare global {
       mode?(view: string): void
       quick_closed?(): void
       prefill?(text: string): void
+  revise?(id: string, revision: number): void
     }
     __floating_initial?: string
     __aivelaPreview?: boolean
@@ -20,6 +21,7 @@ export interface SnapshotHandlers {
   mode?(view: string): void
   quick_closed?(): void
   prefill?(text: string): void
+  revise?(id: string, revision: number): void
 }
 
 export interface MockTransport {
@@ -83,6 +85,7 @@ export function installSnapshotBridge(kind: "center" | "floating" | "quick", han
   api.state = state
   if (kind === "floating") api.mode = (view: string) => handlers.mode?.(view)
   api.quick_closed = () => handlers.quick_closed?.()
+  api.revise = (id: string, revision: number) => handlers.revise?.(id, revision)
   api.prefill = (text: string) => handlers.prefill?.(text)
   window.__floating = api
   window.__floating_initial = kind === "quick" ? "quick" : "primary"

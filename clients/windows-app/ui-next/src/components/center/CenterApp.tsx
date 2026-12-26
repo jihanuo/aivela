@@ -74,16 +74,18 @@ export function CenterApp({ initialPage }: { initialPage?: PageId } = {}) {
   const [page, setPage] = useState<PageId>(() => initialPage ?? (raw?.manager_tab === "history" ? "history" : "home"))
   const [quitOpen, setQuitOpen] = useState(false)
   const lastTab = useRef<string | null>(raw?.manager_tab ?? null)
+  const lastNavigation = useRef<number | null>(null)
   const seenEntries = useRef<number | null>(null)
 
   useEffect(() => {
     const tab = raw?.manager_tab ?? "settings"
-    if (lastTab.current !== null && tab !== lastTab.current) {
-      if (tab === "history") setPage("history")
-      else if (lastTab.current === "history") setPage("home")
+    if (tab !== lastTab.current || raw?.navigation_seq !== lastNavigation.current) {
+      if (tab === "history" || tab === "tasks") setPage(tab)
+      else if (lastTab.current === "history" || lastTab.current === "tasks") setPage("home")
     }
     lastTab.current = tab
-  }, [raw?.manager_tab])
+    lastNavigation.current = raw?.navigation_seq ?? null
+  }, [raw?.manager_tab, raw?.navigation_seq])
 
   useEffect(() => {
     const entries = raw?.entries ?? []

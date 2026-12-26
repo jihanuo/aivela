@@ -1,0 +1,15 @@
+{
+  "aivelaExtra": {
+    "failures": 143,
+    "result": "1 failed, 79 passed in 940.61s (0:15:40)"
+  },
+  "freefall-windowsExtra": {
+    "failures": 139,
+    "result": "1 failed, 79 passed in 951.36s (0:15:51)"
+  },
+  "method": "Isolated rerun of unique failed cap checks across both identical gate files, shortest of five times, no growth sweeps",
+  "n": 203,
+  "above10ms": 4,
+  "max_ms": 11.565,
+  "p50_ms": 7.303
+}

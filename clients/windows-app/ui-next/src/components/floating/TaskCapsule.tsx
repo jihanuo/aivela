@@ -1,3 +1,4 @@
+import { control } from "@/stores/commands"
 import { useEffect, useState } from "react"
 import {
   AlertTriangle,
@@ -26,11 +27,10 @@ export function TaskCapsule() {
   const detailsOpen = usePresentationStore((s) => s.detailsOpen)
   const toggleDetails = usePresentationStore((s) => s.toggleDetails)
   const pending = usePresentationStore((s) => s.pending)
-  const beginPending = usePresentationStore((s) => s.beginPending)
   const revisionAppliedAt = usePresentationStore((s) => s.revisionAppliedAt)
   const [showApplied, setShowApplied] = useState(false)
   useEffect(() => {
-    if (!revisionAppliedAt) return
+    if (!revisionAppliedAt) { setShowApplied(false); return }
     setShowApplied(true)
     const id = window.setTimeout(() => setShowApplied(false), 3000)
     return () => window.clearTimeout(id)
@@ -60,13 +60,6 @@ export function TaskCapsule() {
     pending?.kind === "cancel" ||
     task.phase === "stopping"
 
-  const control = (kind: "pause" | "resume" | "cancel") => {
-    if (!task || disconnected) return
-    if (kind === "cancel" && stopDisabled) return
-    if (kind !== "cancel" && pauseDisabled) return
-    beginPending({ kind, taskId: task.id, revision: task.revision, sentAt: Date.now() })
-    sendCommand({ cmd: kind, task_id: task.id, revision: task.revision })
-  }
 
   const OrbIcon = paused
     ? Pause
@@ -161,11 +154,7 @@ export function TaskCapsule() {
                 {t(task.othersCount === 1 ? "task.otherTasks" : "task.otherTasksPlural", { n: task.othersCount })}
               </span>
             )}
-            {task.queuedCount > 0 && (
-              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {t("task.queuedTasks", { n: task.queuedCount })}
-              </span>
-            )}
+
             {disconnected && (
               <span className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-danger">
                 <AlertTriangle className="size-2.5" aria-hidden="true" />
@@ -175,7 +164,8 @@ export function TaskCapsule() {
           </div>
         )}
       </button>
-      <div className="flex shrink-0 items-center gap-1">
+      {task.queuedCount > 0 && <button type="button" className="h-8 rounded-full bg-muted px-2 text-xs" onClick={() => sendCommand({cmd:"open_manager", tab:"tasks"})}>{t("task.queuedTasks", {n:task.queuedCount})}</button>}
+      {!detailsOpen && <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           data-testid="task-pause"
@@ -183,7 +173,7 @@ export function TaskCapsule() {
           disabled={pauseDisabled}
           aria-label={paused ? t("task.resume") : t("task.pause")}
           title={paused ? t("task.resume") : t("task.pause")}
-          onClick={() => control(paused ? "resume" : "pause")}
+          onClick={() => control(task, paused ? "resume" : "pause")}
         >
           {pending?.kind === "pause" || pending?.kind === "resume" ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -200,11 +190,11 @@ export function TaskCapsule() {
           disabled={stopDisabled}
           aria-label={t("task.stop")}
           title={t("task.stop")}
-          onClick={() => control("cancel")}
+          onClick={() => control(task, "cancel")}
         >
           {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
         </button>
-      </div>
+      </div>}
     </section>
   )
 }

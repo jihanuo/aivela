@@ -453,10 +453,9 @@ pub fn setup_overlay_window(
     use tao::platform::windows::WindowExtWindows;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowDisplayAffinity, SetWindowLongPtrW,
-        SetWindowPos, WDA_EXCLUDEFROMCAPTURE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-        WS_EX_TRANSPARENT,
+        GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, WDA_EXCLUDEFROMCAPTURE, WS_EX_APPWINDOW,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     let raw = WindowExtWindows::hwnd(window);
@@ -471,7 +470,7 @@ pub fn setup_overlay_window(
     // SAFETY: `hwnd` is the live window owned by tao on this UI thread.
     unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let updated = current | wanted;
+        let updated = (current | wanted) & !(WS_EX_APPWINDOW.0 as isize);
         if updated != current {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, updated);
             let _ = SetWindowPos(
@@ -490,7 +489,7 @@ pub fn setup_overlay_window(
             | WS_EX_NOACTIVATE.0
             | WS_EX_TOOLWINDOW.0)
             & !now;
-        if missing != 0 {
+        if missing != 0 || now & WS_EX_APPWINDOW.0 != 0 {
             return Err(format!("overlay: click-through styles missing (mask {missing:#x})"));
         }
         if !exclude_capture {

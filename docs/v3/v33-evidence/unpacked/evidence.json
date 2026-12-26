@@ -1,0 +1,132 @@
+{
+  "kind": "Visible native window launch only, no DOM or app IPC; isolated processes terminated",
+  "sha256": "9bad07ebc15abbed3af49b34a4871a7d8ff76788ea9155e460876910e50c17c2",
+  "runs": [
+    {
+      "engine": "next",
+      "onboarded": true,
+      "windows": {
+        "Aivela Overlay": {
+          "visible": true,
+          "hung": false,
+          "width": 1613,
+          "height": 1008,
+          "ex_style": "0x80801b8",
+          "transparent_layered_noactivate_toolwindow": true,
+          "appwindow": false,
+          "affinity": 17
+        },
+        "Aivela Floating": {
+          "visible": true,
+          "hung": false,
+          "width": 56,
+          "height": 56
+        },
+        "Aivela Confirmation": {
+          "visible": false,
+          "hung": false,
+          "width": 393,
+          "height": 218
+        },
+        "Aivela": {
+          "visible": false,
+          "hung": false,
+          "width": 953,
+          "height": 668
+        },
+        "AivelaTray": {
+          "visible": false,
+          "hung": false,
+          "width": 131,
+          "height": 36
+        }
+      },
+      "ok": true,
+      "first_visible_window_ms_poll_250ms": 3657.0
+    },
+    {
+      "engine": "legacy",
+      "onboarded": true,
+      "windows": {
+        "Aivela Overlay": {
+          "visible": true,
+          "hung": false,
+          "width": 1613,
+          "height": 1008,
+          "ex_style": "0x80801b8",
+          "transparent_layered_noactivate_toolwindow": true,
+          "appwindow": false,
+          "affinity": 17
+        },
+        "Aivela Floating": {
+          "visible": true,
+          "hung": false,
+          "width": 60,
+          "height": 60
+        },
+        "Aivela Confirmation": {
+          "visible": false,
+          "hung": false,
+          "width": 393,
+          "height": 218
+        },
+        "Aivela": {
+          "visible": false,
+          "hung": false,
+          "width": 953,
+          "height": 668
+        },
+        "AivelaTray": {
+          "visible": false,
+          "hung": false,
+          "width": 131,
+          "height": 36
+        }
+      },
+      "ok": true,
+      "first_visible_window_ms_poll_250ms": 3219.0
+    },
+    {
+      "engine": "next",
+      "onboarded": false,
+      "windows": {
+        "Aivela Overlay": {
+          "visible": true,
+          "hung": false,
+          "width": 1613,
+          "height": 1008,
+          "ex_style": "0x80801b8",
+          "transparent_layered_noactivate_toolwindow": true,
+          "appwindow": false,
+          "affinity": 17
+        },
+        "Aivela Floating": {
+          "visible": false,
+          "hung": false,
+          "width": 131,
+          "height": 56
+        },
+        "Aivela Confirmation": {
+          "visible": false,
+          "hung": false,
+          "width": 393,
+          "height": 218
+        },
+        "Aivela": {
+          "visible": true,
+          "hung": false,
+          "width": 953,
+          "height": 668
+        },
+        "AivelaTray": {
+          "visible": false,
+          "hung": false,
+          "width": 131,
+          "height": 36
+        }
+      },
+      "ok": true,
+      "first_visible_window_ms_poll_250ms": 2766.0
+    }
+  ]
+}

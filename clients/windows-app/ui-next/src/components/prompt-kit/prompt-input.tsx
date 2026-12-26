@@ -163,9 +163,9 @@ function PromptInputTextarea({
     const composing = e.nativeEvent.isComposing || e.keyCode === 229
     if (e.key === "Enter" && !e.shiftKey && !composing) {
       e.preventDefault()
-      onSubmit?.()
+      if (!e.repeat) onSubmit?.()
     }
-    onKeyDown?.(e)
+    if (!composing) onKeyDown?.(e)
   }
 
   return (

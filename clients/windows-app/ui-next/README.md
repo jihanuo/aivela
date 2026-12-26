@@ -1,6 +1,6 @@
-# Aivela V3.1 — Aivie UI (`ui-next`)
+# Aivela V3.3 — Aivie UI (`ui-next`)
 
-The V3.1 presentation layer: a static React + TypeScript build that replaces
+The V3.3 presentation layer uses a static React + TypeScript build that replaces
 the layered legacy CSS themes with one unified **Aivie Glass** design system.
 The Rust host (`clients/windows-app/src/`) remains the source of truth for
 state, windows, focus, DPI and IPC.
@@ -40,20 +40,69 @@ D:\aivela\.venv\Scripts\python.exe ..\..\..\scripts\acceptance\v3_1_ui_preview_s
 `npm run dev` serves the multi-page entries for local iteration (`preview.html`
 for the preview). `dist/preview.html` also opens directly via `file://`.
 
+## V3.3 command routing and recovery
+
+| User action | Bound data | Acknowledgement |
+|---|---|---|
+| Adjust an active task | Original task ID and revision, session generation, private app scope, execution mode | Matching `revise` receipt with outcome `applied` **and** matching active revision |
+| Queue a separate task | Session generation, private app scope, execution mode, fresh command ID. No active task ID | `queued`, `blocked` or `started` |
+| Check progress | Current read-only snapshot | No command sent and no draft consumed |
+| Stop or pause | Current task ID and revision | Explicit command receipt when supported. Stop remains available during revision |
+| Remove from queue | Queue ID from current snapshot | Queue changes only when reported by the host |
+| Open a receipt | Exact task ID from the result card | History selects the requested receipt or displays a missing-record notice |
+
+The shared `useBoundDraft` hook freezes the input context on first edit. Changing
+the task, revision, target label or execution mode prevents silent retargeting.
+Changing account generation or private app clears the draft. During initial
+startup only, an unsent new-task draft can move from generation 0 to the first
+live generation. Enter during IME composition never dispatches. Pending writes
+lock the text and show a waiting hint after 2 seconds and uncertainty after 10
+seconds. No timer resends a command. Rejections preserve editable text.
+
+The host advertises `explicit_enqueue_v1`, `queue_control_v1` and
+`command_receipts_v1`. A legacy host can receive an idle `submit`. The client
+does not silently convert a bound revision, replay or independent queued task
+into a legacy submission during execution. Voice steering is disabled while a
+task is active. Queue entries and receipts come from host snapshots, with no
+persistent browser-side copy. Saved receipt fields take precedence even when
+empty or redacted. Only fully verified, non-redacted history entries can
+prefill a new request. Prefill alone never sends it.
+
+### Acceptance from the repository root
+
+Use a Python environment with Playwright and a local Edge installation. The
+following tests open offline pages using synthetic snapshots. They never
+start the production executor. Choose a new output directory for every run.
+
+```powershell
+$out = Join-Path $env:TEMP ("aivela-v33-" + [guid]::NewGuid().ToString("N"))
+$env:AIVELA_UI_SMOKE_DIR = $out
+python scripts/acceptance/v3_1_ui_preview_smoke.py
+python scripts/acceptance/v3_3_command_routing.py --out (Join-Path $out "routing")
+```
+
+For native testing, copy the built release executable into an isolated test
+directory and set `AIVELA_APP` to the copy. Run
+`python scripts/acceptance/v3_3_window_smoke.py --app $env:AIVELA_APP --out (Join-Path $out "windows")`
+to check Win32 launch, visibility, responsiveness and overlay flags in three
+launch configurations. This check cannot prove WebView interactions or focus
+across applications. `scripts/acceptance/v3_1_ui_host_smoke.py` requires a
+reachable WebView2 loopback debugging endpoint for its separate DOM checks.
+
 ## Host integration
 
-- Default engine is V3.1 (`AIVELA_UI_ENGINE` unset or `next`).
+- Default engine is V3.3 (`AIVELA_UI_ENGINE` unset or `next`).
 - Legacy V3.0 HTML/CSS/JS remains embedded as a fallback:
   `AIVELA_UI_ENGINE=legacy`. Legacy smokes set this explicitly.
 - Compatibility bridge: `window.__ff.state(json)` (Control Center) and
-  `window.__floating.state/mode/quick_closed/prefill` (floating/quick) are
+  `window.__floating.state/mode/quick_closed/prefill/revise` (floating/quick) are
   installed in `src/bridge/ipc.ts`; the Rust host keeps its existing callbacks.
 - `resize_pill` reports coalesced content size + rounded region shapes through
   `ResizeObserver` (`src/components/floating/useFloatingSize.ts`).
 - Typed contracts/adapters live in `src/bridge/`; Zustand holds the projected
-  presentation state (`src/stores/presentation.ts`). Pending task commands only
-  clear on a real snapshot receipt (revision/phase change, error notice or
-  disconnect); they are never replayed after reconnect.
+  presentation state (`src/stores/presentation.ts`). Older session generations
+  and out-of-order snapshots within the same generation are ignored.
+  Command receipts are correlated by ID and never replayed after reconnect.
 - Theme is system/light/dark (plus native material `auto|acrylic|mica|tint|solid`,
   reduced motion, language and other existing settings) via the existing
   `save_settings` IPC/partial patches. The old `ui_style` setting is not shown
@@ -64,7 +113,7 @@ for the preview). `dist/preview.html` also opens directly via `file://`.
 ## Boundaries / honest limitations
 
 - The host snapshot does not expose an utterance id, RMS event stream beyond
-  `mic_level`, audio-device selection or a real task queue API; the adapter uses
+  `mic_level` or audio-device selection; the adapter uses
   only the fields the host sends and shows a static indicator when no level is
   available or `mic_level` is 0.
 - Local streaming push-to-talk (`stt=sherpa`) is wired through the real brain

@@ -41,6 +41,8 @@ from ..tasks.actions import (
 from ..tasks.controller import PAUSED, PAUSING, TERMINAL, UPDATING
 from ..tasks.recovery import EXECUTE, SKIP, Recovery
 from freefall.events import EventStream
+from freefall.redact import redact_provider_text
+from .command_receipts import CommandReceipts
 from .follow import EntityFollow
 from .mcp import PermissionDenied
 
@@ -51,7 +53,8 @@ MAX_LINES = 64
 # client polls. Additive ops next to health/run_action/observe/stop.
 CONTROL_OPS = ("pause", "resume", "update", "cancel", "stop_speaking")
 FOLLOW_OPS = ("subscribe", "unsubscribe", "resolve")
-UI_OPS = CONTROL_OPS + ("capabilities", "status", "watch") + FOLLOW_OPS
+QUEUE_OPS = ("queue_remove", "queue_resume", "queue_clear")
+UI_OPS = CONTROL_OPS + QUEUE_OPS + ("capabilities", "status", "watch") + FOLLOW_OPS
 EVENT_OPS = ("events_snapshot", "events_since")
 # V2 structured computer use (WP3): the model's structured desktop tools go
 # through this trusted entry; the task binding is taken from the authenticated
@@ -162,6 +165,12 @@ class TaskControlServer:
         # UI v1.2 state: one counter that moves on every control op, the
         # bounded watch list behind it, and the window each pause was taken
         # on (resume compares against it; the caller cannot name one).
+        self.receipts = CommandReceipts()
+        self._terminal_views: dict[str, dict] = {}
+        self.queue_view = None
+        self.queue_command = None
+        self.hold_queue = None
+        self._pending_control: set[str] = set()
         self._seq = 0
         self._watch: deque = deque(maxlen=WATCH_MAX)
         self._pause_window: dict[str, str] = {}
@@ -270,7 +279,9 @@ class TaskControlServer:
                 value = self._capabilities()
             elif op == "status":
                 value = self._status(origin, request)
-            elif op in CONTROL_OPS:
+            elif op in CONTROL_OPS + QUEUE_OPS:
+                if origin != self.expected_session:
+                    raise PermissionDenied("task-scoped origins cannot control the owner session")
                 value = await self._control(op, request, request_id)
             elif op == "watch":
                 value = self._watch_since(request)
@@ -422,6 +433,9 @@ class TaskControlServer:
         whose controller is missing is false, not a button that fails later."""
         control = self.controller is not None
         return {
+            "command_receipts_v1": control,
+            "explicit_enqueue_v1": control and callable(self.queue_command),
+            "queue_control_v1": control and callable(self.queue_command),
             "pause": control,
             "resume": control,
             "revise": control,
@@ -445,11 +459,19 @@ class TaskControlServer:
         expected = state.constraints.get("count") if isinstance(state.constraints, dict) else None
         app = getattr(self.session, "target_app", None) if self.session is not None else None
         mode = getattr(self.session, "mode", None) if self.session is not None else None
+        if getattr(state, "input_mode", None) is not None:
+            mode, app = state.input_mode, state.input_app
+
+        def display(name, limit):
+            text = str(getattr(state, name, "") or "")
+            return " ".join(redact_provider_text(text, extra=(self.token,)).split())[:limit] if text else ""
+
         return {
             "id": task_id,
+            "origin": "user" if getattr(state, "input_origin", None) == "user" else "model",
             "revision": int(state.revision),
             "phase": state.status,
-            "title": str(getattr(state, "title", "") or ""),
+            "title": display("title", 120),
             "verified_count": int(progress.get("verified") or 0),
             "total": expected if isinstance(expected, int) and not isinstance(expected, bool) else None,
             "app": app.strip() if isinstance(app, str) and app.strip() else None,
@@ -459,9 +481,26 @@ class TaskControlServer:
             "finished_at": (
                 float(state.finished_at) if getattr(state, "finished_at", None) is not None else None
             ),
-            "last_error": str(getattr(state, "last_error", "") or ""),
-            "result_summary": str(getattr(state, "result_summary", "") or ""),
+            "last_error": display("last_error", 200),
+            "result_summary": display("result_summary", 400),
         }
+
+    def _history(self) -> list[dict]:
+        """Include tasks that completed between polls, without re-reading 30 journals per poll."""
+        if self.controller is None:
+            return []
+        recent = sorted(
+            ((tid, state) for tid, state in self.controller.states.items() if state.status in TERMINAL),
+            key=lambda pair: getattr(pair[1], "finished_at", None) or 0,
+        )[-30:]
+        views = {}
+        for tid, state in recent:
+            row = self._terminal_views.get(tid)
+            if row is None or row["phase"] != state.status or row["revision"] != state.revision:
+                row = self._task_view(tid, state)
+            views[tid] = row
+        self._terminal_views = views
+        return [dict(row) for row in views.values()]
 
     def _steps_for(self, task_id: str) -> list[dict]:
         """Bounded journal actions for the task run view (read-only)."""
@@ -524,9 +563,16 @@ class TaskControlServer:
             "attached": desktop is not None,
         }
         steps = self._steps_for(task["id"]) if task is not None else []
+        if self.controller is not None:
+            self.receipts.resolve(self.controller.states)
+        queue, paused = self.queue_view() if self.queue_view else ([], False)
         value: dict[str, Any] = {
             "seq": self._seq,
             "capabilities": self._capabilities(),
+            "queue": queue,
+            "queue_paused": paused,
+            "command_receipts": self.receipts.snapshot(),
+            "history": self._history(),
             "task": task,
             "steps": steps,
             "desktop": view,
@@ -599,6 +645,73 @@ class TaskControlServer:
         return value
 
     async def _control(self, op: str, request: dict, request_id: str | None) -> dict:
+        cid = request.get("command_id")
+        if cid is None and op in QUEUE_OPS:
+            cid = request_id
+        if cid is None and request_id and op in REVISION_OPS:
+            cid = request_id
+        if cid is not None:
+            # Never fingerprint authentication fields or the transport ID.
+            payload = {k: v for k, v in request.items() if k not in
+                       ("token", "origin", "request_id", "command_id", "op")}
+            self.receipts.resolve(self.controller.states if self.controller else {})
+            old = self.receipts.begin(cid, "revise" if op == "update" else op, payload)
+            if old is not None:
+                return {**old, "request_id": request_id, "accepted": old["outcome"] not in
+                        ("rejected", "superseded", "unknown")}
+        task_id = request.get("task_id")
+        exclusive = op in ("pause", "resume", "update") and isinstance(task_id, str)
+        acquired = False
+        try:
+            if op in QUEUE_OPS:
+                if not callable(self.queue_command):
+                    raise ActionRefused("queue control unavailable")
+                result = self.queue_command(op, request.get("queue_id"))
+                if cid is not None:
+                    result.update(self.receipts.set(cid, "applied", queue_id=result.get("queue_id")))
+                return {**result, "accepted": True, "request_id": request_id}
+            # One ordinary mutation at a time. Cancel and emergency Stop do not
+            # wait on a model or a prior mutation's I/O.
+            if exclusive:
+                if task_id.strip() in self._pending_control:
+                    raise ActionRefused("a task command is already pending")
+                self._pending_control.add(task_id.strip())
+                acquired = True
+            result = await self._execute_control(op, request, request_id)
+            phase = result["phase"]
+            outcome = "applied"
+            if op == "update":
+                state = self.controller.states[result["task_id"]]
+                if phase == UPDATING:
+                    outcome = "applying"
+                elif phase in TERMINAL:
+                    outcome = "superseded"
+                elif phase != "running" or not getattr(state, "plan_confirmed", False):
+                    outcome = "rejected"
+            elif op == "pause" and phase == PAUSING:
+                outcome = "applying"
+            elif op in ("pause", "resume") and phase in TERMINAL:
+                outcome = "superseded"
+            elif op == "resume" and phase != "running":
+                outcome = "rejected"
+            if outcome == "rejected":
+                result["error"] = "resume failed" if op == "resume" else "revision was not applied"
+            if cid is not None:
+                result.update(self.receipts.set(cid, outcome, **result))
+            return result
+        except (ActionRefused, NoActiveTask, PermissionDenied, StaleRevision):
+            if cid is not None:
+                self.receipts.set(cid, "rejected", error="command refused")
+            raise
+        except (Exception, asyncio.CancelledError):
+            if cid is not None:
+                self.receipts.set(cid, "unknown", error="verify command status")
+            raise
+        finally:
+            if acquired:
+                self._pending_control.discard(task_id.strip())
+
+    async def _execute_control(self, op: str, request: dict, request_id: str | None) -> dict:
         """Run one real TaskController intent. Nothing here is inferred from
         the request except the task id (and, for update, the revision the
         caller was shown)."""
@@ -620,6 +733,10 @@ class TaskControlServer:
             # The controller answers a finished task with a silent snapshot;
             # the entry says so instead of reporting an accepted no-op.
             raise ActionRefused(f"task {task_id} is {state.status}, not running")
+        if op == "update" and state.status == UPDATING:
+            raise ActionRefused("the current revision has not been confirmed")
+        if op == "cancel" and self.hold_queue:
+            self.hold_queue()
         previous = state.status
         if self.computer_use is not None and op in ("pause", "update", "cancel"):
             try:
@@ -1107,16 +1224,21 @@ class TaskControlServer:
             raise NoActiveTask("no active task is bound to this session")
         if op in ("desktop_act", "desktop_batch", "desktop_browser_open", "desktop_office_act", "desktop_visual_act", "desktop_visual_type") and binding.frozen:
             raise ActionRefused("this task attempt is frozen; writes are not permitted")
-        from freefall.computer_use.contracts import ComputerUseError
+        from freefall.computer_use.contracts import ComputerUseError, sensitive_target
         from freefall.computer_use.gateway import TaskContext
 
         task_id, revision = binding.task_id, binding.task_revision
+        state = getattr(self.controller, "states", {}).get(task_id)
+        committing = bool(getattr(state, "commit_intent", False)) or any(
+            sensitive_target(getattr(state, k, "")) for k in ("title", "reason")
+        )
         ctx = TaskContext(
             task_id=task_id,
             task_revision=int(revision),
             origin=origin,
             attempt_id=binding.attempt_id,
             scope_generation=binding.scope_generation,
+            commit_intent=committing,
         )
         try:
             if op == "desktop_list":

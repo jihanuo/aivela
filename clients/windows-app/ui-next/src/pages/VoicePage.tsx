@@ -72,6 +72,8 @@ export function VoicePage() {
     <div>
       <PageHeader title={t("voicePage.title")} lead={t("voicePage.lead")} />
 
+      {!audio.micAvailable && <p role="status" className="my-2 text-xs text-warning">{t("v33.micOff")}</p>}
+      {curStt === "sherpa" && <p className="my-2 text-xs text-muted-foreground">{t("v33.sherpa")}</p>}
       <SectionTitle>{t("voicePage.stt")}</SectionTitle>
       <SettingsCard>
         <SettingsRow

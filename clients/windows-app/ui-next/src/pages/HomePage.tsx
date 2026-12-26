@@ -73,6 +73,12 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
         </SettingsCard>
       </div>
 
+      {(raw?.queue_paused || !!raw?.queue?.length) && (
+        <Button variant="outline" className="mt-3 w-full justify-between" onClick={() => onNavigate("tasks")}>
+          {t(raw.queue_paused ? "v33.queuePaused" : "v33.waiting")} · {raw.queue?.length ?? 0}/4
+          <ArrowRight className="size-4" />
+        </Button>
+      )}
       <SectionTitle>{t("home.activeTask")}</SectionTitle>
       <SettingsCard className="p-4">
         {state.task?.active ? (
