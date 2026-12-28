@@ -6,7 +6,7 @@
 const WEIGHTS = [0.55, 0.9, 0.7, 1, 0.6]
 
 export function Waveform({ level, active, className = "" }: { level?: number; active: boolean; className?: string }) {
-  const hasLevel = typeof level === "number" && Number.isFinite(level) && level > 0.01
+  const hasLevel = active && typeof level === "number" && Number.isFinite(level) && level > 0.01
   return (
     <span
       className={`inline-flex h-4 items-center gap-[2.5px] ${className}`}

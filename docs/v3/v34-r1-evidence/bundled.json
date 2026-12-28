@@ -1,0 +1,245 @@
+{
+  "exe_sha256": "ba6f505c523f8a21a79b77aeb86ce13038f07ee6b61d5361c65cf295526e8abb",
+  "native": {
+    "ready_ms": 3922,
+    "success": true,
+    "trace": [
+      {
+        "brain": "starting",
+        "verified": false,
+        "phase": "waiting",
+        "generation": 0,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": false,
+        "phase": "waiting",
+        "generation": 0,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": false,
+        "phase": "waiting",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 1,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 2,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 3,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 4,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "busy",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 5,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 5,
+        "tasks": 1
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 2,
+        "explicit": false,
+        "done": true,
+        "consent": false,
+        "steps": 5,
+        "tasks": 1
+      }
+    ],
+    "shutdown": {
+      "clean_quit_ipc": true,
+      "exit_code": 0
+    }
+  },
+  "opencode": {
+    "ready_ms": 5422,
+    "declined": true,
+    "success": true,
+    "trace": [
+      {
+        "brain": "ready",
+        "verified": false,
+        "phase": "waiting",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 1,
+        "explicit": false,
+        "done": false,
+        "consent": true,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 2,
+        "explicit": false,
+        "done": false,
+        "consent": true,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 2,
+        "explicit": true,
+        "done": false,
+        "consent": true,
+        "steps": 0,
+        "tasks": 0
+      },
+      {
+        "brain": "ready",
+        "verified": true,
+        "phase": "waiting",
+        "generation": 2,
+        "explicit": true,
+        "done": false,
+        "consent": false,
+        "steps": 0,
+        "tasks": 0
+      }
+    ],
+    "shutdown": {
+      "clean_quit_ipc": true,
+      "exit_code": 0
+    },
+    "child_exit": 15
+  }
+}

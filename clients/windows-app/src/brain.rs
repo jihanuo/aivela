@@ -88,7 +88,13 @@ impl BrainHandle {
             notes.push(note);
         }
         let cmd = command(&python, addr, &token, settings);
-        let started = StartedBrain::start(cmd, addr, START_WAIT)?;
+        let started = StartedBrain::start(cmd, addr, START_WAIT).map_err(|message| {
+            if message.contains("AIVELA_LOOPBACK_UNAVAILABLE") {
+                "本机 Python 回环连接失败，模型尚未启动。请在安装目录运行 Check-Loopback.cmd 后重试。\nLocal Python loopback failed. Run Check-Loopback.cmd in the installation folder.".to_string()
+            } else {
+                message
+            }
+        })?;
         let url = owner::url(addr);
         Ok(BrainHandle {
             started: Some(started),
@@ -201,6 +207,7 @@ pub fn command(python: &Path, addr: SocketAddr, token: &str, settings: &Settings
         }
     }
     cmd.env("FREEFALL_APP_KEYS", given.join(","));
+    cmd.env("AIVELA_DESKTOP_PREFLIGHT", "1");
     // R1: planner backend, the OpenCode executable and the two feature
     // switches, handed over through the same environment channel the brain
     // already reads. The brain (not this shell) starts the external child.

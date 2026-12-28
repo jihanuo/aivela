@@ -1,3 +1,4 @@
+import { voiceStatus, voiceMatches, voiceBusy, resumeNeedsReview } from "@/bridge/voice"
 import { control } from "@/stores/commands"
 import { useEffect, useState } from "react"
 import {
@@ -42,6 +43,8 @@ function statusText(t: ReturnType<typeof useT>, status: string): string {
 export function TaskDetails() {
   const t = useT()
   const task = usePresentation((s) => s.task)
+  const voice = usePresentationStore(s=>voiceMatches(s.raw?.voice,s.state) ? s.raw?.voice : undefined)
+  const status = voiceStatus(voice)
   const audio = usePresentation((s) => s.audio)
   const screenActive = usePresentation((s) => s.screenActive)
   const connection = usePresentation((s) => s.connection)
@@ -63,7 +66,7 @@ export function TaskDetails() {
   const disconnected = connection === "disconnected"
   const paused = task.paused
   const pauseDisabled =
-    disconnected ||
+    disconnected || voiceBusy(voice) || (paused && resumeNeedsReview(voice)) ||
     !!pending ||
     task.phase === "pausing" ||
     task.phase === "stopping" ||
@@ -109,6 +112,9 @@ export function TaskDetails() {
         </button>
       </div>
 
+      {status && <p role="status" className="mt-2 rounded-xl bg-muted px-3 py-2 text-xs">{t(status)}</p>}
+      {voice?.anchor_label && <p className="mt-1 break-words text-xs">{voice.anchor_label}</p>}
+      {task.queuedCount > 0 && <button className="mt-2 text-xs text-primary" onClick={()=>sendCommand({cmd:"open_manager",tab:"tasks"})}>{t("v33.waiting")} · {task.queuedCount}/4</button>}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
         <span className="rounded-md bg-muted px-2 py-0.5 text-muted-foreground">
           {task.app || t("command.fullScreen")}
@@ -256,7 +262,7 @@ export function TaskDetails() {
           variant="outline"
           size="sm"
           className="rounded-full"
-          disabled={disconnected || !!pending || !task.capabilities.command_receipts_v1 || task.capabilities.revise !== true || !task.active}
+          disabled={disconnected || voiceBusy(voice) || !!pending || !task.capabilities.command_receipts_v1 || task.capabilities.revise !== true || !task.active}
           onClick={() => {
             sendCommand({ cmd: "open_quick", task_id: task.id, revision: task.revision })
           }}

@@ -1,0 +1,9 @@
+body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; margin: 24px; color: #1f2328; }
+h1 { font-size: 22px; }
+section { margin: 12px 0; padding: 8px 0; border-top: 1px solid #d0d7de; }
+button { padding: 4px 10px; margin: 2px 4px 2px 0; }
+button.secondary { background: #f6f8fa; }
+.row { margin: 4px 0; }
+.menu { border: 1px solid #d0d7de; padding: 6px; display: none; }
+.menu .entry { display: block; margin: 2px 0; }
+.note { color: #57606a; font-size: 12px; }

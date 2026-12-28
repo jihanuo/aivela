@@ -519,13 +519,20 @@ class ContextProjection:
         # Selection beats hover for deictic references.
         deictic = not ref or any(w in low for w in _DEICTIC)
         wants_annotation = any(w in low for w in _RECENT_ANNOTATION)
-        anns = list(annotations or (anchor.annotations if anchor is not None else ()))
+        anns = list(annotations if annotations is not None else (anchor.annotations if anchor is not None else ()))
         if wants_annotation:
+            if not anns:
+                return stale_or_missing("annotation was cleared; point again")
             ordered = sorted(anns, key=lambda a: float(a.get("seq") or 0), reverse=True)
             for a in ordered:
                 eid = a.get("entity_id")
+                if eid and eid not in fresh_by_id:
+                    return stale_or_missing("latest annotation no longer available")
                 if isinstance(eid, str) and eid in fresh_by_id:
                     o = fresh_by_id[eid]
+                    if (not o.visible or a.get("revision", o.revision) != o.revision
+                            or (current_revisions or {}).get(eid, o.revision) != o.revision):
+                        return stale_or_missing("annotation target changed")
                     if active_window is not None and o.window_id != active_window:
                         return ResolvedReference(ref, "stale", (cand(o),), None, "the annotation target is in an inactive window")
                     return ResolvedReference(ref, "resolved", (cand(o),), cand(o), "recent annotation")
@@ -533,29 +540,41 @@ class ContextProjection:
                 return stale_or_missing("the recent annotation target is no longer fresh")
 
         if deictic and anchor is not None:
+            def unchanged(saved, current):
+                live = current.as_candidate()
+                return (live["visible"] and saved.get("visible", True)
+                        and all(saved.get(k, live[k]) == live[k] for k in
+                                ("window_id", "revision", "document_id", "navigation_id", "sensitivity"))
+                        and (current_revisions or {}).get(current.entity_id, current.revision) == current.revision)
+
+            if anchor.window_id and active_window != anchor.window_id:
+                return stale_or_missing("active window changed during speech")
             for sc in anchor.selection:
                 eid = sc.get("entity_id")
                 o = fresh_by_id.get(eid)
                 if o is not None:
                     if active_window is not None and o.window_id != active_window:
                         continue
-                    if o.visible and (current_revisions is None or int(current_revisions.get(eid, o.revision)) == int(sc.get("revision", o.revision))):
+                    if unchanged(sc, o):
                         return ResolvedReference(ref, "resolved", (cand(o),), cand(o), "selection")
                     return ResolvedReference(ref, "reobserve", (cand(o),), None, "selection target changed; re-observe")
+            if anchor.selection:
+                return stale_or_missing("selection no longer available")
             ptr = anchor.pointer or {}
             eid = ptr.get("entity_id")
             if isinstance(eid, str):
                 o = fresh_by_id.get(eid)
-                if o is not None and (active_window is None or o.window_id == active_window):
+                if o is not None and unchanged(ptr, o) and (active_window is None or o.window_id == active_window):
                     return ResolvedReference(ref, "resolved", (cand(o),), cand(o), "pointer")
-                if eid in stale_ids:
-                    return stale_or_missing("the pointed target is stale")
+                return stale_or_missing("the pointed target is stale")
             foc = anchor.focus or {}
             eid = foc.get("entity_id")
             if isinstance(eid, str) and eid in fresh_by_id:
                 o = fresh_by_id[eid]
-                if active_window is None or o.window_id == active_window:
+                if unchanged(foc, o) and (active_window is None or o.window_id == active_window):
                     return ResolvedReference(ref, "resolved", (cand(o),), cand(o), "focus")
+            if foc:
+                return stale_or_missing("focus changed during speech")
 
         # Window isolation: observations from another window never resolve as
         # the active target (unless explicitly named above).

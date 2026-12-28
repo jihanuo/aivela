@@ -1,0 +1,85 @@
+{
+  "aivela": {
+    "passed": 453,
+    "failed": 0,
+    "ignored": 1,
+    "filtered out": 0,
+    "ignored_names": [
+      "hotkey::tests::hook_reports_ptt_down_and_up_for_injected_keys"
+    ],
+    "targets": [
+      "unittests src\\main.rs",
+      "unittests src\\lib.rs",
+      "tests\\brain_e2e.rs",
+      "tests\\focus_report.rs",
+      "tests\\session_fake.rs",
+      "tests\\spec.rs",
+      "tests\\transport_timeout.rs",
+      "unittests src\\lib.rs",
+      "tests\\spec.rs",
+      "unittests src\\lib.rs",
+      "unittests src\\bin\\fixture.rs",
+      "unittests src\\main.rs",
+      "tests\\brain_connection_hint.rs",
+      "tests\\brain_platform.rs",
+      "tests\\e2e_windows.rs",
+      "tests\\typed_text_reaches_the_field.rs"
+    ],
+    "growth": "3 passed in 156.11s (0:02:36)",
+    "safety": "2015 passed, 1 skipped in 85.77s (0:01:25)",
+    "editor": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 2.25s"
+  },
+  "freefall-windows": {
+    "passed": 399,
+    "failed": 0,
+    "ignored": 0,
+    "filtered out": 0,
+    "ignored_names": [],
+    "targets": [
+      "unittests src\\main.rs",
+      "unittests src\\lib.rs",
+      "tests\\brain_e2e.rs",
+      "tests\\focus_report.rs",
+      "tests\\session_fake.rs",
+      "tests\\spec.rs",
+      "tests\\transport_timeout.rs",
+      "unittests src\\lib.rs",
+      "tests\\spec.rs",
+      "unittests src\\lib.rs",
+      "unittests src\\bin\\fixture.rs",
+      "unittests src\\main.rs",
+      "tests\\brain_connection_hint.rs",
+      "tests\\brain_platform.rs",
+      "tests\\e2e_windows.rs",
+      "tests\\typed_text_reaches_the_field.rs"
+    ],
+    "growth": "3 passed in 150.36s (0:02:30)",
+    "safety": "2015 passed, 1 skipped in 84.09s (0:01:24)",
+    "editor": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 2.39s"
+  },
+  "python_aivela": "329 passed in 22.40s",
+  "ui": [
+    "Test Files  4 passed (4)",
+    "Tests  49 passed (49)"
+  ],
+  "bridge": [
+    "test control_bridge::tests::bridge_events_snapshot_delta_resync_and_endpoint_replacement ... ok",
+    "test control_bridge::tests::bridge_events_fail_closed_on_malformed_and_out_of_order_answers ... ok"
+  ],
+  "installation": {
+    "silent": true,
+    "shortcuts": false,
+    "registry": false,
+    "no_launch": true,
+    "preserved_unrelated_fixture": true,
+    "verified_files": [
+      "Aivela.exe",
+      "resources/opencode.exe",
+      "brain/python/python.exe",
+      "brain/python/Lib/site-packages/aivela/runtime/opencode/server.py",
+      "Check-Loopback.cmd",
+      "check_loopback.py"
+    ],
+    "isolated_imports": true
+  }
+}

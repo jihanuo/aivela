@@ -77,7 +77,7 @@ class CommandReceipts:
             phase = state.status
             if row.get("revision") != state.revision or phase in {"stopped", "cancelled", "failed", "done"}:
                 outcome = "superseded"
-            elif row["intent"] == "revise" and phase == "running" and getattr(state, "plan_confirmed", False):
+            elif row["intent"] == "revise" and phase in ("running", "paused") and getattr(state, "plan_confirmed", False):
                 outcome = "applied"
             elif row["intent"] == "revise" and phase == "paused":
                 outcome = "rejected"

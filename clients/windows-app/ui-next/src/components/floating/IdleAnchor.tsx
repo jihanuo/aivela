@@ -40,7 +40,7 @@ export function IdleAnchor() {
   const screenActive = usePresentationStore((s) => s.state.screenActive)
   const taskActive = usePresentationStore((s) => Boolean(s.state.task?.active))
   const micOn = usePresentationStore((s) => s.state.audio.micEnabled)
-  const available = usePresentationStore(s => s.state.audio.micAvailable && s.state.connection === "connected")
+  const available = usePresentationStore(s => s.state.audio.micAvailable && !s.state.audio.liveOn && !s.raw?.voice?.testing && !["draft","finalizing"].includes(s.raw?.voice?.phase ?? "") && s.state.connection === "connected")
   const ptt = usePushToTalk(available && !taskActive)
   const { dragProps, wasDragged } = useDrag()
 
@@ -93,7 +93,7 @@ export function IdleAnchor() {
       type="button"
       data-shape="anchor"
       data-testid="idle-anchor"
-      className="relative grid size-12 place-items-center rounded-full transition-transform duration-150 hover:scale-[1.05] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="rt-anchor relative grid size-12 place-items-center rounded-full transition-transform duration-150 hover:scale-[1.05] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       aria-label={t("anchor.openInput")}
       title={t("anchor.openInput")}
       {...dragProps}
@@ -102,7 +102,7 @@ export function IdleAnchor() {
         sendCommand({ cmd: "open_quick" })
       }}
     >
-      <BrandMark size="lg" className="drop-shadow-[0_5px_14px_rgba(66,133,244,0.30)]" />
+      <BrandMark size="lg" className="scale-[.72]" />
       {(taskActive || micOn) && (
         <span
           className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-background bg-primary"

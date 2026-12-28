@@ -111,7 +111,7 @@ class HostSession:
         settings.update(self.settings_extra)
         self.settings_path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
 
-    async def launch(self, connect_quick: bool = False) -> "HostSession":
+    async def launch(self, connect_quick: bool = False, *, bundled_brain: bool = False) -> "HostSession":
         self.prepare()
         env = dict(os.environ)
         for k in list(env):
@@ -126,9 +126,10 @@ class HostSession:
         env["WEBVIEW2_USER_DATA_FOLDER"] = str(self.webview_data)
         env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.cdp_port}"
         env["AIVELA_INSTANCE_MUTEX"] = self.mutex
-        env["FREEFALL_BRAIN_URL"] = "ws://127.0.0.1:1/v1/session"
-        env["FREEFALL_OWNER_BRAIN"] = "ws://127.0.0.1:1/v1/session"
-        env["FREEFALL_OWNER_TOKEN"] = "a" * 64
+        if not bundled_brain:
+            env["FREEFALL_BRAIN_URL"] = "ws://127.0.0.1:1/v1/session"
+            env["FREEFALL_OWNER_BRAIN"] = "ws://127.0.0.1:1/v1/session"
+            env["FREEFALL_OWNER_TOKEN"] = "a" * 64
         env.update(self.env_extra)
         self.log = open(self.log_path, "w", encoding="utf-8")
         self.app = subprocess.Popen([str(APP)], env=env, cwd=str(ROOT), stdout=self.log, stderr=subprocess.STDOUT)
@@ -259,6 +260,10 @@ async def main() -> int:
             bar_saved = await base.wait_file(sess.settings_path, lambda s: s.get("idle_visibility") == "bar", 5.0)
             bar_shown = await base.wait_js(sess.prim, "!!document.querySelector('[data-testid=idle-bar]') && !document.querySelector('[data-testid=idle-anchor]')", 6.0)
             check("appearance_entry_style_updates_floating_window", bar_saved.get("idle_visibility") == "bar" and bar_shown is True, {"file": bar_saved.get("idle_visibility"), "dom": bar_shown})
+            # The floating window may render the bar before the center has
+            # acknowledged the pending save. A click on a disabled button is lost.
+            assert await base.wait_js(sess.mgr, """document.querySelector('[data-entry=bar]').getAttribute('aria-pressed')==='true'
+                && !document.querySelector('[data-entry=icon]').disabled""", 6)
             await base.eval_js(sess.mgr, "document.querySelector('[data-entry=icon]').click(); true")
             icon_saved = await base.wait_file(sess.settings_path, lambda s: s.get("idle_visibility") == "icon", 5.0)
             icon_shown = await base.wait_js(sess.prim, "!!document.querySelector('[data-testid=idle-anchor]')", 6.0)

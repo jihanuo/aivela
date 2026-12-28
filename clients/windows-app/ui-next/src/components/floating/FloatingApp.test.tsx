@@ -19,6 +19,44 @@ beforeEach(() => {
   apply("idle-icon")
 })
 
+describe("Real-time task surface", () => {
+  it("starts only with a bound source and can end Live without cancelling the task", () => {
+    const raw = build("running")
+    const store = usePresentationStore.getState()
+    store.applySnapshot({...raw, live_available:true, mic_available:true})
+    render(<FloatingApp />)
+    expect(screen.queryByTestId("task-live")).toBeNull()
+    apply("running")
+    const caps = {...raw.capabilities, bound_live_available:true}
+    store.applySnapshot({...raw, capabilities:caps, live_available:true, mic_available:true})
+    return screen.findByTestId("task-live").then(button => {
+      fireEvent.click(button)
+      expect(sent).toContainEqual({cmd:"live", on:true})
+    })
+  })
+
+  it("keeps the action and stop control while the microphone is live", () => {
+    const raw = build("running")
+    usePresentationStore.getState().applySnapshot({...raw, mic_level:0.5, live:{on:true, provider:"demo", error:null}})
+    render(<FloatingApp />)
+    expect(screen.getByTestId("task-capsule")).toHaveTextContent("Checking the result")
+    expect(screen.getByTestId("voice-waveform")).toHaveAttribute("data-real-level", "true")
+    fireEvent.click(screen.getByTestId("task-live"))
+    expect(sent).toContainEqual({cmd:"live", on:false})
+    expect(sent.some(cmd => cmd.cmd === "cancel")).toBe(false)
+    expect(screen.getByTestId("task-stop")).toBeEnabled()
+  })
+
+  it("keeps an unresolved writer blocked after takeover", () => {
+    const raw = build("paused")
+    usePresentationStore.getState().applySnapshot({...raw, voice:{phase:"idle", hold:"in_flight", pause_reasons:["user_takeover"]}})
+    render(<FloatingApp />)
+    expect(screen.getByTestId("task-capsule")).toHaveAttribute("data-mode","review")
+    expect(screen.getByTestId("task-pause")).toBeDisabled()
+    expect(screen.getByTestId("task-stop")).toBeEnabled()
+  })
+})
+
 describe("FloatingApp — Idle Anchor and entry variants", () => {
   it("renders the sail Idle Anchor by default and opens the command bar on click", () => {
     render(<FloatingApp />)

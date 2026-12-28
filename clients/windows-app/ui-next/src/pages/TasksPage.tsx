@@ -1,3 +1,4 @@
+import { voiceStatus, voiceBusy } from "@/bridge/voice"
 import { control, commandRef } from "@/stores/commands"
 import { useBoundDraft } from "@/hooks/useBoundDraft"
 import { useEffect, useState } from "react"
@@ -34,7 +35,8 @@ export function TasksPage() {
   const state = usePresentation((s) => s)
   const raw = usePresentationStore((s) => s.raw)
   const pending = usePresentationStore((s) => s.pending)
-  const draft = useBoundDraft()
+  const draft = useBoundDraft("center")
+  const status = voiceStatus(raw?.voice)
   const revisionAppliedAt = usePresentationStore((s) => s.revisionAppliedAt)
   const [reviseOpen, setReviseOpen] = useState(false)
   const [showTechnical, setShowTechnical] = useState(false)
@@ -85,6 +87,7 @@ export function TasksPage() {
           {raw?.queue_paused && <Button size="sm" disabled={!canManage} onClick={() => manage("queue_resume")}>{t("v33.resume")}</Button>}
           <Button variant="outline" size="sm" disabled={!canManage || !queue.length} onClick={() => manage("queue_clear")}>{t("v33.empty")}</Button>
         </div>
+        {queue.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{t("v34.nextTarget")} · {queue[0].target_app || t("command.fullScreen")}</p>}
         <ol>{queue.map(item => <li key={item.queue_id} className="mt-2 flex items-center gap-2 border-t pt-2">
           <span className="tabular-nums text-muted-foreground">{item.position}</span>
           <div className="min-w-0 flex-1">
@@ -106,7 +109,7 @@ export function TasksPage() {
                 </Badge>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
-                <span>{task.stepText}</span>
+                <span role="status">{status ? t(status) : task.stepText}</span>
                 {task.startedAt && (
                   <span className="inline-flex items-center gap-1 tabular-nums">
                     <Clock className="size-3" aria-hidden="true" />
@@ -138,7 +141,7 @@ export function TasksPage() {
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                disabled={disconnected || !!pending || !draft.modern || task.capabilities.revise !== true}
+                disabled={disconnected || !!pending || voiceBusy(raw?.voice) || !draft.modern || task.capabilities.revise !== true}
                 onClick={openRevise}
               >
                 <Pencil className="size-3.5" />

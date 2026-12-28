@@ -1,0 +1,122 @@
+[
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2813
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2219
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2157
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 3718
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2640
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2016
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 3187
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2016
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 1953
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 1953
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2078
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2266
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2703
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "ok"
+    },
+    "elapsed_ms": 2140
+  },
+  {
+    "checks": {
+      "brain/python/python.exe": "ok",
+      "asyncio": "ok",
+      "resources/opencode.exe": "listening_but_unreachable"
+    },
+    "elapsed_ms": 20375
+  }
+]

@@ -27,6 +27,7 @@ mod session;
 mod settings;
 mod tray;
 mod tts;
+mod voice;
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -166,6 +167,8 @@ fn record_transcript(transcripts: &mut Vec<TranscriptUi>, role: &str, text: Stri
 
 struct UiState {
     collaboration: collaboration::View,
+    voice: voice::Voice,
+    mic_level: f32,
     settings: Settings,
     brain_state: String,
     /// V3 unified EventStream snapshot tail from the control bridge (already
@@ -208,6 +211,8 @@ impl UiState {
     fn new(settings: Settings, mic_available: bool, hotkey_label: String) -> UiState {
         UiState {
             collaboration: Default::default(),
+            voice: Default::default(),
+            mic_level: 0.,
             settings,
             brain_state: "starting".into(),
             events: Vec::new(),
@@ -307,6 +312,8 @@ impl UiState {
             "events": self.events,
             "events_seq": self.events_seq,
             "events_resync_count": self.events_resync_count,
+            "voice": self.voice.raw,
+            "mic_level":self.mic_level,
             "ptt": {"recording": self.ptt, "error": self.ptt_error},
             "tasks": self.tasks,
             "current_task": self.current_task,
@@ -428,6 +435,7 @@ fn refresh_float_rich(state: &UiState) {
         // V3 voice captions + unified event tail for the floating shell.
         "transcripts": state.transcripts,
         "live": {"on": state.live, "provider": state.live_provider, "error": state.live_error},
+        "voice":state.voice.raw,
         "ptt": {"recording": state.ptt, "error": state.ptt_error},
         "session_phase": state.session_phase,
         "events": state.events,
@@ -456,7 +464,10 @@ fn floating_snapshot(interaction: &interaction::Interaction) -> Value {
         obj.insert("theme".into(), Value::String(prefs.theme.as_str().into()));
         obj.insert("language".into(), Value::String(prefs.language.clone()));
         obj.insert("live_available".into(), Value::Bool(prefs.live_available));
-        obj.insert("entry_style".into(), Value::String(prefs.idle_visibility.as_str().into()));
+        obj.insert(
+            "entry_style".into(),
+            Value::String(prefs.idle_visibility.as_str().into()),
+        );
         obj.insert("reduced_motion".into(), Value::Bool(prefs.reduced_motion));
         obj.insert(
             "material".into(),
@@ -529,6 +540,10 @@ fn live_start_gate(settings: &Settings) -> Result<String, String> {
     let Some(provider) = settings.live_provider_spec() else {
         return Err("Live voice is off. Pick a provider in Settings → Voice.".into());
     };
+    if structured_runtime() {
+        // The session worker checks bound capture capability and attaches the epoch.
+        return Ok("aivela-local".to_string());
+    }
     if let Some(env) = settings.live_key_env()
         && settings::load_key(env).is_none()
     {
@@ -664,8 +679,10 @@ fn fit_overlay_to_target(
     *ov = next;
     overlay_window.set_outer_position(PhysicalPosition::new(b.x, b.y));
     overlay_window.set_inner_size(tao::dpi::PhysicalSize::new(b.w.max(1) as u32, b.h.max(1) as u32));
-    let _ = overlay_webview
-        .evaluate_script(&format!("window.__overlay && window.__overlay.setOrigin([{},{}]);", b.x, b.y));
+    let _ = overlay_webview.evaluate_script(&format!(
+        "window.__overlay && window.__overlay.setOrigin([{},{}]);",
+        b.x, b.y
+    ));
 }
 
 /// Run the effects a reduction asks for. The windows are touched only here,
@@ -686,7 +703,14 @@ fn handle_quick_ipc(
     match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
         "open_quick" => {
             let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
-            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            apply_effects(
+                interaction,
+                reduction.effects,
+                floating,
+                main_window,
+                session_tx,
+                speaker,
+            );
             schedule_tick(interaction);
             if let Some(f) = floating {
                 position_quick_bottom(f, main_window, None);
@@ -698,7 +722,14 @@ fn handle_quick_ipc(
         }
         "hide_quick" | "quick_closed" => {
             let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-            apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+            apply_effects(
+                interaction,
+                reduction.effects,
+                floating,
+                main_window,
+                session_tx,
+                speaker,
+            );
             schedule_tick(interaction);
             true
         }
@@ -769,11 +800,7 @@ fn apply_effects(
                         instruction: instruction.unwrap_or_default(),
                     },
                 };
-                let _ = session_tx.send(UiCommand::TaskControl {
-                    task_id,
-                    revision,
-                    op,
-                });
+                let _ = session_tx.send(UiCommand::TaskControl { task_id, revision, op });
             }
             Effect::Refresh => {
                 if let Some(f) = floating {
@@ -871,8 +898,8 @@ fn schedule_tick(interaction: &interaction::Interaction) {
 fn monitor_infos(window: &tao::window::Window) -> Vec<placement::MonitorInfo> {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
-        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-        MonitorFromPoint, MonitorFromWindow,
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+        MonitorFromWindow,
     };
     use windows::Win32::UI::HiDpi::GetDpiForMonitor;
     use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
@@ -894,14 +921,25 @@ fn monitor_infos(window: &tao::window::Window) -> Vec<placement::MonitorInfo> {
         let mut dpi_x = 96u32;
         let mut dpi_y = 96u32;
         // SAFETY: valid handle and out-parameters; MDT_EFFECTIVE_DPI = 0.
-        let _ = unsafe { GetDpiForMonitor(mon, windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) };
+        let _ = unsafe {
+            GetDpiForMonitor(
+                mon,
+                windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI,
+                &mut dpi_x,
+                &mut dpi_y,
+            )
+        };
         let rect = |r: RECT| placement::Rect::new(r.left, r.top, r.right - r.left, r.bottom - r.top);
         Some(placement::MonitorInfo {
             // The bounds are stable for a given display arrangement and need
             // no wide-string conversion of MONITORINFOEXW.
-            id: format!("{},{},{}x{}", mi.rcMonitor.left, mi.rcMonitor.top,
-                        mi.rcMonitor.right - mi.rcMonitor.left,
-                        mi.rcMonitor.bottom - mi.rcMonitor.top),
+            id: format!(
+                "{},{},{}x{}",
+                mi.rcMonitor.left,
+                mi.rcMonitor.top,
+                mi.rcMonitor.right - mi.rcMonitor.left,
+                mi.rcMonitor.bottom - mi.rcMonitor.top
+            ),
             work: rect(mi.rcWork),
             scale: (dpi_x as f64 / 96.0).clamp(0.5, 4.0),
             primary: primary_hint || (mi.dwFlags & MONITORINFOF_PRIMARY) != 0,
@@ -911,7 +949,12 @@ fn monitor_infos(window: &tao::window::Window) -> Vec<placement::MonitorInfo> {
 
     let mut out: Vec<placement::MonitorInfo> = Vec::new();
     // SAFETY: the callback only pushes owned data; lparam points at `out`.
-    unsafe extern "system" fn cb(mon: HMONITOR, _dc: HDC, _r: *mut RECT, data: windows::Win32::Foundation::LPARAM) -> windows::core::BOOL {
+    unsafe extern "system" fn cb(
+        mon: HMONITOR,
+        _dc: HDC,
+        _r: *mut RECT,
+        data: windows::Win32::Foundation::LPARAM,
+    ) -> windows::core::BOOL {
         let out = unsafe { &mut *(data.0 as *mut Vec<placement::MonitorInfo>) };
         if let Some(m) = info_of(mon, false) {
             out.push(m);
@@ -920,13 +963,20 @@ fn monitor_infos(window: &tao::window::Window) -> Vec<placement::MonitorInfo> {
     }
     // SAFETY: `out` outlives the enumeration; the closure type matches.
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(cb), windows::Win32::Foundation::LPARAM(&mut out as *mut _ as isize));
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(cb),
+            windows::Win32::Foundation::LPARAM(&mut out as *mut _ as isize),
+        );
     }
     if out.is_empty() {
         // Fall back to the window's own monitor, then the primary.
         // SAFETY: valid window handle; MONITOR_DEFAULTTONEAREST returns the
         // nearest monitor even for an off-screen window.
-        let hwnd = windows::Win32::Foundation::HWND(tao::platform::windows::WindowExtWindows::hwnd(window) as *mut core::ffi::c_void);
+        let hwnd = windows::Win32::Foundation::HWND(
+            tao::platform::windows::WindowExtWindows::hwnd(window) as *mut core::ffi::c_void
+        );
         let mon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
         if let Some(m) = info_of(mon, true) {
             out.push(m);
@@ -989,12 +1039,7 @@ fn position_primary_bottom(f: &floating::Floating, main_window: &tao::window::Wi
     let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
     let dip = dip.unwrap_or_else(|| f.primary_dip());
     let _ = f.resize_primary_dip(dip.0, dip.1);
-    let rect = placement::place_bottom_center(
-        &mons,
-        primary,
-        (dip.0 as f64, dip.1 as f64),
-        V2_PILL_BOTTOM_MARGIN,
-    );
+    let rect = placement::place_bottom_center(&mons, primary, (dip.0 as f64, dip.1 as f64), V2_PILL_BOTTOM_MARGIN);
     f.position_primary(rect.x, rect.y, rect.w.max(1) as u32, rect.h.max(1) as u32);
 }
 
@@ -1005,12 +1050,7 @@ fn position_quick_bottom(f: &floating::Floating, main_window: &tao::window::Wind
     }
     let primary = mons.iter().position(|m| m.primary).unwrap_or(0);
     let dip = dip.unwrap_or_else(|| f.quick_dip());
-    let rect = placement::place_bottom_center(
-        &mons,
-        primary,
-        (dip.0 as f64, dip.1 as f64),
-        V2_PILL_BOTTOM_MARGIN,
-    );
+    let rect = placement::place_bottom_center(&mons, primary, (dip.0 as f64, dip.1 as f64), V2_PILL_BOTTOM_MARGIN);
     f.position_quick(rect.x, rect.y, rect.w.max(1) as u32, rect.h.max(1) as u32);
 }
 
@@ -1070,10 +1110,24 @@ fn open_manager_surface(
     speaker: &Option<tts::Speaker>,
 ) {
     let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-    apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+    apply_effects(
+        interaction,
+        reduction.effects,
+        floating,
+        main_window,
+        session_tx,
+        speaker,
+    );
     schedule_tick(interaction);
     let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
-    apply_effects(interaction, reduction.effects, floating, main_window, session_tx, speaker);
+    apply_effects(
+        interaction,
+        reduction.effects,
+        floating,
+        main_window,
+        session_tx,
+        speaker,
+    );
     schedule_tick(interaction);
 }
 
@@ -1228,18 +1282,7 @@ fn main() {
     );
 
     // Microphone (built paused; PTT and Live play/pause it).
-    let mic: Option<Mic> = {
-        let tx = session_tx.clone();
-        match Mic::new(move |chunk| {
-            let _ = tx.send(UiCommand::AudioChunk(chunk));
-        }) {
-            Ok(m) => Some(m),
-            Err(e) => {
-                eprintln!("microphone: {e}");
-                None
-            }
-        }
-    };
+    let mut mic = voice::open_device(&session_tx, "default");
     let mic_available = mic.is_some();
 
     // The Aivela control bridge: forwards control intents to the endpoint
@@ -1292,7 +1335,11 @@ fn main() {
     round_corners("Aivela");
 
     let main_webview = WebViewBuilder::new()
-        .with_html(if floating::ui_engine_is_next() { NEXT_CENTER_HTML } else { MAIN_HTML })
+        .with_html(if floating::ui_engine_is_next() {
+            NEXT_CENTER_HTML
+        } else {
+            MAIN_HTML
+        })
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler({
             let p = proxy.clone();
@@ -1418,6 +1465,7 @@ fn main() {
     let mut ui_ready = false;
     let mut confirm_ready = false;
     let mut last_json = String::new();
+    state.voice.raw["devices"] = voice::devices();
     let mut ptt_active = false;
     let mut answered_confirmation: Option<String> = None;
     let mut live_on = false;
@@ -1429,7 +1477,14 @@ fn main() {
     refresh_float_rich(&state);
     if show_setup {
         let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::Manager), Instant::now());
-        apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+        apply_effects(
+            &mut interaction,
+            reduction.effects,
+            &floating,
+            &main_window,
+            &session_tx,
+            &speaker,
+        );
         schedule_tick(&interaction);
     } else if let Some(f) = &floating {
         let surface = interaction.surface();
@@ -1442,6 +1497,15 @@ fn main() {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { window_id, event, .. } => {
+                if ptt_active
+                    && matches!(event, WindowEvent::Focused(false) | WindowEvent::CloseRequested)
+                    && ((state.voice.owner == "center" && window_id == main_window.id())
+                        || (state.voice.owner == "quick"
+                            && floating.as_ref().and_then(|f| f.quick_window_id()) == Some(window_id)))
+                {
+                    ptt_active = false;
+                    voice::finish(&mut state, &mic, &session_tx, Some("focus_lost"));
+                }
                 if window_id == confirm_window.id() && matches!(event, WindowEvent::CloseRequested) {
                     if let Some(c) = state.confirm.take() {
                         let _ = session_tx.send(UiCommand::Confirm {
@@ -1462,11 +1526,24 @@ fn main() {
                     // returns to the floating entry / tray.
                     main_window.set_visible(false);
                     let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
-                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                    apply_effects(
+                        &mut interaction,
+                        reduction.effects,
+                        &floating,
+                        &main_window,
+                        &session_tx,
+                        &speaker,
+                    );
                     schedule_tick(&interaction);
                 }
             }
             Event::UserEvent(msg) => {
+                let hotkey = matches!(&msg, MainMsg::Hotkey(_));
+                let msg = match msg {
+                    MainMsg::Hotkey(HotkeyEvent::PttDown) => MainMsg::Ipc(json!({"cmd":"ptt_start"})),
+                    MainMsg::Hotkey(HotkeyEvent::PttUp) => MainMsg::Ipc(json!({"cmd":"ptt_stop"})),
+                    other => other,
+                };
                 match msg {
                     MainMsg::Brain(Some(slot), _) => {
                         let notes = slot.lock().map(|h| h.notes.clone()).unwrap_or_default();
@@ -1487,11 +1564,16 @@ fn main() {
                         state.brain_error = Some(e.clone());
                         state.session_detail = "Brain not available".into();
                         state.entry("error", format!("Brain did not start: {e}"));
-                        let reduction = interaction.reduce_at(
-                            InteractionEvent::Notice(Notice::error(e.clone(), None)),
-                            Instant::now(),
+                        let reduction = interaction
+                            .reduce_at(InteractionEvent::Notice(Notice::error(e.clone(), None)), Instant::now());
+                        apply_effects(
+                            &mut interaction,
+                            reduction.effects,
+                            &floating,
+                            &main_window,
+                            &session_tx,
+                            &speaker,
                         );
-                        apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                         schedule_tick(&interaction);
                     }
                     MainMsg::Brain(None, None) => {}
@@ -1500,12 +1582,72 @@ fn main() {
                         if gen_id == current {
                             let reduction =
                                 interaction.reduce_at(InteractionEvent::Tick(Instant::now()), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            apply_effects(
+                                &mut interaction,
+                                reduction.effects,
+                                &floating,
+                                &main_window,
+                                &session_tx,
+                                &speaker,
+                            );
                             schedule_tick(&interaction);
                             push_main(&main_webview, &state, &mut last_json, ui_ready);
                         }
                     }
                     MainMsg::Watch => {
+                        let failed = mic.as_ref().is_some_and(Mic::failed);
+                        let duration = state.voice.started.elapsed().as_secs();
+                        if failed {
+                            state.mic_available = false;
+                        }
+                        if state.voice.raw["testing"] == true && (failed || duration >= 10) {
+                            if let Some(m) = &mic {
+                                m.stop();
+                            }
+                            state.voice.raw["testing"] = json!(false);
+                            if failed {
+                                state.voice.fail("device_failure");
+                            }
+                            let _ = session_tx.send(UiCommand::MicLevel(0.));
+                        }
+                        if failed && live_on {
+                            live_on = false;
+                            if let Some(m) = &mic {
+                                m.stop();
+                            }
+                            let _ = session_tx.send(UiCommand::Live {
+                                on: false,
+                                provider: None,
+                                speak: false,
+                            });
+                        }
+                        if state.voice.active() {
+                            let timeout = if state.voice.raw["phase"] == "finalizing" {
+                                30
+                            } else {
+                                120
+                            };
+                            let lost = state.voice.raw["phase"] == "binding" && duration >= 4;
+                            let unconfirmed = state.voice.raw["hold"] == "pending" && duration >= 2;
+                            if failed || duration >= timeout || lost || unconfirmed {
+                                if unconfirmed {
+                                    state.voice.raw["hold"] = json!("unknown");
+                                }
+                                ptt_active = false;
+                                voice::finish(
+                                    &mut state,
+                                    &mic,
+                                    &session_tx,
+                                    Some(if failed {
+                                        "device_failure"
+                                    } else if unconfirmed {
+                                        "hold_timeout"
+                                    } else {
+                                        "recording_timeout"
+                                    }),
+                                );
+                            }
+                        }
                         let mut stopped = None;
                         if let Some(slot) = brain.as_ref()
                             && let Ok(mut b) = slot.lock()
@@ -1524,7 +1666,25 @@ fn main() {
                         }
                     }
                     MainMsg::Session(ev) => match ev {
+                        SessionEvent::Voice(epoch, data) => {
+                            if epoch == state.collaboration.voice_generation() {
+                                if data["takeover"] == true && overlay_ready {
+                                    let _ = overlay_webview.evaluate_script("window.__overlay?.interrupt()");
+                                }
+                                state.voice.update(&data);
+                            }
+                        }
                         SessionEvent::CollabReset(epoch) => {
+                            if state.voice.bound || state.voice.raw["testing"] == true {
+                                if let Some(m) = &mic {
+                                    m.stop();
+                                }
+                                ptt_active = false;
+                                state.ptt = false;
+                            }
+                            if state.voice.bound || !ptt_active {
+                                state.voice.reset();
+                            }
                             state.collaboration.reset(epoch);
                             state.run = None;
                             let reduction = interaction
@@ -1538,7 +1698,12 @@ fn main() {
                                 &speaker,
                             );
                         }
-                        SessionEvent::CollabStatus(epoch, data) => state.collaboration.sync(epoch, data),
+                        SessionEvent::CollabStatus(epoch, data) => {
+                            if epoch == state.collaboration.voice_generation() {
+                                state.voice.status(&data);
+                            }
+                            state.collaboration.sync(epoch, data);
+                        }
                         SessionEvent::CollabResult(epoch, row) => state.collaboration.merge(epoch, row),
                         SessionEvent::Status {
                             phase,
@@ -1587,13 +1752,14 @@ fn main() {
                         SessionEvent::TaskRun(task) => {
                             if let Some(t) = &task {
                                 state.collaboration.remember(t);
-                                if ptt_active && !interaction::phase_from_str(&t.phase).is_terminal() {
+                                if ptt_active
+                                    && !interaction::phase_from_str(&t.phase).is_terminal()
+                                    && (!state.voice.bound
+                                        || state.voice.raw["task_id"] != t.id
+                                        || state.voice.raw["revision"] != t.revision)
+                                {
                                     ptt_active = false;
-                                    state.ptt = false;
-                                    if let Some(m) = &mic {
-                                        m.stop();
-                                    }
-                                    let _ = session_tx.send(UiCommand::CancelRecording);
+                                    voice::finish(&mut state, &mic, &session_tx, Some("binding_changed"));
                                 }
                             }
                             state.run = task;
@@ -1657,7 +1823,7 @@ fn main() {
                         SessionEvent::Say(text) => {
                             state.say = text.clone();
                             state.entry("say", text.clone());
-                            if state.settings.voice_replies && !state.live {
+                            if state.settings.voice_replies && !state.live && !state.voice.active() {
                                 if speaker.is_none() {
                                     match tts::Speaker::new() {
                                         Ok(sp) => {
@@ -1710,7 +1876,14 @@ fn main() {
                             position_confirm_window(&confirm_window, &main_window);
                             confirm_window.set_visible(true);
                             confirm_window.set_focus();
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
+                            push_confirm(
+                                &confirm_webview,
+                                state.confirm.as_ref(),
+                                confirm_ready,
+                                &state.settings.language,
+                                &confirm_ui_style(&state.settings.ui_style),
+                                &state.settings.theme,
+                            );
                         }
                         SessionEvent::ConfirmDone {
                             confirm_id,
@@ -1720,7 +1893,14 @@ fn main() {
                             if state.confirm.as_ref().is_some_and(|c| c.id == confirm_id) {
                                 state.confirm = None;
                                 confirm_window.set_visible(false);
-                                push_confirm(&confirm_webview, None, confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
+                                push_confirm(
+                                    &confirm_webview,
+                                    None,
+                                    confirm_ready,
+                                    &state.settings.language,
+                                    &confirm_ui_style(&state.settings.ui_style),
+                                    &state.settings.theme,
+                                );
                                 if timed_out {
                                     state.entry("system", "Confirmation timed out: denied.");
                                 } else if approved {
@@ -1732,10 +1912,16 @@ fn main() {
                         }
                         SessionEvent::Live { on, provider, error } => {
                             state.live = on;
+                            state.voice.raw["live"] = json!(on);
                             state.live_provider = provider;
                             state.live_error = error.clone();
                             if let Some(e) = error {
                                 state.entry("error", e);
+                            }
+                            if on && live_on && structured_runtime() {
+                                if let Some(m) = &mic {
+                                    m.start();
+                                }
                             }
                             if !on && live_on {
                                 if let Some(m) = &mic {
@@ -1752,10 +1938,11 @@ fn main() {
                             state.apps_loaded = true;
                         }
                         SessionEvent::Stopped { by_user } => {
+                            state.voice.reset();
                             state.consent = None;
                             if overlay_ready {
                                 let _ =
-                                    overlay_webview.evaluate_script("window.__overlay && window.__overlay.clear();");
+                                    overlay_webview.evaluate_script("window.__overlay?.interrupt()");
                             }
                             if let Some(sp) = &speaker {
                                 sp.stop();
@@ -1772,9 +1959,24 @@ fn main() {
                             }
                         }
                         SessionEvent::Ptt { recording, error } => {
-                            state.ptt = recording;
+                            let r =
+                                interaction.reduce_at(InteractionEvent::Ptt(recording && ptt_active), Instant::now());
+                            apply_effects(
+                                &mut interaction,
+                                r.effects,
+                                &floating,
+                                &main_window,
+                                &session_tx,
+                                &speaker,
+                            );
+                            schedule_tick(&interaction);
+                            state.ptt = recording && ptt_active;
+                            if state.ptt {
+                                state.voice.raw["phase"] = json!("recording");
+                            }
                             state.ptt_error = error.clone();
                             if let Some(e) = error {
+                                state.voice.fail(&e);
                                 state.entry("error", format!("Microphone: {e}"));
                                 ptt_active = false;
                                 if let Some(m) = &mic {
@@ -1817,9 +2019,21 @@ fn main() {
                         // V1.2 desktop interaction: live facts, each reduced into
                         // the one floating-state snapshot (contract section 4).
                         SessionEvent::MicLevel(level) => {
+                            state.mic_level = if ptt_active || live_on || state.voice.raw["testing"] == true {
+                                level
+                            } else {
+                                0.
+                            };
                             {
                                 let reduction = interaction.reduce_at(InteractionEvent::Level(level), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                apply_effects(
+                                    &mut interaction,
+                                    reduction.effects,
+                                    &floating,
+                                    &main_window,
+                                    &session_tx,
+                                    &speaker,
+                                );
                                 schedule_tick(&interaction);
                             }
                         }
@@ -1838,25 +2052,40 @@ fn main() {
                             };
                             {
                                 let reduction = interaction.reduce_at(InteractionEvent::Speech(speech), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                apply_effects(
+                                    &mut interaction,
+                                    reduction.effects,
+                                    &floating,
+                                    &main_window,
+                                    &session_tx,
+                                    &speaker,
+                                );
                                 schedule_tick(&interaction);
                             }
                         }
                         SessionEvent::CaptureState { streaming, scope } => {
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Screen {
-                                state: if streaming {
-                                    interaction::Screen::Streaming
-                                } else if scope.is_some() {
-                                    interaction::Screen::Authorized
-                                } else {
-                                    interaction::Screen::Off
+                            let reduction = interaction.reduce_at(
+                                InteractionEvent::Screen {
+                                    state: if streaming {
+                                        interaction::Screen::Streaming
+                                    } else if scope.is_some() {
+                                        interaction::Screen::Authorized
+                                    } else {
+                                        interaction::Screen::Off
+                                    },
+                                    scope_label: scope.clone(),
                                 },
-                                scope_label: scope.clone(),
-                            }, Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
+                                Instant::now(),
+                            );
+                            apply_effects(
+                                &mut interaction,
+                                reduction.effects,
+                                &floating,
+                                &main_window,
+                                &session_tx,
+                                &speaker,
+                            );
+                            schedule_tick(&interaction);
                         }
                         SessionEvent::TaskState {
                             id,
@@ -1872,27 +2101,47 @@ fn main() {
                             let run_view = state.run.as_ref().filter(|r| r.id == id).cloned();
                             if mapped == TaskPhase::Idle && matches!(phase.as_str(), "stopped" | "cancelled") {
                                 {
-                                let reduction = interaction.reduce_at(InteractionEvent::TaskClosed {
-                                    id: id.clone(),
-                                    phase: TaskPhase::Idle,
-                                }, Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
+                                    let reduction = interaction.reduce_at(
+                                        InteractionEvent::TaskClosed {
+                                            id: id.clone(),
+                                            phase: TaskPhase::Idle,
+                                        },
+                                        Instant::now(),
+                                    );
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                }
                             } else {
                                 {
-                                let reduction = interaction.reduce_at(InteractionEvent::Task(TaskView {
-                                    id,
-                                    revision: Some(revision),
-                                    phase: mapped,
-                                    title,
-                                    verified_count,
-                                    total,
-                                    source: interaction::TaskSource::parse(&source),
-                                }), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
+                                    let reduction = interaction.reduce_at(
+                                        InteractionEvent::Task(TaskView {
+                                            id,
+                                            revision: Some(revision),
+                                            phase: mapped,
+                                            title,
+                                            verified_count,
+                                            total,
+                                            source: interaction::TaskSource::parse(&source),
+                                        }),
+                                        Instant::now(),
+                                    );
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                }
                             }
                             // A completed/failed/unknown task becomes a clear
                             // result or error card in the floating shell. The
@@ -1933,8 +2182,16 @@ fn main() {
                                     _ => None,
                                 };
                                 if let Some(notice) = notice {
-                                    let reduction = interaction.reduce_at(InteractionEvent::Notice(notice), Instant::now());
-                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                    let reduction =
+                                        interaction.reduce_at(InteractionEvent::Notice(notice), Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
                                     schedule_tick(&interaction);
                                 }
                             }
@@ -1956,16 +2213,26 @@ fn main() {
                             };
                             if let Some(kind) = kind {
                                 {
-                                let reduction = interaction.reduce_at(InteractionEvent::ControlAck {
-                                    task_id,
-                                    revision,
-                                    kind,
-                                    accepted,
-                                    error,
-                                }, Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
+                                    let reduction = interaction.reduce_at(
+                                        InteractionEvent::ControlAck {
+                                            task_id,
+                                            revision,
+                                            kind,
+                                            accepted,
+                                            error,
+                                        },
+                                        Instant::now(),
+                                    );
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                }
                             }
                         }
                         SessionEvent::Capabilities {
@@ -2000,9 +2267,7 @@ fn main() {
                                 use session::OverlayCommand as Oc;
                                 let value = match cmd {
                                     Oc::Upsert(v) => Some(v),
-                                    Oc::Remove(id) => {
-                                        Some(json!({"op": "remove", "annotation_id": id}))
-                                    }
+                                    Oc::Remove(id) => Some(json!({"op": "remove", "annotation_id": id})),
                                     Oc::Clear { generation, seq } => {
                                         Some(json!({"op": "clear", "generation": generation, "seq": seq}))
                                     }
@@ -2017,11 +2282,18 @@ fn main() {
                                             || (state.settings.auto_quiet_fullscreen
                                                 && (foreground_fullscreen_other() || focus_or_presentation_quiet())));
                                     if !quiet_action {
-                                        fit_overlay_to_target(&value, &main_window, &overlay_window, &overlay_webview, &mut ov);
+                                        fit_overlay_to_target(
+                                            &value,
+                                            &main_window,
+                                            &overlay_window,
+                                            &overlay_webview,
+                                            &mut ov,
+                                        );
                                         if let Some(obj) = value.as_object_mut() {
                                             obj.insert("origin".into(), json!([ov.0, ov.1]));
                                         }
-                                        let bounds = overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
+                                        let bounds =
+                                            overlay::bounds(ov.0, ov.1, ov.2.max(1) as u32, ov.3.max(1) as u32);
                                         if let Some(script) = overlay::script_for_in(&value, bounds) {
                                             overlay_window.set_visible(true);
                                             // tao can restore APPWINDOW on show. Verify before drawing.
@@ -2041,8 +2313,16 @@ fn main() {
                     },
                     MainMsg::Tray(ev) => match ev {
                         TrayEvent::Quick => {
-                            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                            let reduction =
+                                interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+                            apply_effects(
+                                &mut interaction,
+                                reduction.effects,
+                                &floating,
+                                &main_window,
+                                &session_tx,
+                                &speaker,
+                            );
                             schedule_tick(&interaction);
                             if let Some(f) = &floating {
                                 position_quick_bottom(f, &main_window, None);
@@ -2054,8 +2334,16 @@ fn main() {
                         }
                         TrayEvent::Stop => {
                             {
-                                let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
+                                let reduction =
+                                    interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
+                                apply_effects(
+                                    &mut interaction,
+                                    reduction.effects,
+                                    &floating,
+                                    &main_window,
+                                    &session_tx,
+                                    &speaker,
+                                );
                             }
                             stop_now(
                                 &session_tx,
@@ -2069,45 +2357,36 @@ fn main() {
                             );
                         }
                         TrayEvent::Quit => {
-                            quit_now(&session_tx, &mic, &mut brain, &mut control, &mut tray_icon, &mut hotkey_monitor);
+                            quit_now(
+                                &session_tx,
+                                &mic,
+                                &mut brain,
+                                &mut control,
+                                &mut tray_icon,
+                                &mut hotkey_monitor,
+                            );
                         }
                     },
-                    MainMsg::Hotkey(ev) => match ev {
-                        HotkeyEvent::PttDown => {
-                            if !ptt_active && !interaction.task().is_some_and(|t|!t.phase.is_terminal()) {
-                                if let Some(m) = &mic {
-                                    m.start();
-                                    ptt_active = true;
-                                    state.ptt = true;
-                                    state.ptt_error = None;
-                                    let _ = session_tx.send(UiCommand::PttStart);
-                                } else {
-                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
-                                }
-                            }
-                        }
-                        HotkeyEvent::PttUp => {
-                            if ptt_active {
-                                ptt_active = false;
-                                state.ptt = false;
-                                if let Some(m) = &mic {
-                                    m.stop();
-                                }
-                                let _ = session_tx.send(UiCommand::AudioEnd);
-                            }
-                        }
-                    },
+                    MainMsg::Hotkey(_) => unreachable!(),
                     MainMsg::IpcConfirm(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("confirm_ready") => {
                             confirm_ready = true;
-                            push_confirm(&confirm_webview, state.confirm.as_ref(), confirm_ready, &state.settings.language, &confirm_ui_style(&state.settings.ui_style), &state.settings.theme);
+                            push_confirm(
+                                &confirm_webview,
+                                state.confirm.as_ref(),
+                                confirm_ready,
+                                &state.settings.language,
+                                &confirm_ui_style(&state.settings.ui_style),
+                                &state.settings.theme,
+                            );
                         }
                         Some("confirm_answer") => {
                             let id = v.get("id").and_then(Value::as_str).unwrap_or("").to_string();
                             let approved = v.get("approved").and_then(Value::as_bool).unwrap_or(false);
                             if state.confirm.as_ref().is_some_and(|c| c.id == id)
-                                && answered_confirmation.as_ref()!=Some(&id) {
-                                answered_confirmation=Some(id.clone());
+                                && answered_confirmation.as_ref() != Some(&id)
+                            {
+                                answered_confirmation = Some(id.clone());
                                 let _ = session_tx.send(UiCommand::Confirm {
                                     confirm_id: id,
                                     approved,
@@ -2117,264 +2396,433 @@ fn main() {
                         _ => {}
                     },
                     MainMsg::IpcFloating(v) | MainMsg::Ipc(v)
-                        if matches!(v["cmd"].as_str(),Some("enqueue"|"queue_remove"|"queue_resume"|"queue_clear"))
-                         || (v.get("command_id").is_some() && matches!(v["cmd"].as_str(),Some("pause"|"resume"|"cancel"|"revise"))) => {
-                        if state.collaboration.begin(&v,&interaction,&state.settings.private_app,effective_mode(&state.settings).as_str())
-                            && session_tx.send(UiCommand::Bound(v.clone())).is_err(){
-                            state.collaboration.merge(v["session_generation"].as_u64().unwrap_or_default(),
-                                collaboration::outcome(&v,"rejected","Session unavailable"));
+                        if matches!(
+                            v["cmd"].as_str(),
+                            Some("enqueue" | "queue_remove" | "queue_resume" | "queue_clear")
+                        ) || (v.get("command_id").is_some()
+                            && matches!(v["cmd"].as_str(), Some("pause" | "resume" | "cancel" | "revise"))) =>
+                    {
+                        if state.collaboration.begin(
+                            &v,
+                            &interaction,
+                            &state.settings.private_app,
+                            effective_mode(&state.settings).as_str(),
+                        ) && session_tx.send(UiCommand::Bound(v.clone())).is_err()
+                        {
+                            state.collaboration.merge(
+                                v["session_generation"].as_u64().unwrap_or_default(),
+                                collaboration::outcome(&v, "rejected", "Session unavailable"),
+                            );
                         }
                     }
-                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v) if v["cmd"]=="ptt_cancel" => {
-                        if ptt_active {
-                            ptt_active=false;
-                            state.ptt=false;
-                            if let Some(m)=&mic{m.stop();}
-                            let _=session_tx.send(UiCommand::CancelRecording);
-                            let r=interaction.reduce_at(InteractionEvent::Ptt(false),Instant::now());
-                            apply_effects(&mut interaction,r.effects,&floating,&main_window,&session_tx,&speaker);
+                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v)
+                        if matches!(
+                            v["cmd"].as_str(),
+                            Some(
+                                "ptt_start"
+                                    | "ptt_stop"
+                                    | "ptt_cancel"
+                                    | "voice_context"
+                                    | "voice_dismiss"
+                                    | "voice_refresh"
+                                    | "voice_select"
+                                    | "voice_test"
+                                    | "voice_permissions"
+                                    | "retry_connection"
+                                    | "stop_speaking"
+                            )
+                        ) =>
+                    {
+                        let owner = if hotkey {
+                            "hotkey"
+                        } else if v["surface"] == "center" {
+                            "center"
+                        } else {
+                            "quick"
+                        };
+                        match collaboration::field(&v, "cmd") {
+                            "voice_context" if v["session_generation"] == state.collaboration.voice_generation() => {
+                                // Never let a draft created during recording be silently overwritten.
+                                if v["draft"] == true && state.voice.active() && !state.voice.draft {
+                                    ptt_active = false;
+                                    voice::finish(&mut state, &mic, &session_tx, Some("draft_changed"));
+                                }
+                                state.voice.context(v);
+                            }
+                            "ptt_start" if !live_on && !ptt_active && !state.voice.busy() => {
+                                if let Some(sp) = &speaker {
+                                    sp.stop();
+                                }
+                                match voice::begin(&mut state, &interaction, &v, owner, &mic, &session_tx) {
+                                    Ok(()) => {
+                                        ptt_active = true;
+                                        if state.voice.bound {
+                                            state.collaboration.track_voice(&state.voice.command_id);
+                                        }
+                                    }
+                                    Err(e) => {
+                                        state.ptt_error = Some(e.into());
+                                        state.voice.fail(e);
+                                    }
+                                }
+                            }
+                            "ptt_stop" | "ptt_cancel"
+                                if (ptt_active || state.voice.active() && v["cmd"] == "ptt_cancel")
+                                    && state.voice.owner == owner =>
+                            {
+                                ptt_active = false;
+                                let reason = if v["cmd"] == "ptt_cancel" {
+                                    Some("cancelled")
+                                } else if mic.as_ref().is_some_and(Mic::failed) {
+                                    Some("device_failure")
+                                } else {
+                                    None
+                                };
+                                voice::finish(&mut state, &mic, &session_tx, reason);
+                            }
+                            "voice_dismiss"
+                                if !state.voice.active()
+                                    && v["utterance_id"].is_string()
+                                    && v["utterance_id"] == state.voice.raw["utterance_id"] =>
+                            {
+                                state.voice.clear()
+                            }
+                            "voice_refresh" | "voice_select" if !live_on && !ptt_active && !state.voice.busy() => {
+                                state.voice.raw["devices"] = voice::devices();
+                                let id = if v["cmd"] == "voice_refresh" {
+                                    collaboration::field(&state.voice.raw, "selected_device")
+                                } else {
+                                    collaboration::field(&v, "device_id")
+                                }
+                                .to_string();
+                                if state.voice.raw["devices"]
+                                    .as_array()
+                                    .is_some_and(|items| items.iter().any(|d| d["id"] == id))
+                                {
+                                    mic.take();
+                                    mic = voice::open_device(&session_tx, &id);
+                                    state.mic_available = mic.is_some();
+                                    state.voice.raw["selected_device"] = json!(id);
+                                    state.voice.clear();
+                                    if !state.mic_available {
+                                        state.voice.fail("microphone_unavailable");
+                                    }
+                                } else {
+                                    state.voice.fail("device_changed");
+                                }
+                            }
+                            "voice_test" if !live_on && !ptt_active && !state.voice.active() => {
+                                if v["enabled"] == true && !state.voice.busy() {
+                                    if mic.as_ref().is_some_and(|m| m.begin(0)) {
+                                        state.voice.raw["testing"] = json!(true);
+                                        state.voice.started = Instant::now();
+                                    } else {
+                                        state.voice.fail("device_failure");
+                                    }
+                                } else if v["enabled"] == false {
+                                    if let Some(m) = &mic {
+                                        m.stop();
+                                    }
+                                    state.voice.raw["testing"] = json!(false);
+                                    let _ = session_tx.send(UiCommand::MicLevel(0.));
+                                }
+                            }
+                            "voice_permissions" => {
+                                let _ = std::process::Command::new("explorer.exe")
+                                    .arg("ms-settings:privacy-microphone")
+                                    .spawn();
+                            }
+                            "stop_speaking" => {
+                                if let Some(sp) = &speaker {
+                                    sp.stop();
+                                }
+                                let _ = session_tx.send(UiCommand::StopSpeaking);
+                            }
+                            "retry_connection" if brain.is_none() && state.brain_state == "error" => {
+                                state.brain_state = "starting".into();
+                                state.brain_error = None;
+                                start_brain_async(state.settings.clone(), proxy.clone());
+                            }
+                            _ => {}
                         }
                     }
-                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v) if v["cmd"]=="ptt_start"
-                        && interaction.task().is_some_and(|t| !t.phase.is_terminal()) => {
-                        state.ptt_error=Some("Use text to adjust a running task".into());
+                    MainMsg::IpcFloating(v) | MainMsg::Ipc(v)
+                        if v["cmd"] == "live"
+                            && v["on"] == true
+                            && (live_on || state.voice.busy() || ptt_active
+                                || !structured_runtime() && interaction.task().is_some_and(|t| !t.phase.is_terminal())) =>
+                    {
+                        state.live_error = Some("recording_busy".into());
                     }
                     MainMsg::IpcFloating(v) => {
                         if !handle_quick_ipc(&v, &mut interaction, &floating, &main_window, &session_tx, &speaker) {
                             match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
-                        // The contract's command table (section 10): JS sends an
-                        // intent, Rust re-checks it against the current state.
-                        "floating_ready" => {
-                            if let Some(f) = &floating {
-                                f.push(&floating_snapshot(&interaction));
-                            }
-                        }
-                        "resize_pill" => {
-                            resize_pill_window(&v, &floating, &main_window);
-                        }
-                        "open_manager" | "open_settings" | "open_history" => {
-                            let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
-                            let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
-                            state.collaboration.navigation_seq+=1;
-                            state.collaboration.history=v["task_id"].as_str().map(String::from);
-                            state.manager_tab = if cmd == "open_history" || tab == "history" {
-                                "history".into()
-                            } else if tab=="tasks" {
-                                "tasks".into()
-                            } else {
-                                "settings".into()
-                            };
-                            open_manager_surface(&mut interaction, &floating, &main_window, &session_tx, &speaker);
-                        }
-                        "dismiss_notice" => {
-                            let reduction = interaction.reduce_at(InteractionEvent::Idle, Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            schedule_tick(&interaction);
-                        }
-                        "prefill_input" => {
-                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-                            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            schedule_tick(&interaction);
-                            if let Some(f) = &floating {
-                                position_quick_bottom(f, &main_window, None);
-                                f.prefill_input(&text);
-                            }
-                        }
-                        "submit" => {
-                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                            if text.is_empty() || text.chars().count() > 4000 {
-                                let notice = Notice::error("That message is empty or too long.", None);
-                                {
-                                let reduction = interaction.reduce_at(InteractionEvent::Notice(notice), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            } else {
-                                if let Some(sp) = &speaker {
-                                    sp.stop();
-                                }
-                                state.entry("user", "Request received");
-                                state.steps.clear();
-                                state.run = None;
-                                state.say.clear();
-                                state.current_task = None;
-                                let _ = session_tx.send(UiCommand::Submit(text));
-                                {
-                                let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::QuickPanel), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            }
-                        }
-                        "ptt_start" => {
-                            if !ptt_active
-                                && let Some(m) = &mic
-                            {
-                                m.start();
-                                ptt_active = true;
-                                state.ptt = true;
-                                state.ptt_error = None;
-                                let _ = session_tx.send(UiCommand::PttStart);
-                                {
-                                let reduction = interaction.reduce_at(InteractionEvent::Ptt(true), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            }
-                        }
-                        "ptt_stop" => {
-                            if ptt_active {
-                                ptt_active = false;
-                                state.ptt = false;
-                                if let Some(m) = &mic {
-                                    m.stop();
-                                }
-                                let _ = session_tx.send(UiCommand::AudioEnd);
-                                {
-                                let reduction = interaction.reduce_at(InteractionEvent::Ptt(false), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                            }
-                        }
-                        "live" => {
-                            let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
-                            if on {
-                                match live_start_gate(&state.settings) {
-                                    Ok(provider) => {
-                                        if let Some(m) = &mic {
-                                            m.start();
-                                            live_on = true;
-                                            let speak = state.settings.live_speak;
-                                            let _ = session_tx.send(UiCommand::Live {
-                                                on: true,
-                                                provider: Some(provider),
-                                                speak,
-                                            });
-                                        }
-                                    }
-                                    Err(e) => {
-                                        live_on = false;
-                                        state.live = false;
-                                        state.live_error = Some(e.clone());
-                                        state.entry("error", e);
+                                // The contract's command table (section 10): JS sends an
+                                // intent, Rust re-checks it against the current state.
+                                "floating_ready" => {
+                                    if let Some(f) = &floating {
+                                        f.push(&floating_snapshot(&interaction));
                                     }
                                 }
-                            } else {
-                                live_on = false;
-                                if let Some(m) = &mic {
-                                    m.stop();
+                                "resize_pill" => {
+                                    resize_pill_window(&v, &floating, &main_window);
                                 }
-                                let _ = session_tx.send(UiCommand::Live {
-                                    on: false,
-                                    provider: None,
-                                    speak: false,
-                                });
-                            }
-                            {
-                                let reduction = interaction.reduce_at(InteractionEvent::Live(on), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                        }
-                        "pause" | "resume" | "cancel" | "revise" => {
-                            let verb = v.get("cmd").and_then(Value::as_str).unwrap_or("");
-                            let task_id = v.get("task_id").and_then(Value::as_str).unwrap_or("");
-                            let revision = v.get("revision").and_then(Value::as_u64).unwrap_or(0);
-                            let kind = match verb {
-                                "pause" => Some(ControlKind::Pause),
-                                "resume" => Some(ControlKind::Resume),
-                                "cancel" => Some(ControlKind::Cancel),
-                                "revise" => Some(ControlKind::Revise),
-                                _ => None,
-                            };
-                            if let Some(kind) = kind {
-                                let instruction =
-                                    v.get("instruction").and_then(Value::as_str).map(str::to_string);
-                                // Re-check capability, task id and revision before
-                                // anything reaches the worker (T07).
-                                let verdict = if kind == ControlKind::Revise {
-                                    interaction::revise_allowed(
-                                        &interaction,
-                                        task_id,
-                                        revision,
-                                        instruction.as_deref().unwrap_or(""),
-                                    )
-                                } else {
-                                    interaction::control_allowed(&interaction, task_id, revision, kind)
-                                };
-                                match verdict {
-                                    Ok(effect) => apply_effects(
+                                "open_manager" | "open_settings" | "open_history" => {
+                                    let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                                    let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                                    state.collaboration.navigation_seq += 1;
+                                    state.collaboration.history = v["task_id"].as_str().map(String::from);
+                                    state.manager_tab = if cmd == "open_history" || tab == "history" {
+                                        "history".into()
+                                    } else if tab == "tasks" {
+                                        "tasks".into()
+                                    } else {
+                                        "settings".into()
+                                    };
+                                    open_manager_surface(
                                         &mut interaction,
-                                        vec![effect],
                                         &floating,
                                         &main_window,
                                         &session_tx,
                                         &speaker,
-                                    ),
-                                    Err(why) => {
-                                        {
-                                let reduction = interaction.reduce_at(InteractionEvent::Notice(Notice::error(why, None)), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
+                                    );
+                                }
+                                "dismiss_notice" => {
+                                    let reduction = interaction.reduce_at(InteractionEvent::Idle, Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                }
+                                "prefill_input" => {
+                                    let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+                                    let reduction = interaction
+                                        .reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                    if let Some(f) = &floating {
+                                        position_quick_bottom(f, &main_window, None);
+                                        f.prefill_input(&text);
                                     }
                                 }
-                            }
-                        }
-                        "stop" => {
-                            if let Some(sp) = &speaker {
-                                sp.stop();
-                            }
-                            stop_now(
-                                &session_tx,
-                                &mic,
-                                &mut ptt_active,
-                                &mut live_on,
-                                &state,
-                                &main_webview,
-                                &mut last_json,
-                                ui_ready,
-                            );
-                        }
-                        "open_confirmation" => {
-                            // Raises the existing confirm card; it never approves.
-                            if state.confirm.is_some() {
-                                position_confirm_window(&confirm_window, &main_window);
-                                confirm_window.set_visible(true);
-                                confirm_window.set_focus();
-                            }
-                        }
-                        "drag" => {
-                            if let Some(f) = &floating {
-                                if let Err(e) = f.drag() {
-                                    eprintln!("{e}");
+                                "submit" => {
+                                    let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                                    if text.is_empty() || text.chars().count() > 4000 {
+                                        let notice = Notice::error("That message is empty or too long.", None);
+                                        {
+                                            let reduction =
+                                                interaction.reduce_at(InteractionEvent::Notice(notice), Instant::now());
+                                            apply_effects(
+                                                &mut interaction,
+                                                reduction.effects,
+                                                &floating,
+                                                &main_window,
+                                                &session_tx,
+                                                &speaker,
+                                            );
+                                            schedule_tick(&interaction);
+                                        }
+                                    } else {
+                                        if let Some(sp) = &speaker {
+                                            sp.stop();
+                                        }
+                                        state.entry("user", "Request received");
+                                        state.steps.clear();
+                                        state.run = None;
+                                        state.say.clear();
+                                        state.current_task = None;
+                                        let _ = session_tx.send(UiCommand::Submit(text));
+                                        {
+                                            let reduction = interaction.reduce_at(
+                                                InteractionEvent::Close(Surface::QuickPanel),
+                                                Instant::now(),
+                                            );
+                                            apply_effects(
+                                                &mut interaction,
+                                                reduction.effects,
+                                                &floating,
+                                                &main_window,
+                                                &session_tx,
+                                                &speaker,
+                                            );
+                                            schedule_tick(&interaction);
+                                        }
+                                    }
                                 }
-                                // `drag()` returns when the user let go: save the
-                                // place the shell ended up in (contract section 5.2).
-                                if let Some(rect) = f.outer_rect() {
-                                    save_floating_anchor(&main_window, &mut state.settings, rect, &mut last_anchor);
+                                "live" => {
+                                    let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                                    if on {
+                                        match live_start_gate(&state.settings) {
+                                            Ok(provider) => {
+                                                if let Some(m) = &mic {
+                                                    if !structured_runtime() {
+                                                        m.start();
+                                                    }
+                                                    live_on = true;
+                                                    let speak = state.settings.live_speak;
+                                                    let _ = session_tx.send(UiCommand::Live {
+                                                        on: true,
+                                                        provider: Some(provider),
+                                                        speak,
+                                                    });
+                                                }
+                                            }
+                                            Err(e) => {
+                                                live_on = false;
+                                                state.live = false;
+                                                state.live_error = Some(e.clone());
+                                                state.entry("error", e);
+                                            }
+                                        }
+                                    } else {
+                                        live_on = false;
+                                        if let Some(m) = &mic {
+                                            m.stop();
+                                        }
+                                        let _ = session_tx.send(UiCommand::Live {
+                                            on: false,
+                                            provider: None,
+                                            speak: false,
+                                        });
+                                    }
+                                    {
+                                        let reduction =
+                                            interaction.reduce_at(InteractionEvent::Live(on), Instant::now());
+                                        apply_effects(
+                                            &mut interaction,
+                                            reduction.effects,
+                                            &floating,
+                                            &main_window,
+                                            &session_tx,
+                                            &speaker,
+                                        );
+                                        schedule_tick(&interaction);
+                                    }
                                 }
+                                "pause" | "resume" | "cancel" | "revise" => {
+                                    let verb = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                                    let task_id = v.get("task_id").and_then(Value::as_str).unwrap_or("");
+                                    let revision = v.get("revision").and_then(Value::as_u64).unwrap_or(0);
+                                    let kind = match verb {
+                                        "pause" => Some(ControlKind::Pause),
+                                        "resume" => Some(ControlKind::Resume),
+                                        "cancel" => Some(ControlKind::Cancel),
+                                        "revise" => Some(ControlKind::Revise),
+                                        _ => None,
+                                    };
+                                    if let Some(kind) = kind {
+                                        let instruction =
+                                            v.get("instruction").and_then(Value::as_str).map(str::to_string);
+                                        // Re-check capability, task id and revision before
+                                        // anything reaches the worker (T07).
+                                        let verdict = if kind == ControlKind::Revise {
+                                            interaction::revise_allowed(
+                                                &interaction,
+                                                task_id,
+                                                revision,
+                                                instruction.as_deref().unwrap_or(""),
+                                            )
+                                        } else {
+                                            interaction::control_allowed(&interaction, task_id, revision, kind)
+                                        };
+                                        match verdict {
+                                            Ok(effect) => apply_effects(
+                                                &mut interaction,
+                                                vec![effect],
+                                                &floating,
+                                                &main_window,
+                                                &session_tx,
+                                                &speaker,
+                                            ),
+                                            Err(why) => {
+                                                let reduction = interaction.reduce_at(
+                                                    InteractionEvent::Notice(Notice::error(why, None)),
+                                                    Instant::now(),
+                                                );
+                                                apply_effects(
+                                                    &mut interaction,
+                                                    reduction.effects,
+                                                    &floating,
+                                                    &main_window,
+                                                    &session_tx,
+                                                    &speaker,
+                                                );
+                                                schedule_tick(&interaction);
+                                            }
+                                        }
+                                    }
+                                }
+                                "stop" => {
+                                    if let Some(sp) = &speaker {
+                                        sp.stop();
+                                    }
+                                    stop_now(
+                                        &session_tx,
+                                        &mic,
+                                        &mut ptt_active,
+                                        &mut live_on,
+                                        &state,
+                                        &main_webview,
+                                        &mut last_json,
+                                        ui_ready,
+                                    );
+                                }
+                                "open_confirmation" => {
+                                    // Raises the existing confirm card; it never approves.
+                                    if state.confirm.is_some() {
+                                        position_confirm_window(&confirm_window, &main_window);
+                                        confirm_window.set_visible(true);
+                                        confirm_window.set_focus();
+                                    }
+                                }
+                                "drag" => {
+                                    if let Some(f) = &floating {
+                                        if let Err(e) = f.drag() {
+                                            eprintln!("{e}");
+                                        }
+                                        // `drag()` returns when the user let go: save the
+                                        // place the shell ended up in (contract section 5.2).
+                                        if let Some(rect) = f.outer_rect() {
+                                            save_floating_anchor(
+                                                &main_window,
+                                                &mut state.settings,
+                                                rect,
+                                                &mut last_anchor,
+                                            );
+                                        }
+                                    }
+                                }
+                                _ => {}
                             }
                         }
-                        _ => {}
-                            }
-                        }
-                    },
+                    }
                     MainMsg::IpcOverlay(v) => match v.get("cmd").and_then(Value::as_str) {
                         Some("ready") => {
                             overlay_ready = true;
-                            let _ = overlay_webview
-                                .evaluate_script(&format!("window.__overlay && window.__overlay.setOrigin([{},{}]);", ov.0, ov.1));
+                            let _ = overlay_webview.evaluate_script(&format!(
+                                "window.__overlay && window.__overlay.setOrigin([{},{}]);",
+                                ov.0, ov.1
+                            ));
                             if overlay_safe && !overlay_queue.is_empty() {
                                 overlay_window.set_visible(true);
-                                    // tao can restore APPWINDOW on show. Verify before drawing.
-                                    if overlay::setup_overlay_window(&overlay_window, overlay_exclude).is_err() {
-                                        overlay_window.set_visible(false);
-                                        overlay_safe = false;
-                                        return;
-                                    }
+                                // tao can restore APPWINDOW on show. Verify before drawing.
+                                if overlay::setup_overlay_window(&overlay_window, overlay_exclude).is_err() {
+                                    overlay_window.set_visible(false);
+                                    overlay_safe = false;
+                                    return;
+                                }
                                 overlay_visible = true;
                                 for item in overlay_queue.drain(..) {
                                     let script = format!("window.__overlay && window.__overlay.add({item});");
@@ -2391,329 +2839,377 @@ fn main() {
                     MainMsg::Ipc(v) => {
                         if !handle_quick_ipc(&v, &mut interaction, &floating, &main_window, &session_tx, &speaker) {
                             match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
-                        "ready" => {
-                            ui_ready = true;
-                        }
-                        "resize_pill" => {
-                            resize_pill_window(&v, &floating, &main_window);
-                        }
-                        "open_manager" | "open_settings" | "open_history" => {
-                            let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
-                            let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
-                            state.collaboration.navigation_seq+=1;
-                            state.collaboration.history=v["task_id"].as_str().map(String::from);
-                            state.manager_tab = if cmd == "open_history" || tab == "history" {
-                                "history".into()
-                            } else if tab=="tasks" {
-                                "tasks".into()
-                            } else {
-                                "settings".into()
-                            };
-                            open_manager_surface(&mut interaction, &floating, &main_window, &session_tx, &speaker);
-                        }
-                        "prefill_input" => {
-                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
-                            main_window.set_visible(false);
-                            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            let reduction = interaction.reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            schedule_tick(&interaction);
-                            if let Some(f) = &floating {
-                                position_quick_bottom(f, &main_window, None);
-                                f.prefill_input(&text);
-                            }
-                        }
-                        "jserror" => {
-                            state.entry(
-                                "error",
-                                format!(
-                                    "UI script error: {}",
-                                    v.get("message").and_then(Value::as_str).unwrap_or("")
-                                ),
-                            );
-                        }
-                        "submit" => {
-                            let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                            if let Some(sp) = &speaker {
-                                sp.stop();
-                            }
-                            if !text.is_empty() {
-                                state.entry("user", "Request received");
-                                state.steps.clear();
-                                state.run = None;
-                                state.say.clear();
-                                state.current_task = None;
-                                let _ = session_tx.send(UiCommand::Submit(text));
-                            }
-                        }
-                        "stop" => {
-                            stop_now(
-                                &session_tx,
-                                &mic,
-                                &mut ptt_active,
-                                &mut live_on,
-                                &state,
-                                &main_webview,
-                                &mut last_json,
-                                ui_ready,
-                            );
-                        }
-                        // The Manager's desktop card uses the same validated
-                        // task-control path as the floating shell (T07): the
-                        // shell re-checks capability, task id, revision and phase.
-                        "pause" | "resume" | "cancel" | "revise" => {
-                            let verb = v.get("cmd").and_then(Value::as_str).unwrap_or("");
-                            let task_id = v.get("task_id").and_then(Value::as_str).unwrap_or("");
-                            let revision = v.get("revision").and_then(Value::as_u64).unwrap_or(0);
-                            let kind = match verb {
-                                "pause" => Some(ControlKind::Pause),
-                                "resume" => Some(ControlKind::Resume),
-                                "cancel" => Some(ControlKind::Cancel),
-                                "revise" => Some(ControlKind::Revise),
-                                _ => None,
-                            };
-                            if let Some(kind) = kind {
-                                let instruction =
-                                    v.get("instruction").and_then(Value::as_str).map(str::to_string);
-                                let verdict = if kind == ControlKind::Revise {
-                                    interaction::revise_allowed(
-                                        &interaction,
-                                        task_id,
-                                        revision,
-                                        instruction.as_deref().unwrap_or(""),
-                                    )
-                                } else {
-                                    interaction::control_allowed(&interaction, task_id, revision, kind)
-                                };
-                                match verdict {
-                                    Ok(effect) => apply_effects(
+                                "ready" => {
+                                    ui_ready = true;
+                                }
+                                "resize_pill" => {
+                                    resize_pill_window(&v, &floating, &main_window);
+                                }
+                                "open_manager" | "open_settings" | "open_history" => {
+                                    let cmd = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                                    let tab = v.get("tab").and_then(Value::as_str).unwrap_or("");
+                                    state.collaboration.navigation_seq += 1;
+                                    state.collaboration.history = v["task_id"].as_str().map(String::from);
+                                    state.manager_tab = if cmd == "open_history" || tab == "history" {
+                                        "history".into()
+                                    } else if tab == "tasks" {
+                                        "tasks".into()
+                                    } else {
+                                        "settings".into()
+                                    };
+                                    open_manager_surface(
                                         &mut interaction,
-                                        vec![effect],
                                         &floating,
                                         &main_window,
                                         &session_tx,
                                         &speaker,
-                                    ),
-                                    Err(why) => {
-                                        state.entry("error", why);
+                                    );
+                                }
+                                "prefill_input" => {
+                                    let text = v.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+                                    main_window.set_visible(false);
+                                    let reduction = interaction
+                                        .reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    let reduction = interaction
+                                        .reduce_at(InteractionEvent::Open(Surface::QuickPanel), Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
+                                    );
+                                    schedule_tick(&interaction);
+                                    if let Some(f) = &floating {
+                                        position_quick_bottom(f, &main_window, None);
+                                        f.prefill_input(&text);
                                     }
                                 }
-                            }
-                        }
-                        "set_mode" => {
-                            let mode = v.get("mode").and_then(Value::as_str).unwrap_or("dry-run");
-                            if let Some(m) = Mode::parse(mode) {
-                                if m == Mode::Drive && !state.settings.drive_consent {
+                                "jserror" => {
                                     state.entry(
+                                        "error",
+                                        format!(
+                                            "UI script error: {}",
+                                            v.get("message").and_then(Value::as_str).unwrap_or("")
+                                        ),
+                                    );
+                                }
+                                "submit" => {
+                                    let text = v.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                                    if let Some(sp) = &speaker {
+                                        sp.stop();
+                                    }
+                                    if !text.is_empty() {
+                                        state.entry("user", "Request received");
+                                        state.steps.clear();
+                                        state.run = None;
+                                        state.say.clear();
+                                        state.current_task = None;
+                                        let _ = session_tx.send(UiCommand::Submit(text));
+                                    }
+                                }
+                                "stop" => {
+                                    stop_now(
+                                        &session_tx,
+                                        &mic,
+                                        &mut ptt_active,
+                                        &mut live_on,
+                                        &state,
+                                        &main_webview,
+                                        &mut last_json,
+                                        ui_ready,
+                                    );
+                                }
+                                // The Manager's desktop card uses the same validated
+                                // task-control path as the floating shell (T07): the
+                                // shell re-checks capability, task id, revision and phase.
+                                "pause" | "resume" | "cancel" | "revise" => {
+                                    let verb = v.get("cmd").and_then(Value::as_str).unwrap_or("");
+                                    let task_id = v.get("task_id").and_then(Value::as_str).unwrap_or("");
+                                    let revision = v.get("revision").and_then(Value::as_u64).unwrap_or(0);
+                                    let kind = match verb {
+                                        "pause" => Some(ControlKind::Pause),
+                                        "resume" => Some(ControlKind::Resume),
+                                        "cancel" => Some(ControlKind::Cancel),
+                                        "revise" => Some(ControlKind::Revise),
+                                        _ => None,
+                                    };
+                                    if let Some(kind) = kind {
+                                        let instruction =
+                                            v.get("instruction").and_then(Value::as_str).map(str::to_string);
+                                        let verdict = if kind == ControlKind::Revise {
+                                            interaction::revise_allowed(
+                                                &interaction,
+                                                task_id,
+                                                revision,
+                                                instruction.as_deref().unwrap_or(""),
+                                            )
+                                        } else {
+                                            interaction::control_allowed(&interaction, task_id, revision, kind)
+                                        };
+                                        match verdict {
+                                            Ok(effect) => apply_effects(
+                                                &mut interaction,
+                                                vec![effect],
+                                                &floating,
+                                                &main_window,
+                                                &session_tx,
+                                                &speaker,
+                                            ),
+                                            Err(why) => {
+                                                state.entry("error", why);
+                                            }
+                                        }
+                                    }
+                                }
+                                "set_mode" => {
+                                    let mode = v.get("mode").and_then(Value::as_str).unwrap_or("dry-run");
+                                    if let Some(m) = Mode::parse(mode) {
+                                        if m == Mode::Drive && !state.settings.drive_consent {
+                                            state.entry(
                                         "system",
                                         "Drive mode needs your consent: enable it in the confirmation dialog first.",
                                     );
-                                } else if m == Mode::Background && state.settings.private_app.trim().is_empty() {
-                                    state.entry("system", "Background mode needs a target app: pick one first.");
-                                } else {
-                                    state.settings.mode = m.as_str().into();
-                                }
-                                let _ = state.settings.save();
-                                send_configure(&session_tx, &state.settings, brain.as_ref().and_then(|b| b.lock().ok()));
-                            }
-                        }
-                        "set_private" => {
-                            let app = v.get("app").and_then(Value::as_str).unwrap_or("").trim().to_string();
-                            state.settings.private_app = app.clone();
-                            if app.is_empty() && state.settings.mode == "background" {
-                                state.settings.mode = "dry-run".into();
-                            }
-                            let _ = state.settings.save();
-                            send_configure(&session_tx, &state.settings, brain.as_ref().and_then(|b| b.lock().ok()));
-                            state.entry(
-                                "system",
-                                if app.is_empty() {
-                                    "Sharing: full screen".into()
-                                } else {
-                                    format!("Sharing only the windows of {app}")
-                                },
-                            );
-                        }
-                        "list_apps" => {
-                            state.apps_loaded = false;
-                            let _ = session_tx.send(UiCommand::ListApps);
-                        }
-                        "set_drive_consent" => {
-                            let on = v.get("value").and_then(Value::as_bool).unwrap_or(false);
-                            state.settings.drive_consent = on;
-                            if !on && state.settings.mode == "drive" {
-                                state.settings.mode = "dry-run".into();
-                            }
-                            let _ = state.settings.save();
-                            send_configure(&session_tx, &state.settings, brain.as_ref().and_then(|b| b.lock().ok()));
-                        }
-                        "live" => {
-                            let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
-                            if on {
-                                if let Some(sp) = &speaker {
-                                    sp.stop();
-                                }
-                                match live_start_gate(&state.settings) {
-                                    Ok(provider) => {
-                                        if let Some(m) = &mic {
-                                            m.start();
-                                            live_on = true;
-                                            let speak = state.settings.live_speak;
-                                            let _ = session_tx.send(UiCommand::Live {
-                                                on: true,
-                                                provider: Some(provider),
-                                                speak,
-                                            });
+                                        } else if m == Mode::Background && state.settings.private_app.trim().is_empty()
+                                        {
+                                            state
+                                                .entry("system", "Background mode needs a target app: pick one first.");
                                         } else {
-                                            state.entry("error", "No microphone found: connect one and restart Aivela.");
+                                            state.settings.mode = m.as_str().into();
+                                        }
+                                        let _ = state.settings.save();
+                                        send_configure(
+                                            &session_tx,
+                                            &state.settings,
+                                            brain.as_ref().and_then(|b| b.lock().ok()),
+                                        );
+                                    }
+                                }
+                                "set_private" => {
+                                    let app = v.get("app").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                                    state.settings.private_app = app.clone();
+                                    if app.is_empty() && state.settings.mode == "background" {
+                                        state.settings.mode = "dry-run".into();
+                                    }
+                                    let _ = state.settings.save();
+                                    send_configure(
+                                        &session_tx,
+                                        &state.settings,
+                                        brain.as_ref().and_then(|b| b.lock().ok()),
+                                    );
+                                    state.entry(
+                                        "system",
+                                        if app.is_empty() {
+                                            "Sharing: full screen".into()
+                                        } else {
+                                            format!("Sharing only the windows of {app}")
+                                        },
+                                    );
+                                }
+                                "list_apps" => {
+                                    state.apps_loaded = false;
+                                    let _ = session_tx.send(UiCommand::ListApps);
+                                }
+                                "set_drive_consent" => {
+                                    let on = v.get("value").and_then(Value::as_bool).unwrap_or(false);
+                                    state.settings.drive_consent = on;
+                                    if !on && state.settings.mode == "drive" {
+                                        state.settings.mode = "dry-run".into();
+                                    }
+                                    let _ = state.settings.save();
+                                    send_configure(
+                                        &session_tx,
+                                        &state.settings,
+                                        brain.as_ref().and_then(|b| b.lock().ok()),
+                                    );
+                                }
+                                "live" => {
+                                    let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                                    if on {
+                                        if let Some(sp) = &speaker {
+                                            sp.stop();
+                                        }
+                                        match live_start_gate(&state.settings) {
+                                            Ok(provider) => {
+                                                if let Some(m) = &mic {
+                                                    if !structured_runtime() {
+                                                        m.start();
+                                                    }
+                                                    live_on = true;
+                                                    let speak = state.settings.live_speak;
+                                                    let _ = session_tx.send(UiCommand::Live {
+                                                        on: true,
+                                                        provider: Some(provider),
+                                                        speak,
+                                                    });
+                                                } else {
+                                                    state.entry(
+                                                        "error",
+                                                        "No microphone found: connect one and restart Aivela.",
+                                                    );
+                                                }
+                                            }
+                                            Err(e) => {
+                                                live_on = false;
+                                                state.live = false;
+                                                state.live_error = Some(e.clone());
+                                                state.entry("error", e);
+                                            }
+                                        }
+                                    } else {
+                                        live_on = false;
+                                        if let Some(m) = &mic {
+                                            m.stop();
+                                        }
+                                        let _ = session_tx.send(UiCommand::Live {
+                                            on: false,
+                                            provider: None,
+                                            speak: false,
+                                        });
+                                    }
+                                }
+                                // Only MainMsg::IpcConfirm may answer a trusted prompt.
+                                "open_confirmation" if state.confirm.is_some() => {
+                                    position_confirm_window(&confirm_window, &main_window);
+                                    confirm_window.set_visible(true);
+                                    confirm_window.set_focus();
+                                }
+                                "consent_accept" => {
+                                    let recipients = state.consent.take().unwrap_or_default();
+                                    let _ = session_tx.send(UiCommand::ConsentAccept { recipients });
+                                }
+                                "consent_decline" => {
+                                    state.consent = None;
+                                    let _ = session_tx.send(UiCommand::ConsentDecline);
+                                }
+                                "settings" | "save_settings" => match apply_settings(&mut state.settings, &v) {
+                                    Ok(brain_changed) => {
+                                        show_feedback = state.settings.show_screen_feedback;
+                                        feedback_mode = state.settings.feedback_mode.clone();
+                                        set_current_ui_style(&state.settings.ui_style);
+                                        let prefs = presentation_settings::PresentationSettings::from_json(
+                                            &settings_for_ui(&state.settings),
+                                        );
+                                        if let Some(f) = &floating {
+                                            f.apply_material(&prefs);
+                                        }
+                                        let reduction = interaction.set_settings(prefs);
+                                        apply_effects(
+                                            &mut interaction,
+                                            reduction.effects,
+                                            &floating,
+                                            &main_window,
+                                            &session_tx,
+                                            &speaker,
+                                        );
+                                        if let Err(e) = set_launch_at_login(state.settings.launch_at_login) {
+                                            state.entry("error", e);
+                                        }
+                                        main_window.set_always_on_top(state.settings.always_on_top);
+                                        let _ = state.settings.save();
+                                        if let Ok(hk) = Hotkey::parse(&state.settings.hotkey) {
+                                            state.hotkey_label = hk.label();
+                                        }
+                                        hotkey_monitor.take();
+                                        match start_hotkey(&state.settings.hotkey, proxy.clone()) {
+                                            Ok(m) => hotkey_monitor = Some(m),
+                                            Err(e) => {
+                                                hotkey_monitor = None;
+                                                state.entry("error", e);
+                                            }
+                                        }
+                                        if brain_changed {
+                                            brain.take();
+                                            state.brain_state = "starting".into();
+                                            state.brain_error = None;
+                                            state.brain_notes.clear();
+                                            state.session_detail = "Starting the brain…".into();
+                                            start_brain_async(state.settings.clone(), proxy.clone());
+                                        } else {
+                                            send_configure(
+                                                &session_tx,
+                                                &state.settings,
+                                                brain.as_ref().and_then(|b| b.lock().ok()),
+                                            );
+                                        }
+                                        state.entry("system", "Settings saved.");
+                                        if v.get("finish_onboarding").and_then(Value::as_bool) == Some(true) {
+                                            main_window.set_visible(false);
+                                            let reduction = interaction
+                                                .reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                                            apply_effects(
+                                                &mut interaction,
+                                                reduction.effects,
+                                                &floating,
+                                                &main_window,
+                                                &session_tx,
+                                                &speaker,
+                                            );
+                                            schedule_tick(&interaction);
                                         }
                                     }
-                                    Err(e) => {
-                                        live_on = false;
-                                        state.live = false;
-                                        state.live_error = Some(e.clone());
-                                        state.entry("error", e);
+                                    Err(e) => state.entry("error", e),
+                                },
+                                "clear_key" => {
+                                    let env = v.get("env").and_then(Value::as_str).unwrap_or("");
+                                    if KEY_ACCOUNTS.contains(&env) {
+                                        let _ = delete_key(env);
+                                        state.entry("system", format!("Removed the saved {env}."));
+                                        brain.take();
+                                        state.brain_state = "starting".into();
+                                        state.brain_error = None;
+                                        state.session_detail = "Starting the brain…".into();
+                                        start_brain_async(state.settings.clone(), proxy.clone());
                                     }
                                 }
-                            } else {
-                                live_on = false;
-                                if let Some(m) = &mic {
-                                    m.stop();
+                                "drag" => {
+                                    let _ = main_window.drag_window();
                                 }
-                                let _ = session_tx.send(UiCommand::Live {
-                                    on: false,
-                                    provider: None,
-                                    speak: false,
-                                });
-                            }
-                        }
-                        "ptt_start" => {
-                            if !ptt_active {
-                                if let Some(m) = &mic {
-                                    m.start();
-                                    ptt_active = true;
-                                    state.ptt = true;
-                                    state.ptt_error = None;
-                                    let _ = session_tx.send(UiCommand::PttStart);
-                                    let reduction = interaction.reduce_at(InteractionEvent::Ptt(true), Instant::now());
-                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                    schedule_tick(&interaction);
-                                } else {
-                                    state.entry("error", "No microphone found: connect one and restart Aivela.");
-                                }
-                            }
-                        }
-                        "ptt_stop" => {
-                            if ptt_active {
-                                ptt_active = false;
-                                state.ptt = false;
-                                if let Some(m) = &mic {
-                                    m.stop();
-                                }
-                                let _ = session_tx.send(UiCommand::AudioEnd);
-                                let reduction = interaction.reduce_at(InteractionEvent::Ptt(false), Instant::now());
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                schedule_tick(&interaction);
-                            }
-                        }
-                        // Only MainMsg::IpcConfirm may answer a trusted prompt.
-                        "open_confirmation" if state.confirm.is_some() => {
-                            position_confirm_window(&confirm_window,&main_window);
-                            confirm_window.set_visible(true);
-                            confirm_window.set_focus();
-                        }
-                        "consent_accept" => {
-                            let recipients = state.consent.take().unwrap_or_default();
-                            let _ = session_tx.send(UiCommand::ConsentAccept { recipients });
-                        }
-                        "consent_decline" => {
-                            state.consent = None;
-                            let _ = session_tx.send(UiCommand::ConsentDecline);
-                        }
-                        "settings" | "save_settings" => match apply_settings(&mut state.settings, &v) {
-                            Ok(brain_changed) => {
-                                show_feedback = state.settings.show_screen_feedback;
-                                feedback_mode = state.settings.feedback_mode.clone();
-                                set_current_ui_style(&state.settings.ui_style);
-                                let prefs = presentation_settings::PresentationSettings::from_json(&settings_for_ui(&state.settings));
-                                if let Some(f) = &floating {
-                                    f.apply_material(&prefs);
-                                }
-                                let reduction = interaction.set_settings(prefs);
-                                apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                                if let Err(e) = set_launch_at_login(state.settings.launch_at_login) {
-                                    state.entry("error", e);
-                                }
-                                main_window.set_always_on_top(state.settings.always_on_top);
-                                let _ = state.settings.save();
-                                if let Ok(hk) = Hotkey::parse(&state.settings.hotkey) {
-                                    state.hotkey_label = hk.label();
-                                }
-                                hotkey_monitor.take();
-                                match start_hotkey(&state.settings.hotkey, proxy.clone()) {
-                                    Ok(m) => hotkey_monitor = Some(m),
-                                    Err(e) => {
-                                        hotkey_monitor = None;
-                                        state.entry("error", e);
-                                    }
-                                }
-                                if brain_changed {
-                                    brain.take();
-                                    state.brain_state = "starting".into();
-                                    state.brain_error = None;
-                                    state.brain_notes.clear();
-                                    state.session_detail = "Starting the brain…".into();
-                                    start_brain_async(state.settings.clone(), proxy.clone());
-                                } else {
-                                    send_configure(&session_tx, &state.settings, brain.as_ref().and_then(|b| b.lock().ok()));
-                                }
-                                state.entry("system", "Settings saved.");
-                                if v.get("finish_onboarding").and_then(Value::as_bool) == Some(true) {
+                                "minimize" | "hide" => {
+                                    // v2: "minimise" means hide the settings window and
+                                    // return to the floating pill; it never exits.
                                     main_window.set_visible(false);
-                                    let reduction = interaction.reduce_at(
-                                        InteractionEvent::Close(Surface::Manager),
-                                        Instant::now(),
+                                    let reduction = interaction
+                                        .reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
+                                    apply_effects(
+                                        &mut interaction,
+                                        reduction.effects,
+                                        &floating,
+                                        &main_window,
+                                        &session_tx,
+                                        &speaker,
                                     );
-                                    apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
                                     schedule_tick(&interaction);
                                 }
-                            }
-                            Err(e) => state.entry("error", e),
-                        },
-                        "clear_key" => {
-                            let env = v.get("env").and_then(Value::as_str).unwrap_or("");
-                            if KEY_ACCOUNTS.contains(&env) {
-                                let _ = delete_key(env);
-                                state.entry("system", format!("Removed the saved {env}."));
-                                brain.take();
-                                state.brain_state = "starting".into();
-                                state.brain_error = None;
-                                state.session_detail = "Starting the brain…".into();
-                                start_brain_async(state.settings.clone(), proxy.clone());
-                            }
-                        }
-                        "drag" => {
-                            let _ = main_window.drag_window();
-                        }
-                        "minimize" | "hide" => {
-                            // v2: "minimise" means hide the settings window and
-                            // return to the floating pill; it never exits.
-                            main_window.set_visible(false);
-                            let reduction = interaction.reduce_at(InteractionEvent::Close(Surface::Manager), Instant::now());
-                            apply_effects(&mut interaction, reduction.effects, &floating, &main_window, &session_tx, &speaker);
-                            schedule_tick(&interaction);
-                        }
-                        "quit" => {
-                            if let Some(sp) = &speaker {
-                                sp.stop();
-                            }
-                            quit_now(&session_tx, &mic, &mut brain, &mut control, &mut tray_icon, &mut hotkey_monitor);
-                        }
-                        _ => {}
+                                "quit" => {
+                                    if let Some(sp) = &speaker {
+                                        sp.stop();
+                                    }
+                                    quit_now(
+                                        &session_tx,
+                                        &mic,
+                                        &mut brain,
+                                        &mut control,
+                                        &mut tray_icon,
+                                        &mut hotkey_monitor,
+                                    );
+                                }
+                                _ => {}
                             }
                         }
-                    },
+                    }
+                }
+                if !ptt_active && !live_on && state.voice.raw["testing"] != true {
+                    state.mic_level = 0.;
                 }
                 refresh_float_rich(&state);
                 push_main(&main_webview, &state, &mut last_json, ui_ready);
@@ -2823,7 +3319,11 @@ fn notification_state_quiets(state: i32) -> bool {
 fn focus_or_presentation_quiet() -> bool {
     use windows::Win32::UI::Shell::SHQueryUserNotificationState;
     // SAFETY: no arguments; the Shell API reports the current session state.
-    unsafe { SHQueryUserNotificationState().map(|s| notification_state_quiets(s.0)).unwrap_or(false) }
+    unsafe {
+        SHQueryUserNotificationState()
+            .map(|s| notification_state_quiets(s.0))
+            .unwrap_or(false)
+    }
 }
 
 #[cfg(not(windows))]
@@ -2837,12 +3337,9 @@ fn focus_or_presentation_quiet() -> bool {
 #[cfg(windows)]
 fn foreground_fullscreen_other() -> bool {
     use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
-    };
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-        IsWindowVisible,
+        GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     };
     // SAFETY: all handles are fetched and queried on this UI thread; every
     // out-parameter is initialized and checked.
@@ -2885,7 +3382,12 @@ fn foreground_fullscreen_other() -> bool {
         }
         covers_monitor(
             (wr.left, wr.top, wr.right, wr.bottom),
-            (info.rcMonitor.left, info.rcMonitor.top, info.rcMonitor.right, info.rcMonitor.bottom),
+            (
+                info.rcMonitor.left,
+                info.rcMonitor.top,
+                info.rcMonitor.right,
+                info.rcMonitor.bottom,
+            ),
         )
     }
 }
@@ -3195,11 +3697,20 @@ mod tests {
         assert!(apply_settings(&mut s, &json!({"parallel_scheduling": true})).unwrap());
         assert!(s.parallel_scheduling);
         assert!(
-            apply_settings(&mut s, &json!({"browser_authorized_domains": "Example.com, docs.example.org"}))
-                .unwrap()
+            apply_settings(
+                &mut s,
+                &json!({"browser_authorized_domains": "Example.com, docs.example.org"})
+            )
+            .unwrap()
         );
         assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
-        assert!(!apply_settings(&mut s, &json!({"browser_authorized_domains": "example.com, docs.example.org"})).unwrap());
+        assert!(
+            !apply_settings(
+                &mut s,
+                &json!({"browser_authorized_domains": "example.com, docs.example.org"})
+            )
+            .unwrap()
+        );
         let err = apply_settings(&mut s, &json!({"browser_authorized_domains": "*.example.com"})).unwrap_err();
         assert!(err.contains("invalid browser domain"), "{err}");
         assert_eq!(s.browser_authorized_domains, "example.com,docs.example.org");
@@ -3291,8 +3802,16 @@ mod tests {
         let ui = settings_for_ui(&s);
         assert_eq!(ui["material"], "acrylic");
         assert_eq!(ui["feedback_mode"], "quiet");
-        assert!(apply_settings(&mut s, &json!({"material": "neon"})).unwrap_err().contains("unknown material"));
-        assert!(apply_settings(&mut s, &json!({"feedback_mode": "loud"})).unwrap_err().contains("unknown feedback_mode"));
+        assert!(
+            apply_settings(&mut s, &json!({"material": "neon"}))
+                .unwrap_err()
+                .contains("unknown material")
+        );
+        assert!(
+            apply_settings(&mut s, &json!({"feedback_mode": "loud"}))
+                .unwrap_err()
+                .contains("unknown feedback_mode")
+        );
         // Unknown stored values still render normalized in the UI snapshot.
         let mut old = Settings::default();
         old.material = "weird".into();

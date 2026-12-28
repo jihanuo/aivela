@@ -189,9 +189,9 @@ pub enum UiCommand {
         provider: Option<String>,
         speak: bool,
     },
-    PttStart,
-    AudioChunk(Vec<u8>),
-    AudioEnd,
+    PttStart(u64, Value),
+    AudioChunk(u64, Vec<u8>),
+    AudioEnd(u64),
     ListApps,
     /// A smoothed microphone level (0..1) from `audio::Mic`'s level tap. The
     /// worker throttles it to ~15 Hz and ignores duplicates before emitting
@@ -251,6 +251,7 @@ pub struct AppInfo {
 
 #[derive(Debug, Clone)]
 pub enum SessionEvent {
+    Voice(u64, Value),
     CollabReset(u64),
     CollabStatus(u64, Value),
     CollabResult(u64, Value),
@@ -567,7 +568,17 @@ struct Worker {
     runtime_origin: Option<String>,
     active: bool,
     live: bool,
+    live_pending: Option<Instant>,
     ptt: bool,
+    voice_caps: Value,
+    recording_epoch: u64,
+    voice_turn: Option<Value>,
+    has_audio: bool,
+    observed_hold: bool,
+    hold_ack: bool,
+    finish_pending: bool,
+    pending_pcm: std::collections::VecDeque<Vec<u8>>,
+    muted_reply: bool,
     last_frame: Instant,
     last_state: Instant,
     last_capture_error: Option<Instant>,
@@ -625,7 +636,17 @@ impl Worker {
             runtime_origin: None,
             active: false,
             live: false,
+            live_pending: None,
             ptt: false,
+            voice_caps: Value::Null,
+            recording_epoch: 0,
+            voice_turn: None,
+            has_audio: false,
+            observed_hold: false,
+            hold_ack: false,
+            finish_pending: false,
+            pending_pcm: Default::default(),
+            muted_reply: false,
             last_frame: Instant::now(),
             last_state: Instant::now(),
             last_capture_error: None,
@@ -655,7 +676,9 @@ impl Worker {
     }
 
     fn status(&self, phase: &str, detail: &str) {
-        let verified = self.cfg.as_ref().is_some_and(|c| c.owner_token.is_some());
+        // Configure only selects an endpoint. The client authenticates it
+        // lazily, on session.create, before installing a live Run.
+        let verified = self.run.is_some() && self.cfg.as_ref().is_some_and(|c| c.owner_token.is_some());
         self.emit(SessionEvent::Status {
             phase: phase.into(),
             detail: detail.into(),
@@ -746,6 +769,7 @@ impl Worker {
     /// Stop speaking only: the player and the SAPI voice. The task and the
     /// session keep running (the Aivela `stop_speaking` op, contract 11).
     fn stop_speaking(&mut self) {
+        self.muted_reply = true;
         let mut interrupted = false;
         if let Some(p) = &self.player {
             p.stop();
@@ -773,6 +797,12 @@ impl Worker {
     }
 
     fn invalidate_bound(&mut self) {
+        if self.structured() {
+            self.live_off();
+        }
+        self.cancel_recording();
+        self.voice_caps = Value::Null;
+        self.observed_hold = false;
         self.pending_text = None;
         self.pending_action = None;
         self.runtime_origin = None;
@@ -861,11 +891,148 @@ impl Worker {
         }
     }
 
+    fn recipients_ready(&mut self) -> bool {
+        if !self.gate.pending(&self.recipients).is_empty() {
+            self.emit(SessionEvent::ConsentNeeded {
+                recipients: self.recipients.clone(),
+            });
+            return false;
+        }
+        true
+    }
+    fn start_recording(&mut self, data: Value) -> Result<(), &'static str> {
+        if self.live
+            || self.ptt
+            || self.voice_turn.is_some()
+            || self.pending_action.is_some()
+            || self.pending_text.is_some()
+        {
+            return Err("recording_busy");
+        }
+        self.ensure_client().map_err(|_| "connection_lost")?;
+        if !self.recipients_ready() {
+            return Err("consent_required");
+        }
+        let bound = data.is_object();
+        if (self.active || self.structured() && self.voice_caps["bound_ptt_v1"] == true) && !bound {
+            return Err("voice_unavailable");
+        }
+        if bound {
+            let task = self.external_task.as_ref().filter(|_| self.active);
+            let same = if let Some((id, revision)) = task {
+                data["task_id"] == id.as_str() && data["revision"].as_u64() == Some(*revision)
+            } else {
+                data["task_id"].is_null() && data["revision"].is_null() && data["intent"] == "enqueue"
+            };
+            if !same
+                || self.runtime_origin.is_none()
+                || self.voice_caps["bound_ptt_v1"] != true
+                || self.voice_caps["write_hold_v1"] != true
+                || data["session_generation"].as_u64() != Some(self.collab_epoch)
+            {
+                return Err("binding_changed");
+            }
+            self.clear_confirms();
+            self.run
+                .as_mut()
+                .ok_or("connection_lost")?
+                .client
+                .start_bound_audio(data.clone())
+                .map_err(|_| "binding_failed")?;
+            self.voice_turn = Some(data);
+        }
+        self.stop_speaking();
+        self.ptt = true;
+        self.has_audio = false;
+        self.hold_ack = !bound;
+        self.pending_pcm.clear();
+        self.finish_pending = false;
+        Ok(())
+    }
+    /// Keep PCM local until the current turn owns the write hold. The buffer
+    /// is capped at two seconds; cancellation discards it without an end.
+    fn flush_recording(&mut self) -> Result<(), &'static str> {
+        if !self.hold_ack {
+            return Ok(());
+        }
+        let Some(run) = self.run.as_mut() else {
+            return Err("connection_lost");
+        };
+        for _ in 0..4 {
+            let Some(frame) = self.pending_pcm.pop_front() else {
+                break;
+            };
+            run.client.send_audio(&frame).map_err(|_| "audio_send_failed")?;
+        }
+        if self.finish_pending && self.pending_pcm.is_empty() {
+            self.finish_pending = false;
+            if let Some(turn) = &self.voice_turn {
+                run.client
+                    .finish_bound_audio(crate::collaboration::field(turn, "utterance_id"), false)
+            } else {
+                run.client.send_audio_end(cursor_pos())
+            }
+            .map_err(|_| "audio_end_failed")?;
+        }
+        Ok(())
+    }
+    fn cancel_recording(&mut self) {
+        self.pending_pcm.clear();
+        self.finish_pending = false;
+        self.hold_ack = false;
+
+        let turn = self.voice_turn.take();
+        if !self.ptt && turn.is_none() {
+            return;
+        }
+        self.ptt = false;
+        if let Some(run) = self.run.as_mut() {
+            if let Some(t) = turn {
+                let _ = run
+                    .client
+                    .finish_bound_audio(crate::collaboration::field(&t, "utterance_id"), true);
+            } else {
+                let _ = run.client.cancel_audio();
+            }
+        }
+        self.emit(SessionEvent::Ptt {
+            recording: false,
+            error: None,
+        });
+    }
+    fn voice_error(&mut self, reason: &str) {
+        self.cancel_recording();
+        self.emit(SessionEvent::Ptt {
+            recording: false,
+            error: Some(reason.to_owned()),
+        });
+    }
+
     fn on_command(&mut self, cmd: UiCommand) {
         match cmd {
             UiCommand::Bound(v) => self.bound_action(v),
             UiCommand::CollabStatus(origin, generation, data) => {
                 if self.runtime_origin.as_deref() == Some(&origin) && self.runtime_generation == generation {
+                    self.voice_caps = data["capabilities"].clone();
+                    if self.voice_turn.is_some()
+                        && (self.voice_caps["bound_ptt_v1"] != true || self.voice_caps["write_hold_v1"] != true)
+                    {
+                        self.voice_error("connection_lost");
+                    }
+                    if let Some(reasons) = data["pause_reasons"].as_array() {
+                        if !reasons.is_empty() {
+                            self.observed_hold = true;
+                        } else if self.observed_hold
+                            && data["writer_in_flight"] == false
+                            && data["dispatch_blocked"] == false
+                            && self.voice_turn.is_none()
+                        {
+                            self.observed_hold = false;
+                            if let Some(run) = self.run.as_mut() {
+                                run.client.release_fence();
+                            }
+                        }
+                    }
                     self.emit(SessionEvent::CollabStatus(self.collab_epoch, data));
                 }
             }
@@ -874,18 +1041,7 @@ impl Worker {
                     self.emit(SessionEvent::CollabResult(epoch, row))
                 }
             }
-            UiCommand::CancelRecording => {
-                if self.ptt {
-                    self.ptt = false;
-                    if let Some(run) = self.run.as_mut() {
-                        let _ = run.client.cancel_audio();
-                    }
-                    self.emit(SessionEvent::Ptt {
-                        recording: false,
-                        error: None,
-                    });
-                }
-            }
+            UiCommand::CancelRecording => self.cancel_recording(),
             UiCommand::Shutdown => {}
             UiCommand::Configure(cfg) => {
                 if self.cfg.as_ref() != Some(&cfg) {
@@ -924,6 +1080,7 @@ impl Worker {
                 }
             }
             UiCommand::Submit(text) => {
+                self.muted_reply = false;
                 if self.pending_text.is_some() || self.pending_action.is_some() {
                     self.status("waiting", "Another request awaits consent");
                     return;
@@ -1006,25 +1163,57 @@ impl Worker {
             UiCommand::Stop => self.stop_all(true),
             UiCommand::Live { on, provider, speak } => {
                 if on {
+                    let bound = self.structured();
+                    let available = self.voice_caps["bound_live_available"] == true && self.collab_epoch > 0;
+                    if self.live {
+                        return;
+                    }
+                    if self.ptt || self.voice_turn.is_some() || (if bound { !available } else { self.active }) {
+                        self.emit(SessionEvent::Live {
+                            on: false,
+                            provider: None,
+                            error: Some("live_unavailable".into()),
+                        });
+                        return;
+                    }
+                    self.muted_reply = false;
                     if let Err(e) = self.ensure_client() {
+                        self.emit(SessionEvent::Live {
+                            on: false, provider: None, error: Some("connection_lost".into()),
+                        });
                         self.emit(SessionEvent::Error {
                             code: "brain".into(),
                             message: e,
                         });
                         return;
                     }
+                    if !self.recipients_ready() {
+                        self.emit(SessionEvent::Live {
+                            on: false,
+                            provider: None,
+                            error: Some("consent_required".into()),
+                        });
+                        return;
+                    }
                     if let Some(run) = self.run.as_mut() {
-                        match run.client.send_live_start(provider.as_deref(), speak) {
+                        let provider = if bound {
+                            Some(format!("aivela-local:{}", self.collab_epoch))
+                        } else {
+                            provider
+                        };
+                        match run.client.send_live_start(provider.as_deref(), speak && !bound) {
                             Ok(()) => {
                                 self.live = true;
                                 self.last_frame = Instant::now() - FRAME_INTERVAL;
-                                (self.emit)(SessionEvent::Live {
-                                    on: true,
-                                    provider,
-                                    error: None,
-                                });
+                                self.live_pending = bound.then(Instant::now);
+                                if !bound {
+                                    (self.emit)(SessionEvent::Live { on: true, provider, error: None });
+                                }
                             }
                             Err(e) => {
+                                (self.emit)(SessionEvent::Live {
+                                    on: false, provider: None, error: Some("connection_lost".into()),
+                                });
                                 (self.emit)(SessionEvent::Error {
                                     code: "live".into(),
                                     message: e,
@@ -1036,46 +1225,48 @@ impl Worker {
                     self.live_off();
                 }
             }
-            UiCommand::PttStart => {
+            UiCommand::PttStart(epoch, data) => {
+                self.recording_epoch = epoch;
+                if let Err(e) = self.start_recording(data) {
+                    self.voice_error(e);
+                }
+            }
+            UiCommand::AudioChunk(epoch, bytes) => {
+                if !(self.live && self.live_pending.is_none() && epoch == u64::MAX
+                    || self.ptt && epoch == self.recording_epoch) {
+                    return;
+                }
                 if self.live {
-                    self.live_off();
+                    if let Some(run) = self.run.as_mut()
+                        && run.client.send_audio(&bytes).is_err()
+                    {
+                        self.live_off();
+                    }
+                    return;
                 }
-                if let Err(e) = self.ensure_client() {
+                if self.pending_pcm.len() >= 100 {
+                    self.voice_error("hold_timeout");
+                    return;
+                }
+                self.pending_pcm.push_back(bytes);
+                if self.ptt && !self.has_audio {
+                    self.has_audio = true;
                     self.emit(SessionEvent::Ptt {
-                        recording: false,
-                        error: Some(e),
+                        recording: true,
+                        error: None,
                     });
-                    return;
-                }
-                self.ptt = true;
-                self.emit(SessionEvent::Ptt {
-                    recording: true,
-                    error: None,
-                });
-            }
-            UiCommand::AudioChunk(bytes) => {
-                if !self.ptt && !self.live {
-                    return;
-                }
-                let mut err = None;
-                if let Some(run) = self.run.as_mut()
-                    && let Err(e) = run.client.send_audio(&bytes)
-                {
-                    err = Some(e);
-                }
-                if let Some(e) = err {
-                    self.emit(SessionEvent::Log(format!("audio: {e}")));
                 }
             }
-            UiCommand::AudioEnd => {
-                if !self.ptt {
+            UiCommand::AudioEnd(epoch) => {
+                if !self.ptt || epoch != self.recording_epoch {
+                    return;
+                }
+                if !self.has_audio {
+                    self.voice_error("no_audio");
                     return;
                 }
                 self.ptt = false;
-                if let Some(run) = self.run.as_mut() {
-                    let pointer = cursor_pos();
-                    let _ = run.client.send_audio_end(pointer);
-                }
+                self.finish_pending = true;
                 self.emit(SessionEvent::Ptt {
                     recording: false,
                     error: None,
@@ -1138,7 +1329,14 @@ impl Worker {
                         let was_live = self.external_task.is_none()
                             && !matches!(
                                 self.task_phase.as_str(),
-                                "done" | "completed" | "failed" | "cancelled" | "canceled" | "stopped" | "aborted" | "unknown"
+                                "done"
+                                    | "completed"
+                                    | "failed"
+                                    | "cancelled"
+                                    | "canceled"
+                                    | "stopped"
+                                    | "aborted"
+                                    | "unknown"
                             );
                         if let Some((id, revision)) = previous
                             && was_live
@@ -1159,8 +1357,16 @@ impl Worker {
             }
             UiCommand::PublishAnnotation { annotation_id, update } => self.publish_annotation(annotation_id, update),
             UiCommand::PublishPresentation(value) => self.publish_presentation(value),
-            UiCommand::PublishEvents { events, seq, resync_count } => {
-                self.emit(SessionEvent::Events { events, seq, resync_count });
+            UiCommand::PublishEvents {
+                events,
+                seq,
+                resync_count,
+            } => {
+                self.emit(SessionEvent::Events {
+                    events,
+                    seq,
+                    resync_count,
+                });
             }
             UiCommand::PublishCapabilities(origin, generation, c) => {
                 if self.runtime_origin.as_deref() == Some(&origin) && self.runtime_generation == generation {
@@ -1336,6 +1542,7 @@ impl Worker {
     }
 
     fn live_off(&mut self) {
+        self.live_pending = None;
         if self.live {
             if let Some(run) = self.run.as_mut() {
                 let _ = run.client.send_live_stop();
@@ -1371,6 +1578,17 @@ impl Worker {
     }
 
     fn tick(&mut self) {
+        if self.live && self.live_pending.is_some_and(|t| t.elapsed() >= Duration::from_secs(5)) {
+            self.live_off();
+        }
+        let external = self
+            .external_task
+            .clone()
+            .filter(|_| self.active && self.voice_caps["write_hold_v1"] == true);
+        if let Some(run) = self.run.as_mut() {
+            run.client
+                .watch_external_input(external.map(|(id, r)| (id, r, self.collab_epoch)));
+        }
         let mut events: Vec<BrainEvent> = Vec::new();
         let mut drop_run = false;
         let structured = self.structured();
@@ -1392,6 +1610,12 @@ impl Worker {
                     (self.emit)(SessionEvent::Stopped { by_user: true });
                 }
                 Ok(Decision::Interrupt) => {
+                    if run.client.input_taken_over() {
+                        (self.emit)(SessionEvent::Voice(
+                            self.collab_epoch,
+                            serde_json::json!({"takeover":true}),
+                        ));
+                    }
                     (self.emit)(SessionEvent::Log("user input took over".into()));
                 }
                 Ok(Decision::Ignore) => {}
@@ -1490,15 +1714,31 @@ impl Worker {
             self.active = false;
             self.status("waiting", "Session closed");
         }
+        if self.run.as_mut().is_some_and(|r| r.client.take_recording_escape()) {
+            self.voice_error("cancelled");
+        }
+        if self.run.as_ref().is_some_and(|r| r.client.input_taken_over()) {
+            if !self.confirms.is_empty() {
+                self.clear_confirms();
+            }
+            if self.voice_turn.is_some() {
+                self.voice_error("user_takeover");
+            }
+        }
         for ev in events {
             self.on_brain_event(ev);
+        }
+        if (self.finish_pending || !self.pending_pcm.is_empty())
+            && let Err(e) = self.flush_recording()
+        {
+            self.voice_error(e);
         }
         // Agent voice from the brain, after the events: an interrupted reply
         // above has already silenced the speaker, and the client dropped the
         // chunks that were still in flight for it.
         if let Some(run) = self.run.as_mut() {
             let chunks = run.client.take_voice_out();
-            if !chunks.is_empty() && !self.player_failed {
+            if !chunks.is_empty() && !self.player_failed && !self.muted_reply && !self.ptt {
                 if self.player.is_none() {
                     match Player::new() {
                         Ok(p) => {
@@ -1580,8 +1820,14 @@ impl Worker {
             BrainEvent::Commands(c) => {
                 let mut cmds = Vec::new();
                 for cmd in &c.cmds {
-                    self.cmd_lines.insert(cmd.cmd_id.clone(), cmd.line.clone());
-                    cmds.push((cmd.cmd_id.clone(), cmd.line.clone()));
+                    self.cmd_lines.insert(
+                        cmd.cmd_id.clone(),
+                        freefall_client_core::typed::without_typed_text(&cmd.line),
+                    );
+                    cmds.push((
+                        cmd.cmd_id.clone(),
+                        freefall_client_core::typed::without_typed_text(&cmd.line),
+                    ));
                     if let Some(mut d) = draw_from_line(&cmd.line) {
                         if let Some(m) = self.run.as_ref().and_then(|r| r.client.latest_mapping()) {
                             d["mapping"] = serde_json::json!({"region": m.0, "frame": m.1});
@@ -1632,6 +1878,16 @@ impl Worker {
                 });
             }
             BrainEvent::LiveState(s) => {
+                if s.on && self.structured() {
+                    if !self.live || self.live_pending.is_none() {
+                        return;
+                    }
+                    if s.provider.as_deref() != Some("aivela-local") {
+                        self.live_off();
+                        return;
+                    }
+                }
+                self.live_pending = None;
                 if !s.on {
                     self.live = false;
                     if let Some(p) = &self.player {
@@ -1643,6 +1899,42 @@ impl Worker {
                     provider: s.provider,
                     error: s.error,
                 });
+            }
+            BrainEvent::TurnHold(v) => {
+                if let Some(t) = &self.voice_turn
+                    && t["utterance_id"] == v["utterance_id"]
+                    && !self.hold_ack
+                {
+                    if t["task_id"] != v["task_id"] || t["revision"] != v["revision"] || v["dispatch_blocked"] != true {
+                        self.voice_error("hold_not_confirmed");
+                        return;
+                    }
+                    self.hold_ack = true;
+                    self.observed_hold = true;
+                    self.emit(SessionEvent::Voice(self.collab_epoch, v));
+                }
+            }
+            BrainEvent::TurnTranscript(v) => {
+                if let Some(t) = &self.voice_turn
+                    && t["utterance_id"] == v["utterance_id"]
+                {
+                    if matches!(v["kind"].as_str(), Some("final" | "error")) {
+                        if self.ptt || self.finish_pending || !self.hold_ack {
+                            self.voice_error(if v["kind"] == "error" {
+                                "turn_rejected"
+                            } else {
+                                "early_final"
+                            });
+                            return;
+                        }
+                        if let Some(run) = self.run.as_mut() {
+                            run.client
+                                .complete_bound_audio(crate::collaboration::field(t, "utterance_id"));
+                        }
+                        self.voice_turn = None;
+                    }
+                    self.emit(SessionEvent::Voice(self.collab_epoch, v));
+                }
             }
             BrainEvent::LiveTranscript(t) => {
                 let role = match t.role {
@@ -1686,8 +1978,7 @@ impl Worker {
                 let owner = self.cfg.as_ref().is_some_and(|c| c.owner_token.is_some());
                 let session_ok = self.session_id.as_deref() == Some(r.control.origin.as_str());
                 let host_ok = matches!(r.control.host.as_str(), "127.0.0.1" | "localhost");
-                let token_ok = r.control.token.len() >= 32
-                    && r.control.token.chars().all(|c| c.is_ascii_graphic());
+                let token_ok = r.control.token.len() >= 32 && r.control.token.chars().all(|c| c.is_ascii_graphic());
                 let generation_ok = r.generation > self.runtime_generation;
                 if owner
                     && session_ok
@@ -1735,8 +2026,26 @@ impl Worker {
                 }
             }
             BrainEvent::RuntimeStopped(s) => {
-                if s.generation >= self.runtime_generation {
+                if s.generation >= self.runtime_generation && self.cfg.as_ref().is_some_and(|c| c.owner_token.is_some())
+                {
+                    // A late ready from this generation must not resurrect
+                    // an already revoked endpoint. Do not relay arbitrary
+                    // server error strings (they can contain sensitive data).
+                    self.runtime_generation = s.generation;
                     self.runtime_stopped(Some(s.generation));
+                    if s.reason.starts_with("MissingKey:") {
+                        self.status("error", "Missing API key. Save the provider key in Models and retry.");
+                    } else if s.reason.contains("did not become healthy") {
+                        self.status(
+                            "error",
+                            "OpenCode did not respond. Check local loopback access for opencode.exe.",
+                        );
+                    } else if s.reason.contains("no verified OpenCode configuration") {
+                        self.status(
+                            "error",
+                            "OpenCode requires DeepSeek. Select the native engine for this provider.",
+                        );
+                    }
                 }
             }
             BrainEvent::SessionCreated(_) | BrainEvent::AxQuery(_) | BrainEvent::Other(_) => {}
@@ -1789,11 +2098,8 @@ impl Worker {
             let rect = annotation_rect(&update);
             let fw = frame[0] as f64;
             let fh = frame[1] as f64;
-            let valid = region.iter().all(|v| v.is_finite())
-                && region[2] > 0.0
-                && region[3] > 0.0
-                && fw > 0.0
-                && fh > 0.0;
+            let valid =
+                region.iter().all(|v| v.is_finite()) && region[2] > 0.0 && region[3] > 0.0 && fw > 0.0 && fh > 0.0;
             if valid
                 && let Some([rx, ry, rw, rh]) = rect
                 && rw > 0.0
@@ -1837,6 +2143,13 @@ impl Worker {
     /// bounded id/label/ttl/kind/style; never HTML and never a confirmation.
     fn publish_presentation(&mut self, value: Value) {
         let op = value.get("op").and_then(Value::as_str).unwrap_or("upsert");
+        // A watch response can arrive after physical input has already
+        // revoked the local fence. Always allow removal, never repaint.
+        if !matches!(op, "clear" | "remove")
+            && self.run.as_ref().is_some_and(|r| r.client.input_taken_over())
+        {
+            return;
+        }
         match op {
             "clear" => {
                 let generation = value.get("generation").and_then(Value::as_u64).unwrap_or(0);
@@ -1865,8 +2178,7 @@ impl Worker {
                     return;
                 };
                 let num = |k: &str| rect.get(k).and_then(Value::as_i64);
-                let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("w"), num("h"))
-                else {
+                let (Some(x), Some(y), Some(w), Some(h)) = (num("x"), num("y"), num("w"), num("h")) else {
                     return;
                 };
                 if w <= 0
@@ -1978,6 +2290,7 @@ impl Worker {
     }
 
     fn shutdown(&mut self) {
+        self.cancel_recording();
         self.live = false;
         self.ptt = false;
         if let Some(p) = &self.player {
@@ -2114,7 +2427,6 @@ fn notes_of(notes: Option<&Value>) -> Vec<String> {
     }
 }
 
-
 /// Launch an app, folder or URL for the brain's `open "Name"` line. Drive
 /// mode and a matching Background target reach here only after the session's
 /// own mode/scope gate. ShellExecuteW returns a value above 32 on success.
@@ -2158,7 +2470,7 @@ fn open_with_shell(target: &str) -> Result<(), String> {
     }
 }
 
-fn cursor_pos() -> Option<(f64, f64)> {
+pub(crate) fn cursor_pos() -> Option<(f64, f64)> {
     let mut p = windows::Win32::Foundation::POINT::default();
     // SAFETY: valid out pointer; read-only query of the pointer position.
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p).ok()? };
@@ -2299,6 +2611,41 @@ mod tests {
     }
 
     #[test]
+    fn old_hold_or_wrong_revision_never_releases_buffered_audio() {
+        let (mut w, _, _) = owner_worker();
+        w.voice_turn = Some(serde_json::json!({"utterance_id":"u.1","task_id":"A","revision":2}));
+        w.ptt = true;
+        w.recording_epoch = 7;
+        w.on_command(UiCommand::AudioChunk(6, vec![3, 4]));
+        w.on_command(UiCommand::AudioChunk(7, vec![1, 2]));
+        assert_eq!(w.pending_pcm.len(), 1);
+        assert!(w.flush_recording().is_ok()); // no client, no send before the ACK
+        w.on_brain_event(BrainEvent::TurnHold(
+            serde_json::json!({"utterance_id":"old","task_id":"A","revision":2,"dispatch_blocked":true}),
+        ));
+        assert!(!w.hold_ack);
+        w.on_brain_event(BrainEvent::TurnHold(
+            serde_json::json!({"utterance_id":"u.1","task_id":"A","revision":3,"dispatch_blocked":true}),
+        ));
+        assert!(w.pending_pcm.is_empty() && !w.hold_ack && w.voice_turn.is_none());
+    }
+    #[test]
+    fn a_bound_cancel_after_release_discards_audio_before_the_hold() {
+        let (mut w, _, _) = owner_worker();
+        w.voice_turn = Some(serde_json::json!({"utterance_id":"u.2","task_id":"A","revision":3}));
+        w.ptt = true;
+        w.recording_epoch = 7;
+        w.on_command(UiCommand::AudioChunk(7, vec![1, 2]));
+        w.on_command(UiCommand::AudioEnd(7));
+        assert!(w.finish_pending);
+        w.on_command(UiCommand::CancelRecording);
+        w.on_brain_event(BrainEvent::TurnHold(
+            serde_json::json!({"utterance_id":"u.2","task_id":"A","revision":3,"dispatch_blocked":true}),
+        ));
+        assert!(w.pending_pcm.is_empty() && !w.finish_pending && !w.hold_ack);
+    }
+
+    #[test]
     fn stop_speaking_silences_voice_without_stopping_the_task() {
         let (emit, rx) = emit_into();
         let (voice_tx, voice_rx) = channel();
@@ -2396,6 +2743,31 @@ mod tests {
     }
 
     #[test]
+    fn configure_is_not_proof_and_stopped_generations_stay_revoked() {
+        let (mut w, bridge, ui) = owner_worker();
+        w.status("waiting", "Ready");
+        assert!(matches!(
+            ui.recv().unwrap(),
+            SessionEvent::Status { verified: false, .. }
+        ));
+        w.on_brain_event(BrainEvent::RuntimeStopped(
+            freefall_client_core::protocol::RuntimeStopped {
+                generation: 2,
+                reason: "MissingKey: private details".into(),
+            },
+        ));
+        assert!(
+            ui.try_iter()
+                .any(|e| matches!(e, SessionEvent::Status { phase, detail, .. }
+            if phase == "error" && detail.contains("Missing API key") && !detail.contains("private")))
+        );
+        w.on_brain_event(ready(2, "127.0.0.1", 32, "s_1"));
+        assert!(!bridge.try_iter().any(|e| matches!(e, BridgeUpdate::Ready(_))));
+        w.on_brain_event(ready(3, "127.0.0.1", 32, "s_1"));
+        assert!(bridge.try_iter().any(|e| matches!(e, BridgeUpdate::Ready(_))));
+    }
+
+    #[test]
     fn runtime_ready_needs_owner_session_loopback_token_and_generation() {
         let (mut w, rt_rx, _rx) = owner_worker();
         // Wrong origin, non-loopback host, short token: all ignored.
@@ -2407,7 +2779,10 @@ mod tests {
         w.on_brain_event(ready(1, "127.0.0.1", 32, "s_1"));
         match rt_rx.try_recv().unwrap() {
             BridgeUpdate::Ready(ep) => {
-                assert_eq!((ep.host.as_str(), ep.port, ep.origin.as_str(), ep.generation), ("127.0.0.1", 5000, "s_1", 1));
+                assert_eq!(
+                    (ep.host.as_str(), ep.port, ep.origin.as_str(), ep.generation),
+                    ("127.0.0.1", 5000, "s_1", 1)
+                );
                 assert_eq!(ep.token.len(), 32);
                 assert!(!format!("{ep:?}").contains("aaaaaaaa"));
             }
@@ -2444,15 +2819,30 @@ mod tests {
                 reason: "session closed".into(),
             },
         ));
-        assert!(matches!(rt_rx.try_recv().unwrap(), BridgeUpdate::Stopped { generation: Some(1) }));
+        assert!(matches!(
+            rt_rx.try_recv().unwrap(),
+            BridgeUpdate::Stopped { generation: Some(1) }
+        ));
         let mut state = None;
         let mut cleared_caps = false;
         while let Ok(ev) = rx.try_recv() {
             match ev {
-                SessionEvent::Capabilities { pause, resume, revise, cancel, target_tracking } => {
+                SessionEvent::Capabilities {
+                    pause,
+                    resume,
+                    revise,
+                    cancel,
+                    target_tracking,
+                } => {
                     cleared_caps = !(pause || resume || revise || cancel || target_tracking);
                 }
-                SessionEvent::TaskState { id, revision, phase, source, .. } => {
+                SessionEvent::TaskState {
+                    id,
+                    revision,
+                    phase,
+                    source,
+                    ..
+                } => {
                     state = Some((id, revision, phase, source));
                 }
                 _ => {}
@@ -2544,7 +2934,15 @@ mod tests {
                 SessionEvent::Status { phase, detail, .. } => {
                     saw_busy = phase == "busy" && detail == "Working…";
                 }
-                SessionEvent::TaskState { id, revision, phase, source, verified_count, total, .. } => {
+                SessionEvent::TaskState {
+                    id,
+                    revision,
+                    phase,
+                    source,
+                    verified_count,
+                    total,
+                    ..
+                } => {
                     state = Some((id, revision, phase, source, verified_count, total));
                 }
                 _ => {}
@@ -2552,7 +2950,10 @@ mod tests {
         }
         assert!(saw_busy, "a running external task marks capture/status busy");
         let (id, revision, phase, source, verified_count, total) = state.expect("TaskState published");
-        assert_eq!((id.as_str(), revision, phase.as_str(), source.as_str()), ("t1", 4, "running", "aivela"));
+        assert_eq!(
+            (id.as_str(), revision, phase.as_str(), source.as_str()),
+            ("t1", 4, "running", "aivela")
+        );
         assert_eq!((verified_count, total), (Some(1), Some(3)));
     }
 

@@ -1,3 +1,4 @@
+import { voiceStatus } from "@/bridge/voice"
 import { AlertTriangle, AudioLines, Mic, Monitor, Volume2 } from "lucide-react"
 import { sendCommand } from "@/bridge/ipc"
 import { audioStatusKey } from "@/bridge/adapter"
@@ -10,8 +11,9 @@ export function VoiceCapsule() {
   const t = useT()
   const audio = usePresentationStore((s) => s.state.audio)
   const screenActive = usePresentationStore((s) => s.state.screenActive)
-  const statusKey = audioStatusKey(audio)
-  const error = audio.phase === "error"
+  const voice = usePresentationStore(s=>s.raw?.voice)
+  const statusKey = voiceStatus(voice) || audioStatusKey(audio)
+  const error = audio.phase === "error" || voice?.phase === "error"
   const speaking = audio.playbackActive && !audio.captureActive
   const status =
     audio.captureActive && audio.liveOn && !audio.pttActive

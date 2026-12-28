@@ -1,6 +1,6 @@
-# Aivela V3.3 — Aivie UI (`ui-next`)
+# Aivela V3.4 — Aivie UI (`ui-next`)
 
-The V3.3 presentation layer uses a static React + TypeScript build that replaces
+The V3.4 presentation layer uses a static React + TypeScript build that replaces
 the layered legacy CSS themes with one unified **Aivie Glass** design system.
 The Rust host (`clients/windows-app/src/`) remains the source of truth for
 state, windows, focus, DPI and IPC.
@@ -39,6 +39,40 @@ D:\aivela\.venv\Scripts\python.exe ..\..\..\scripts\acceptance\v3_1_ui_preview_s
 
 `npm run dev` serves the multi-page entries for local iteration (`preview.html`
 for the preview). `dist/preview.html` also opens directly via `file://`.
+
+## V3.4 voice, takeover and practice
+
+The native host owns recording, authorization and task bindings. The frontend
+requires `bound_ptt_v1`, `write_hold_v1`, `command_receipts_v1` and a live
+session generation before offering active-task PTT. Quick and Tasks send
+`voice_context` with the surface and a draft flag. The draft text remains in
+its editor. Pressing the microphone or holding Space sends `ptt_start` with
+the intended action. Only release sends `ptt_stop`. Loss of pointer capture,
+focus, ownership or an Escape press cancels an outstanding local hold.
+
+The three windows display host-reported `voice.phase`, `voice.hold` and
+pause reasons. A pending hold never implies that the next write is blocked.
+A partial transcript cannot issue a command. Only the command bar edits a
+host-provided draft via explicit append, replace or discard actions. It
+dismisses the given utterance ID without submitting merged text. A mismatched
+task, revision or intent prevents merging.
+
+Voice settings list host devices and support a five-second local level test
+through `voice_test`. The test can be cancelled and never submits a request.
+A short locally generated test tone checks playback. Device availability
+and capture levels are reported independently. The UI does not request its
+own WebView media stream. Stop speaking is separate from stopping the task.
+
+Onboarding and Home share an in-memory monthly report. Selecting the range,
+changing the filter, editing C7 and manually resuming recomputes C18. No
+credentials, real microphone, filesystem or production history are used.
+The sample transcript is predefined. Closing or resetting the practice
+clears its data.
+
+Current limitations include missing per-app exclusion policies, optional
+document and selection labels and structured save status. The UI only shows
+these when supported. Continuous voice steering requires `live_steer_v1`.
+An offline test cannot validate physical devices or native focus handling.
 
 ## V3.3 command routing and recovery
 
@@ -79,7 +113,13 @@ $out = Join-Path $env:TEMP ("aivela-v33-" + [guid]::NewGuid().ToString("N"))
 $env:AIVELA_UI_SMOKE_DIR = $out
 python scripts/acceptance/v3_1_ui_preview_smoke.py
 python scripts/acceptance/v3_3_command_routing.py --out (Join-Path $out "routing")
+python clients/windows-app/ui-next/scripts/v34_voice_smoke.py --out (Join-Path $out "voice")
+python clients/windows-app/ui-next/scripts/v34_latency.py --out (Join-Path $out "latency")
 ```
+
+The latency test measures synthetic DOM events and a simulated recording
+snapshot to the first animation frame showing feedback. It excludes native
+input, physical capture and runtime dispatch.
 
 For native testing, copy the built release executable into an isolated test
 directory and set `AIVELA_APP` to the copy. Run
@@ -91,7 +131,7 @@ reachable WebView2 loopback debugging endpoint for its separate DOM checks.
 
 ## Host integration
 
-- Default engine is V3.3 (`AIVELA_UI_ENGINE` unset or `next`).
+- Default engine is V3.4 (`AIVELA_UI_ENGINE` unset or `next`).
 - Legacy V3.0 HTML/CSS/JS remains embedded as a fallback:
   `AIVELA_UI_ENGINE=legacy`. Legacy smokes set this explicitly.
 - Compatibility bridge: `window.__ff.state(json)` (Control Center) and
@@ -113,7 +153,7 @@ reachable WebView2 loopback debugging endpoint for its separate DOM checks.
 ## Boundaries / honest limitations
 
 - The host snapshot does not expose an utterance id, RMS event stream beyond
-  `mic_level` or audio-device selection; the adapter uses
+  `mic_level` or audio-device selection on older versions; the adapter uses
   only the fields the host sends and shows a static indicator when no level is
   available or `mic_level` is 0.
 - Local streaming push-to-talk (`stt=sherpa`) is wired through the real brain

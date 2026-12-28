@@ -225,7 +225,8 @@ def main() -> int:
         if src.is_file():
             copy_file(src, stage / extra)
     install_src = ROOT / "packaging" / "release" / "install"
-    for name in ("Install.cmd", "Install-Aivela.ps1", "Uninstall.cmd", "Uninstall-Aivela.ps1"):
+    for name in ("Install.cmd", "Install-Aivela.ps1", "Uninstall.cmd", "Uninstall-Aivela.ps1",
+                 "Check-Loopback.cmd", "check_loopback.py", "Loopback-Aivela.ps1"):
         if (install_src / name).is_file():
             copy_file(install_src / name, stage / name)
     (stage / "README.txt").write_text(
@@ -242,6 +243,7 @@ def main() -> int:
         "  Aivela.exe               desktop app\n"
         "  brain\\python\\           local Python brain runtime and packages\n"
         "  resources\\opencode.exe  bundled agent engine (detected automatically)\n"
+        "  Check-Loopback.cmd      test both local listeners without changing firewall settings\n"
         "\n"
         "Requirements: Windows 10 / 11 x64 and Microsoft Edge WebView2 Runtime.\n"
         "This build is unsigned. Windows SmartScreen may warn on first launch.\n"

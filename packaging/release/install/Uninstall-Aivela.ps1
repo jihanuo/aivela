@@ -1,9 +1,14 @@
 param(
-  [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Aivela'),
+  [string]$InstallDir = $(if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.aivela-installed')) { $PSScriptRoot } else { Join-Path $env:LOCALAPPDATA 'Programs\Aivela' }),
   [switch]$Silent,
   [switch]$NoRegistry
 )
 $ErrorActionPreference = 'Stop'
+$InstallDir = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
+if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'Aivela.exe') -PathType Leaf) -or
+    -not (Test-Path -LiteralPath (Join-Path $InstallDir 'brain\python\python.exe') -PathType Leaf)) {
+  throw 'Not an Aivela installation'
+}
 
 if (-not $Silent) {
   Write-Host ""
@@ -23,30 +28,40 @@ if ($running) {
   exit 2
 }
 
-if (-not $NoRegistry) {
+$helper = Join-Path $InstallDir 'Loopback-Aivela.ps1'
+if (Test-Path -LiteralPath (Join-Path $InstallDir '.aivela-installed')) {
+  $hash = [Security.Cryptography.SHA256]::Create()
+  $folder = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\').ToLowerInvariant()
+  $id = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($folder))).Replace('-','').Substring(0,24)
+  if (Get-NetFirewallRule -PolicyStore PersistentStore -Group "Aivela-Loopback-$id" -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw 'Restore the missing loopback helper before uninstalling.' }
+    $proc = Start-Process -WindowStyle Hidden -Wait -PassThru -Verb RunAs -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$helper`" -Action Remove"
+    if ($proc.ExitCode) {throw 'Loopback removal failed; installation retained'}
+    if (Get-NetFirewallRule -PolicyStore PersistentStore -Group "Aivela-Loopback-$id" -ErrorAction SilentlyContinue) {
+      throw 'Loopback rules still present; installation retained'
+    }
+  }
+}
+$registered = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Aivela' -ErrorAction SilentlyContinue
+if (-not $NoRegistry -and $registered.InstallLocation -eq $InstallDir) {
   Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Aivela' -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 $ws = New-Object -ComObject WScript.Shell
 $startDir = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $startLnk = Join-Path $startDir 'Aivela.lnk'
-if (Test-Path $startLnk) { Remove-Item -Path $startLnk -Force -ErrorAction SilentlyContinue }
+if ((Test-Path $startLnk) -and $ws.CreateShortcut($startLnk).TargetPath -eq (Join-Path $InstallDir 'Aivela.exe')) { Remove-Item -LiteralPath $startLnk -Force }
 $desktop = [Environment]::GetFolderPath('Desktop')
 if ($desktop) {
   $deskLnk = Join-Path $desktop 'Aivela.lnk'
-  if (Test-Path $deskLnk) { Remove-Item -Path $deskLnk -Force -ErrorAction SilentlyContinue }
+  if ((Test-Path $deskLnk) -and $ws.CreateShortcut($deskLnk).TargetPath -eq (Join-Path $InstallDir 'Aivela.exe')) { Remove-Item -LiteralPath $deskLnk -Force }
 }
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dstFull = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 $curFull = [IO.Path]::GetFullPath($scriptDir).TrimEnd('\')
 
-if ($curFull -ieq $dstFull) {
-  $cmd = 'timeout /t 2 /nobreak >nul & rmdir /s /q "' + $dstFull + '"'
-  Start-Process -WindowStyle Hidden -FilePath 'cmd.exe' -ArgumentList '/c', $cmd
-  Write-Host "Aivela uninstalled. The install folder will be removed in a moment."
-} else {
-  Remove-Item -Path $dstFull -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Host "Aivela uninstalled from $dstFull"
-}
+if ($curFull -ieq $dstFull) { Set-Location -LiteralPath $env:TEMP }
+Remove-Item -LiteralPath $dstFull -Recurse -Force
+Write-Host "Aivela uninstalled from $dstFull"
 exit 0

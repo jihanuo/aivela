@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import hashlib
 import os
 import queue
 import threading
@@ -196,6 +197,18 @@ class _OfficeAdapterBase:
         self._attached_at: float | None = None
         self._revision = 0
         self._identity: str = ""
+        self._document = None
+        self._observed: dict[tuple[str, str], bytes] = {}
+
+    def _track_document(self, doc: Any, ident: str) -> str:
+        # Dispatch wrappers may be recreated for the same COM object.
+        # Hold the dispatch identity only on the apartment thread.
+        handle = getattr(doc, "_oleobj_", doc)
+        if self._document is not None and (ident != self._identity or handle != self._document):
+            self._revision += 1
+            self._observed.clear()
+        self._identity, self._document = ident, handle
+        return ident
 
     def _get_worker(self) -> ComStaWorker:
         if self._worker is None:
@@ -248,6 +261,9 @@ class _OfficeAdapterBase:
                 self._get_worker().call(quit_app, timeout=5.0)
             except Exception:  # noqa: BLE001
                 pass
+        if self._worker is not None and self._document is not None:
+            self._worker.call(lambda: setattr(self, "_document", None))
+        self._observed.clear()
         self._app = None
         if self._owns_worker and self._worker is not None:
             self._worker.close()
@@ -270,10 +286,31 @@ class ExcelComAdapter(_OfficeAdapterBase):
 
     def _sync_identity(self, wb: Any) -> str:
         ident = str(getattr(wb, "FullName", "") or getattr(wb, "Name", "") or "excel:active")
-        if ident != self._identity:
-            self._identity = ident
-            self._revision = 0
-        return ident
+        return self._track_document(wb, ident)
+
+    @staticmethod
+    def _digest(payload: dict) -> bytes:
+        return hashlib.sha256(repr((payload["values"], payload["formulas"])).encode("utf8")).digest()
+
+    def _remember(self, payload: dict) -> None:
+        key = (payload["sheet"], payload["address"])
+        if not all(key):
+            return
+        digest = self._digest(payload)
+        if key in self._observed and self._observed[key] != digest:
+            self._revision += 1
+        if key not in self._observed and len(self._observed) >= 16:
+            self._revision += 1
+            self._observed.clear()
+        self._observed[key] = digest
+
+    def _check_observed(self, wb: Any) -> None:
+        for (sheet, address), digest in self._observed.items():
+            ws = _item(wb.Worksheets, sheet)
+            if self._digest(self._range_payload(ws, ws.Range(address))) != digest:
+                self._revision += 1
+                self._observed.clear()
+                raise OfficeStale("observed Excel data changed; read the sheet again")
 
     def _range_payload(self, ws: Any, rng: Any) -> dict:
         values = _grid(getattr(rng, "Value", None))
@@ -301,6 +338,7 @@ class ExcelComAdapter(_OfficeAdapterBase):
             selection = None
             try:
                 selection = self._range_payload(app.ActiveSheet, app.ActiveWindow.RangeSelection)
+                self._remember(selection)
             except Exception:  # noqa: BLE001
                 pass
             return {
@@ -323,6 +361,7 @@ class ExcelComAdapter(_OfficeAdapterBase):
             ws = getattr(app, "ActiveSheet", None)
             rng = app.ActiveWindow.RangeSelection
             out = self._range_payload(ws, rng)
+            self._remember(out)
             out.update({"identity": ident, "revision": self._revision, "read_only": bool(getattr(wb, "ReadOnly", False))})
             return out
         return self.call(work)
@@ -333,6 +372,7 @@ class ExcelComAdapter(_OfficeAdapterBase):
             ident = self._sync_identity(wb)
             ws = _item(wb.Worksheets, str(sheet))
             out = self._range_payload(ws, ws.Range(str(address)))
+            self._remember(out)
             out.update({"identity": ident, "revision": self._revision, "read_only": bool(getattr(wb, "ReadOnly", False))})
             return out
         return self.call(work)
@@ -350,16 +390,19 @@ class ExcelComAdapter(_OfficeAdapterBase):
                 raise OfficeStale(f"Excel document revision is {self._revision}, not {expected_revision}")
             ws = _item(wb.Worksheets, str(sheet))
             rng = ws.Range(str(address))
+            self._check_observed(wb)
             if formulas:
                 rng.Formula = grid[0][0] if len(grid) == 1 and len(grid[0]) == 1 else grid
             else:
                 rng.Value = grid[0][0] if len(grid) == 1 and len(grid[0]) == 1 else grid
             self._revision += 1
+            self._observed.clear()
             try:
                 wb.Saved = False
             except Exception:  # noqa: BLE001
                 pass
             out = self._range_payload(ws, ws.Range(str(address)))
+            self._remember(out)
             out.update({"identity": ident, "revision": self._revision, "read_only": False, "written": True})
             return out
         return self.call(work)
@@ -372,6 +415,7 @@ class ExcelComAdapter(_OfficeAdapterBase):
                 raise OfficeReadOnly("the active Excel workbook is read-only")
             if expected_revision is not None and int(expected_revision) != self._revision:
                 raise OfficeStale(f"Excel document revision is {self._revision}, not {expected_revision}")
+            self._check_observed(wb)
             wb.Save()
             return {"identity": ident, "revision": self._revision, "saved": bool(getattr(wb, "Saved", True))}
         return self.call(work)
@@ -387,6 +431,7 @@ class ExcelComAdapter(_OfficeAdapterBase):
                 raise OfficeReadOnly("the active Excel workbook is read-only")
             if expected_revision is not None and int(expected_revision) != self._revision:
                 raise OfficeStale(f"Excel document revision is {self._revision}, not {expected_revision}")
+            self._check_observed(wb)
             wb.SaveAs(target)
             # SaveAs changes FullName but not the document identity: keep the
             # revision monotonic so a pre-save expected_revision cannot match a
@@ -426,10 +471,7 @@ class WordComAdapter(_OfficeAdapterBase):
 
     def _sync_identity(self, doc: Any) -> str:
         ident = str(getattr(doc, "FullName", "") or getattr(doc, "Name", "") or "word:active")
-        if ident != self._identity:
-            self._identity = ident
-            self._revision = 0
-        return ident
+        return self._track_document(doc, ident)
 
     @staticmethod
     def _para(paragraphs: Any, index: int) -> Any:

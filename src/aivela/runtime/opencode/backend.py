@@ -106,6 +106,7 @@ class TaskState:
     use_v1: bool = False
     _v1_prompt_text: str = field(default="", repr=False)
     _v1_seen: set = field(default_factory=set, repr=False)
+    _v1_turn: int = 0
 
     def snapshot(self) -> dict:
         last = self.events[-1].summary() if self.events else None
@@ -234,6 +235,9 @@ class OpenCodeBackend:
 
     # ------------------------------------------------------------ v1 route
     async def _v1_prompt(self, state: TaskState, text: str) -> None:
+        # Reserve before network I/O. A stale poll while prompt_async is
+        # pending must never finish the preceding instruction as this turn.
+        state._v1_turn += 1
         await self.client.prompt_async_v1(
             state.session_id,
             text,
@@ -325,9 +329,18 @@ class OpenCodeBackend:
                     await asyncio.sleep(0.25)
                     continue
                 assistants = []
+                users = 0
+                parent = None
                 for message in messages:
                     info = message.get("info") if isinstance(message.get("info"), dict) else {}
+                    if info.get("role") == "user":
+                        users += 1
+                        parent = info.get("id")
+                        assistants.clear()
+                        continue
                     if info.get("role") != "assistant":
+                        continue
+                    if users < state._v1_turn or (parent and info.get("parentID") not in (None, parent)):
                         continue
                     assistants.append(message)
                     mid = str(info.get("id") or "")
@@ -381,7 +394,7 @@ class OpenCodeBackend:
                                         eid=f"v1:{skey}",
                                     )
                 busy = _session_busy(server_status, state.session_id)
-                last_info = (assistants[-1].get("info") or {}) if assistants else {}
+                last_info = (assistants[-1].get("info") or {}) if assistants and users >= state._v1_turn else {}
                 last_finish = last_info.get("finish")
                 last_error = last_info.get("error")
                 if last_error and not busy:
@@ -778,6 +791,22 @@ class OpenCodeBackend:
             "message_id": state.admitted[-1]["id"],
             "revision": state.revision,
         }
+
+    async def resume_after_takeover(self, task_id: str) -> dict:
+        """Replan in the same tool-enabled session, never replay the last user action."""
+        state = self._state(task_id)
+        if state.completion.is_set():
+            return {"task_id": task_id, "resumed": False, "status": state.status}
+        result = await self.steer(task_id, (
+            "The user has explicitly returned control after editing the application. "
+            "Discard all previous coordinates, pending actions and cached observations. "
+            "First observe the original authorized window again with desktop_observe. "
+            "Read the current application data before planning the remaining work. "
+            "Preserve user edits, skip completed steps and never repeat an uncertain write. "
+            "If the target or outcome is ambiguous, stop and ask the user."
+        ))
+        return {"task_id": task_id, "resumed": result.get("applied") is True
+                and not state.completion.is_set(), "status": result["status"]}
 
     async def resume(self, task_id: str) -> dict:
         """Local resume: read the history, verify the session, and continue

@@ -607,7 +607,8 @@ def _capabilities(runtime, task_control) -> dict[str, bool]:
 class RuntimeHook:
     """One active production runtime per owner session, owned by the Hub."""
 
-    def __init__(self, cfg, *, host=None, port=None):
+    def __init__(self, cfg, *, host=None, port=None, live_capture_factory=None):
+        self.live_capture_factory = live_capture_factory
         self.cfg = cfg
         self.host = host
         self.port = port
@@ -650,14 +651,16 @@ class RuntimeHook:
             if getattr(state, "status", "") in _ACTIVE_CONTROL
         ]
 
-    async def _start_task(self, slot: _RuntimeSlot, runtime, controller, prompt: str, *, title: str) -> dict:
+    async def _start_task(self, slot: _RuntimeSlot, runtime, controller, prompt: str, *, title: str,
+                          task_id: str | None = None) -> dict:
         """Start one task and, in validated parallel mode, deliver its exact
         scoped origin to the task's MCP path before returning.
 
         A delivery failure cancels the task rather than leaving a task whose
         MCP calls could not name its origin (they would be refused anyway,
         but cancelling releases its binding and session promptly)."""
-        started = await controller.start(prompt, title=title)
+        options = {"task_id": task_id} if task_id is not None else {}
+        started = await controller.start(prompt, title=title, **options)
         task_id = started.get("task_id") if isinstance(started, dict) else None
         if task_id and self._parallel_plan(slot, runtime)["enabled"]:
             try:
@@ -713,6 +716,9 @@ class RuntimeHook:
                 return False
             if slot.stopping or (task_id in slot.task_scopes and self._scope_problem(slot, slot.task_scopes[task_id])):
                 return False
+            lease = getattr(controller, "blank_lease", None)
+            if lease is not None and task_id == lease.context.task_id:
+                return revision == 0 and lease.valid() and lease.phase == "reserved"
             state = controller.states.get(task_id)
             if state is None:
                 return False
@@ -769,10 +775,15 @@ class RuntimeHook:
                 return False
             if slot.stopping or (task_id in slot.task_scopes and self._scope_problem(slot, slot.task_scopes[task_id])):
                 return False
+            lease = getattr(controller, "blank_lease", None)
+            if lease is not None:
+                return lease.permits(ctx)
             state = controller.states.get(task_id)
             if state is None:
                 return False
             if str(getattr(state, "status", "")) != "running":
+                return False
+            if getattr(state, "pause_reasons", ()):
                 return False
             if not bool(getattr(state, "plan_confirmed", True)):
                 return False
@@ -888,10 +899,19 @@ class RuntimeHook:
         slot.queued.clear()
         slot.queue_paused = False
 
+    def _queue_problem(self, slot, item):
+        problem = self._scope_problem(slot, item["scope"])
+        anchor = item.get("target_anchor")
+        if not problem and anchor is not None:
+            entry = getattr(slot.runtime, "task_control", None)
+            if not entry or entry.capture_target() != anchor or not entry.matches_target(anchor):
+                return "queued target changed or unavailable"
+        return problem
+
     def _queue_view(self, slot):
         items = []
         for pos, item in enumerate(slot.queued, start=1):
-            reason = self._scope_problem(slot, item["scope"])
+            reason = self._queue_problem(slot, item)
             items.append({
                 "queue_id": item["queue_id"], "position": pos, "mode": item["mode"],
                 "target_app": item["scope"][0], "blocked": bool(reason), "reason": reason,
@@ -910,7 +930,10 @@ class RuntimeHook:
             if not slot.queued:
                 slot.queue_paused = False
         elif op == "queue_resume":
-            if slot.queued and self._scope_problem(slot, slot.queued[0]["scope"]):
+            turns = getattr(slot.session, "voice_turns", None)
+            if turns is not None and turns.current:
+                raise ActionRefused("finish the current voice turn before resuming the queue")
+            if slot.queued and self._queue_problem(slot, slot.queued[0]):
                 raise ActionRefused("restore the original target or remove the blocked item")
             slot.queue_paused = False
         elif op == "queue_clear":
@@ -940,7 +963,7 @@ class RuntimeHook:
                 state.input_origin = "user" if item["user"] else "model"
                 state.input_mode, state.input_app = item["mode"], scope[0]
             slot.task_scopes[task_id] = scope
-            if generation != slot.stop_generation or self._scope_problem(slot, scope):
+            if generation != slot.stop_generation or self._queue_problem(slot, item):
                 slot.receipts.set(cid, "superseded", task_id=task_id, error="session or target changed")
                 await controller.stop(task_id, local=False)
                 return {"state": "stopped", "outcome": "superseded", "task_id": task_id}
@@ -1197,6 +1220,9 @@ class RuntimeHook:
                 self._queue_seq += 1
                 qid = f"q_{self._queue_seq:03d}"
                 item["queue_id"] = qid
+                entry = getattr(runtime, "task_control", None)
+                if callable(getattr(entry, "capture_target", None)):
+                    item["target_anchor"] = entry.capture_target()
                 slot.queued.append(item)
                 slot.receipts.set(command_id, "queued", queue_id=qid)
                 return {
@@ -1227,9 +1253,30 @@ class RuntimeHook:
             entry.queue_view = lambda: self._queue_view(slot)
             entry.queue_command = lambda op, qid: self._queue_command(slot, op, qid)
             entry.hold_queue = lambda: setattr(slot, "queue_paused", bool(slot.queued))
+            if (callable(getattr(controller, "hold", None)) and getattr(controller, "bindings", None) is not None
+                    and hasattr(entry, "freeze_input")):
+                from freefall.server.voice_turn import BoundTurns
+                from .voice_tasks import VoiceTasks
+
+                session.voice_turns = entry.voice_turns = BoundTurns(session, VoiceTasks(self, slot, entry))
+                if slot.holder.get("structured"):
+                    from .bound_live import start_bound
+                    if callable(self.live_capture_factory):
+                        slot.holder["live_capture_factory"] = self.live_capture_factory
+                    entry.voice_turns.start_bound = start_bound
+                controller.write_ready = lambda tid: (
+                    self._active is slot and slot.active and not slot.stopping
+                    and (tid not in slot.task_scopes or not self._scope_problem(slot, slot.task_scopes[tid]))
+                    and entry.target_revalidated(tid)
+                )
         original = getattr(controller, "on_terminal", None)
 
         def on_terminal(task_id):
+            turns = getattr(session, "voice_turns", None)
+            if turns and turns.current and turns.current.request.get("task_id") == task_id and slot.queued:
+                slot.queue_paused = True
+            if entry is not None and hasattr(entry, "_held_targets"):
+                entry._held_targets.pop(task_id, None)
             slot.task_scopes.pop(task_id, None)
             try:
                 if callable(original):
@@ -1264,7 +1311,7 @@ class RuntimeHook:
             if len(self._active_tasks(controller)) + slot.starting >= max_active:
                 return
             item = slot.queued[0]
-            problem = self._scope_problem(slot, item["scope"])
+            problem = self._queue_problem(slot, item)
             if problem:
                 slot.queue_paused = True
                 slot.receipts.set(item["command_id"], "blocked", error=problem)
@@ -1289,6 +1336,9 @@ class RuntimeHook:
         def freeze() -> list:
             slot.stop_generation += 1
             self._clear_waiting(slot)
+            turns = getattr(session, "voice_turns", None)
+            if turns:
+                turns.abort()
             current = slot.runtime or runtime
             cu = getattr(current, "computer_use", None)
             if cu is not None:
@@ -1362,6 +1412,9 @@ class RuntimeHook:
                 except Exception:  # noqa: BLE001
                     pass
         session = slot.session
+        turns = getattr(session, "voice_turns", None)
+        if turns:
+            turns.abort()
         # A revoked router fails closed. Clearing it on startup failure or
         # replacement would silently hand the next input to the native planner.
         slot.holder["closing"] = True
@@ -1608,10 +1661,10 @@ class RuntimeHook:
             await self._close_slot(slot, emit_stopped=True, reason="session closed")
 
 
-def hook(cfg, host=None, port=None):
+def hook(cfg, host=None, port=None, *, live_capture_factory=None):
     """The runtime hook factory the CLI loads as
     ``aivela.integration.production:hook``."""
-    return RuntimeHook(cfg, host=host, port=port)
+    return RuntimeHook(cfg, host=host, port=port, live_capture_factory=live_capture_factory)
 
 
 __all__ = ["CAPABILITY_KEYS", "RuntimeHook", "hook"]

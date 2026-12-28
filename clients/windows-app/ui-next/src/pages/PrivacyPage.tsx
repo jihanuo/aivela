@@ -180,6 +180,20 @@ export function PrivacyPage() {
         </SettingsRow>
       </SettingsCard>
 
+      <SectionTitle>{t("v34.access")}</SectionTitle>
+      <SettingsCard className="p-4">
+        <p className="text-xs leading-5 text-muted-foreground">{t("v34.accessNote")}</p>
+        <ul className="mt-2 max-h-48 divide-y overflow-auto">
+          {apps.map(app => {
+            const scoped = !privateApp || app.exe.toLowerCase() === privateApp.toLowerCase()
+            const writable = state.mode === "background" ? !!privateApp : state.mode === "drive" && driveConsent
+            return <li key={app.exe} className="flex items-center justify-between gap-3 py-2 text-xs">
+              <span className="min-w-0 truncate font-medium">{app.exe}</span>
+              <span>{t(!scoped ? "v34.outside" : writable ? "v34.allowed" : "v34.read")}</span>
+            </li>
+          })}
+        </ul>
+      </SettingsCard>
       <SectionTitle>{t("privacy.status")}</SectionTitle>
       <SettingsCard className="p-0">
         <div className="grid md:grid-cols-3">

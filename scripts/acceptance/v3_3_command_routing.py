@@ -165,7 +165,7 @@ def run(out: Path):
             # Both repair paths are read-only until the user explicitly submits.
             project(f, snapshot(notice=dict(kind="error", code=kind, text=detail)) | {"task":failed})
             card = f.get_by_test_id("error-card")
-            card.locator("button").nth(1).click()
+            card.get_by_role("button", name="核对结果" if kind == "unknown" else "编辑后重试", exact=True).click()
             check("T26/T27 " + kind + " recovery is safe", not writes(f) and f.evaluate(
                 "action=>sent.filter(c=>['open_history','prefill_input'].includes(c.cmd)).at(-1)?.cmd===action", action))
             f.screenshot(path=out / (kind + ".png"))

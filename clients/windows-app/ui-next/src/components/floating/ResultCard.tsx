@@ -36,6 +36,10 @@ export function ResultCard() {
         </span> : <span className="text-xs font-semibold text-warning">{t(label)}</span>}
       </div>
       <p className="mt-2 line-clamp-3 break-words text-[13px] leading-5 text-foreground">{summary}</p>
+      {task && <p className="mt-1.5 text-xs text-muted-foreground">
+        {task.verifiedCount != null && (task.total != null ? t("task.verified",{done:task.verifiedCount,total:task.total}) : t("task.verifiedN",{done:task.verifiedCount}))}
+        {task.verifiedCount != null && " · "}{t("v34.unknownSave")}
+      </p>}
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" className="rounded-full" onClick={() => sendCommand({ cmd: "open_history", task_id: task?.id })}>
           <History className="size-3.5" />

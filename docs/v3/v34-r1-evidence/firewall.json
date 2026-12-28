@@ -1,0 +1,22 @@
+[
+  {
+    "program": "python.exe",
+    "local": "127.0.0.1",
+    "remote": "127.0.0.1",
+    "protocol": "TCP",
+    "profile": "Public",
+    "enabled": "True",
+    "direction": "Inbound",
+    "edge": "Block"
+  },
+  {
+    "program": "opencode.exe",
+    "local": "127.0.0.1",
+    "remote": "127.0.0.1",
+    "protocol": "TCP",
+    "profile": "Public",
+    "enabled": "True",
+    "direction": "Inbound",
+    "edge": "Block"
+  }
+]

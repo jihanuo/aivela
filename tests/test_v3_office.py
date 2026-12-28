@@ -331,6 +331,41 @@ def test_excel_reads_selection_values_and_formulas_without_writing():
         adapter.close()
 
 
+def test_same_name_reopened_document_never_reuses_observed_revision():
+    app, _, _ = _excel()
+    adapter = ExcelComAdapter(app_factory=lambda: app)
+    try:
+        rev = adapter.read_range("Sheet1", "B2")["revision"]
+        app.ActiveWorkbook = _excel()[1]
+        with pytest.raises(OfficeStale):
+            adapter.write_range("Sheet1", "B2", 999, expected_revision=rev)
+    finally:
+        adapter.close()
+    word = FakeWordApp(FakeWordDocument())
+    adapter = WordComAdapter(app_factory=lambda: word)
+    try:
+        rev = adapter.read_document()["revision"]
+        word.ActiveDocument = FakeWordDocument()
+        with pytest.raises(OfficeStale):
+            adapter.save(expected_revision=rev)
+    finally:
+        adapter.close()
+
+
+def test_manual_edit_inside_observed_range_stops_old_plan():
+    app, _, sheet = _excel()
+    adapter = ExcelComAdapter(app_factory=lambda: app)
+    try:
+        rev = adapter.read_range("Sheet1", "B2:B4")["revision"]
+        sheet.Range("B3").Value = 900
+        with pytest.raises(OfficeStale):
+            adapter.write_range("Sheet1", "B3", 999, expected_revision=rev)
+        fresh = adapter.read_range("Sheet1", "B3")
+        assert fresh["values"] == [[900]] and fresh["revision"] > rev
+    finally:
+        adapter.close()
+
+
 def test_excel_write_formula_revision_fence_readback_save_and_readonly():
     app, wb, sheet = _excel()
     adapter = ExcelComAdapter(app_factory=lambda: app)

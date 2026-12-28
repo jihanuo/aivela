@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' __TRAP_ORIGIN__; form-action 'self'">
+  <title>P4 Local Workbench - 已替换</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="same-title">
+  <h1>同名标签页</h1>
+  <p id="page-status" role="status">same-title-loading</p>
+  <p id="same-title-status" role="status">same-title-pending</p>
+  <p>提交次数：<span id="submit-count">0</span>；已提交关键词：<span id="submitted-query"></span>；其他提交：<span id="wrong-count">0</span></p>
+  <p>菜单选择：<span id="menu-status"></span></p>
+  <p class="note">本页标题与确认页相同，用来区分同名标签。</p>
+  <script src="/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      document.getElementById("same-title-status").textContent = "same-title-ready";
+    });
+  </script>
+</body>
+</html>

@@ -109,6 +109,11 @@ def launch(exe, engine, onboarded):
             if proc.poll() is None:
                 proc.terminate()
                 proc.wait(timeout=8)
+            # WebView2's network process releases its profile files asynchronously.
+            for _ in range(30):
+                if not list((root / "webview").glob("EBWebView/Default/Network/*.tmp")):
+                    break
+                time.sleep(.1)
 
 
 if __name__ == "__main__":

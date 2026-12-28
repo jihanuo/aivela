@@ -1,3 +1,4 @@
+import { boundVoice, voiceMatches, voiceStatus } from "@/bridge/voice"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
@@ -84,8 +85,31 @@ export function CommandBar() {
   const pending = usePresentationStore((s) => s.pending)
   const canStop = !!task?.active && task.capabilities.cancel && !disconnected && pending?.kind !== "cancel" && task.phase !== "stopping"
   useEffect(() => setProgress(false), [task?.id])
-  const ptt = usePushToTalk(!taskActive && !value && !disconnected && state.audio.micAvailable)
   const audio = state.audio
+  const voice = raw?.voice
+  const supportsVoice = boundVoice(raw)
+  const caps = raw?.capabilities ?? raw?.desktop?.capabilities
+  const eligible = supportsVoice ? (steering ? !!task?.capabilities.revise : !taskActive || draft.canQueue)
+    : !taskActive && !value
+  const ptt = usePushToTalk(eligible && !draft.stale && !draft.sending && !pending && !voice?.testing &&
+    !["draft", "finalizing"].includes(voice?.phase ?? "") && !disconnected && audio.micAvailable &&
+    !audio.liveOn, supportsVoice ? draft.voice : undefined)
+  const status = voiceMatches(voice,state) ? voiceStatus(voice) : ""
+  const [dismissed, setDismissed] = useState("")
+  const key = JSON.stringify([state.sessionId, voice?.utterance_id])
+  const review = voice?.phase === "draft" && !!voice.utterance_id && dismissed !== key
+  const canMerge = voiceMatches(voice, state) && !!voice?.final?.trim() && !draft.sending && !draft.stale
+    && (!voice.intent || voice.intent === draft.voice.intent) && (!!voice.task_id === taskActive)
+  const resolve = (action: "append" | "replace" | "discard") => {
+    if (!review || !voice?.utterance_id || usePresentationStore.getState().raw !== raw) return
+    if (action !== "discard" && !canMerge) return
+    if (!sendCommand({ cmd:"voice_dismiss", utterance_id:voice.utterance_id })) return
+    if (action !== "discard") {
+      draft.edit(action === "append" && value ? value + "\n" + voice.final : voice.final!)
+    }
+    setDismissed(key)
+    focusTextarea()
+  }
   const apps = Array.isArray(raw?.apps) ? raw.apps : []
   const privateApp = state.privateApp
   const driveConsent = raw?.drive_consent === true || state.settings.drive_consent === true
@@ -176,7 +200,7 @@ export function CommandBar() {
     state.targetLabel,
     privateApp,
     steering,
-    draft.message, progress,
+    draft.message, progress, review, status, voice?.final?.length,
     canStop,
 
     pending?.kind,
@@ -188,9 +212,11 @@ export function CommandBar() {
   useFloatingSize("input", rootRef, depKey)
 
   const contextText = useMemo(() => {
+    if (voice?.anchor_label && voiceMatches(voice,state))
+      return [voice.app_label,voice.anchor_label].filter(Boolean).join(" · ")
     if (state.targetLabel) return `${t("command.context")}: ${state.targetLabel}`
     return ""
-  }, [state.targetLabel, t])
+  }, [state, voice, t])
 
   return (
     <div
@@ -281,7 +307,7 @@ export function CommandBar() {
         value={value}
         onValueChange={draft.edit}
         onSubmit={draft.submit}
-        maxHeight={132}
+        maxHeight={72}
         disabled={disconnected}
         className="aivie-glass-strong command-bar w-[480px] max-w-[calc(100vw-16px)] rounded-[28px] border-0 bg-transparent p-0 shadow-none"
         data-shape="command-bar"
@@ -292,7 +318,8 @@ export function CommandBar() {
             <div className="flex min-w-0 items-center gap-1 px-1 text-xs">
               <BrandMark size="sm" />
               <span data-testid="command-task-chip" className="min-w-0 flex-1 truncate font-semibold" title={task.title}>{task.title}</span>
-              <button type="button" data-testid="command-progress" aria-expanded={progress} className="h-8 rounded-full px-2 text-primary hover:bg-accent" onClick={() => setProgress(!progress)}>{t("v33.progress")}</button>
+              <button type="button" data-testid="command-progress" aria-expanded={progress} onMouseDown={e=>e.preventDefault()} className="h-8 rounded-full px-2 text-primary hover:bg-accent" onClick={() => setProgress(!progress)}>{t("v33.progress")}</button>
+              {disconnected && <button type="button" className="rounded-full px-2 py-1 text-danger" onClick={()=>sendCommand({cmd:"stop"})}>{t("v33.emergency")}</button>}
               {canStop && <button type="button" data-testid="command-stop" className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-danger hover:bg-muted" onClick={() => control(task, "cancel")}>
                 <Square className="size-3" />{t("v33.stop")}
               </button>}
@@ -310,12 +337,15 @@ export function CommandBar() {
               readOnly={!!draft.sending}
               onCompositionStart={draft.compose}
               autoFocus
-              className="min-h-[36px] max-h-[132px] py-1.5 text-[14px] leading-[20px] text-foreground placeholder:text-muted-foreground"
+              className="min-h-[36px] max-h-[72px] overflow-y-auto py-1.5 text-[14px] leading-[20px] text-foreground placeholder:text-muted-foreground"
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault()
                   e.stopPropagation()
-                  if (scopeOpen) {
+                  if (["binding","recording","finalizing"].includes(voice?.phase ?? "")) {
+                    sendCommand({cmd:"ptt_cancel",surface:"quick"})
+                  } else if (review) resolve("discard")
+                  else if (scopeOpen) {
                     setScopeOpen(false)
                     focusTextarea()
                   } else close()
@@ -324,7 +354,7 @@ export function CommandBar() {
             />
             {(contextText || audio.captureActive || state.screenActive || disconnected || audio.error) && (
               <div className="flex flex-wrap items-center gap-1.5 pb-1 pt-0.5 text-[11px] text-muted-foreground">
-                {contextText && <span className="truncate">{contextText}</span>}
+                {contextText && <span className="min-w-0 break-words" title={contextText}>{contextText}</span>}
                 {audio.captureActive && (
                   <span
                     className="inline-flex items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-medium text-primary"
@@ -359,6 +389,23 @@ export function CommandBar() {
               </div>
             )}
           </div>
+          {status && !review && voice?.phase !== "draft" && (
+            <p role="status" className="flex items-center gap-2 rounded-xl bg-accent px-3 py-1.5 text-xs">
+              <span className="min-w-0 flex-1 truncate">{t(status)}{voiceMatches(voice,state) && voice?.phase === "recording" && voice.partial ? " · " + voice.partial : ""}</span>
+              {["binding","recording","finalizing"].includes(voice?.phase ?? "") && <button type="button"
+                className="font-medium text-danger" onClick={()=>sendCommand({cmd:"ptt_cancel",surface:"quick"})}>{t("v34.stopNow")}</button>}
+            </p>
+          )}
+          {review && <div data-testid="voice-review" className="rounded-xl bg-muted px-3 py-2 text-xs">
+            <p role="status" className="max-h-24 overflow-y-auto break-words">{canMerge ? voice?.final : t("v34.targetLost")}</p>
+            <div className="mt-1 flex gap-2">
+              {canMerge && <>
+                <button type="button" className="h-8 font-semibold text-primary" onClick={()=>resolve("append")}>{t("v34.append")}</button>
+                <button type="button" className="h-8 text-primary" onClick={()=>resolve("replace")}>{t("v34.replace")}</button>
+              </>}
+              <button type="button" className="ml-auto h-8 text-danger" onClick={()=>resolve("discard")}>{t("v33.discard")}</button>
+            </div>
+          </div>}
           {!!draft.message && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-muted px-3 py-1.5 text-xs">
             <span className="flex-1">{t(draft.message)}</span>
             {!draft.sending && draft.stale && task?.capabilities.revise && !draft.replay &&
@@ -370,11 +417,11 @@ export function CommandBar() {
           <div className="flex min-w-0 flex-wrap items-center gap-1 text-[11px] font-medium">
             {taskActive && task ? <div className="inline-flex rounded-full bg-muted p-0.5">
               <button type="button" data-testid="steer-toggle" aria-pressed={steering}
-                disabled={!!draft.sending || draft.stale || !draft.modern || !task.capabilities.revise || draft.replay}
+                disabled={!!draft.sending || review || draft.stale || !draft.modern || !task.capabilities.revise || draft.replay}
                 className="h-8 rounded-full px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60"
                 onClick={() => draft.choose(true)}>{t("v33.adjust")}</button>
               <button type="button" data-testid="queue-toggle" aria-pressed={!steering}
-                disabled={!!draft.sending || draft.stale || !draft.canQueue}
+                disabled={!!draft.sending || review || draft.stale || !draft.canQueue}
                 className="h-8 rounded-full px-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60"
                 onClick={() => draft.choose(false)}>{t("command.queue")}</button>
             </div> : <BrandMark size="sm" />}
@@ -406,7 +453,8 @@ export function CommandBar() {
                 aria-label={t("voice.live")}
                 aria-pressed={audio.liveOn}
                 title={audio.liveOn ? t("anchor.liveListening") : t("voice.live")}
-                disabled={disconnected}
+                disabled={!audio.liveOn && (disconnected || !!voice?.testing || audio.captureActive ||
+                  ((taskActive || supportsVoice) && !caps?.bound_live_available))}
                 onClick={() => sendCommand({ cmd: "live", on: !audio.liveOn })}
               >
                 <Radio className="size-4" />
@@ -415,16 +463,17 @@ export function CommandBar() {
             <button
               type="button"
               data-testid="mic-button"
-              className={`grid size-8 place-items-center rounded-full transition-colors ${
+              className={`inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full transition-colors ${
                 audio.pttActive || audio.captureActive
                   ? "bg-[color-mix(in_srgb,var(--primary)_18%,transparent)] text-primary"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground"
               } disabled:pointer-events-none disabled:opacity-35`}
               aria-label={t("anchor.holdToTalk")}
-              title={taskActive ? t("v33.pttBlocked") : t("v33.ptt")}
+              title={taskActive && !supportsVoice ? t("v33.pttBlocked") : t("v34.holdKey")}
               {...ptt}
             >
               <Mic className="size-4" />
+              {supportsVoice && <span className="voice-hold-label">{t("anchor.holdToTalk")}</span>}
             </button>
             <Button
               type="button"

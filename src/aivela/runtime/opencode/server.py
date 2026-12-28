@@ -218,12 +218,18 @@ class OpenCodeServer:
                         f"OpenCode exited with code {self.proc.returncode}: {self.log_tail()}"
                     )
                 try:
-                    health = await client.health()
+                    # A filtered local port may stall a single HTTP request
+                    # longer than the entire startup budget.
+                    # Keep enough budget to retry an initially stalled local connection.
+                    async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 2.0)):
+                        health = await client.health()
+                except TimeoutError:
+                    last = "local health probe timed out; check loopback access for opencode.exe"
                 except OpenCodeError as exc:
                     last = str(exc)
                 else:
                     return str(health.get("version") or "unknown")
-                await self._sleep(0.25)
+                await self._sleep(min(0.25, max(0.0, deadline - asyncio.get_running_loop().time())))
         finally:
             await client.aclose()
         raise OpenCodeServerError(f"OpenCode did not become healthy in {timeout_s:.0f}s ({last}): {self.log_tail()}")
@@ -256,6 +262,10 @@ class OpenCodeServer:
                     await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(None, proc.wait), 5)
                 except (TimeoutError, OSError):
                     pass
+        job = getattr(proc, "_aivela_job", None)
+        if job is not None:
+            job.Close()
+            proc._aivela_job = None
         self._close_log()
 
     def _close_log(self) -> None:
@@ -273,8 +283,30 @@ class OpenCodeServer:
 
 
 def _spawn(argv, *, cwd, env, stdout, stderr) -> subprocess.Popen:
-    kwargs = {}
-    if sys.platform == "win32":
-        # No new console window behind the app.
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.Popen(argv, cwd=cwd, env=env, stdout=stdout, stderr=stderr, **kwargs)
+    if sys.platform != "win32":
+        return subprocess.Popen(argv, cwd=cwd, env=env, stdout=stdout, stderr=stderr)
+
+    # The Windows brain can be terminated on stdin EOF, bypassing asyncio
+    # cleanup. Keep the sole, non-inheritable job handle in this process so
+    # Windows reaps our engine and its MCP descendants even on abrupt exit.
+    import win32job
+    import pywintypes
+
+    proc = None
+    try:
+        # pywin32 312 requires a string; use a unique session-local name.
+        job = win32job.CreateJobObject(None, "Local\\Aivela-" + os.urandom(24).hex())
+        kind = win32job.JobObjectExtendedLimitInformation
+        limits = win32job.QueryInformationJobObject(job, kind)
+        limits["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        win32job.SetInformationJobObject(job, kind, limits)
+        proc = subprocess.Popen(argv, cwd=cwd, env=env, stdout=stdout, stderr=stderr,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        win32job.AssignProcessToJobObject(job, int(proc._handle))
+        proc._aivela_job = job
+        return proc
+    except pywintypes.error as exc:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        raise OSError(f"cannot supervise OpenCode child on Windows: {exc.winerror}") from exc

@@ -48,10 +48,10 @@ export function ErrorCard() {
       <p className="mt-2.5 line-clamp-4 break-words text-[13px] leading-5 text-foreground">{detail}</p>
       <p className="mt-1.5 text-[11px] text-muted-foreground">{t("task.recoverHint")}</p>
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        <Button size="sm" className="rounded-full" onClick={() => sendCommand({ cmd: "open_settings" })}>
+        {!unknown && <Button size="sm" className="rounded-full" onClick={() => sendCommand({ cmd: "open_settings" })}>
           <Settings2 className="size-3.5" />
           {t("common.openSettings")}
-        </Button>
+        </Button>}
         <Button variant="outline" size="sm" className="rounded-full" onClick={retry}>
           <RotateCcw className="size-3.5" />
           {t(unknown ? "v33.verify" : "v33.retry")}

@@ -1,3 +1,4 @@
+import { Practice } from "@/components/center/Practice"
 import { useEffect, useMemo, useState } from "react"
 import { Check, ChevronLeft, ChevronRight, Loader2, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,7 +22,7 @@ export function Onboarding() {
   const providers = raw?.providers ?? []
   const settings = raw?.settings ?? {}
   const [step, setStep] = useState(1)
-  const [practice, setPractice] = useState<number | null>(null)
+  const [practice, setPractice] = useState(false)
   const [scene, setScene] = useState<string>("act")
   const [providerId, setProviderId] = useState<string>(() => settings.provider || "deepseek")
   const [model, setModel] = useState("")
@@ -90,6 +91,7 @@ export function Onboarding() {
     sendCommand({
       cmd: "save_settings",
       provider: provider.id,
+      ...(provider.id !== "deepseek" ? { backend: "native" } : {}),
       model: model.trim(),
       api_key: key.trim(),
       stt,
@@ -157,20 +159,10 @@ export function Onboarding() {
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               {t("onb.previewNote")}
             </div>
-            {practice !== null && (
-              <div className="mt-3 rounded-xl bg-muted p-3 text-sm" data-testid="onboarding-practice">
-                <p className="text-xs text-muted-foreground">{t("v33.localOnly")}</p>
-                <p className="my-2 font-medium" role="status">{t(["v33.sample", "v33.inspected", "v33.adjusted", "v33.stopped"][practice])}</p>
-                {practice < 3 && <Button size="sm" variant="outline" onClick={() => setPractice(practice + 1)}>
-                  {t(["v33.progress", "v33.limit", "v33.stop"][practice])}
-                </Button>}
-              </div>
-            )}
+            {practice && <Practice onClose={() => setPractice(false)} />}
             <div className="mt-6 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setPractice(practice == null ? 0 : null)}>
-                {t(practice == null ? "v33.practice" : "common.close")}
-              </Button>
-              <Button className="rounded-full" onClick={() => setStep(2)}>
+              {!practice && <Button variant="outline" onClick={() => setPractice(true)}>{t("v33.practice")}</Button>}
+              <Button className="rounded-full" onClick={() => {setPractice(false); setStep(2)}}>
                 {t("onb.getStarted")}
                 <ChevronRight className="size-4" />
               </Button>
@@ -268,6 +260,9 @@ export function Onboarding() {
           <section>
             <h2 className="font-heading text-[22px] font-semibold leading-7 text-foreground">{t("onb.whatLeaves")}</h2>
             <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">{disclosure}</p>
+            {provider?.id !== "deepseek" && (
+              <p className="mt-2 text-[13px] text-muted-foreground">{t("models.nativeOnly")}</p>
+            )}
             <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-3.5">
               <div className="text-[12.5px] font-semibold text-foreground">{t("onb.whileRun")}</div>
               <ul className="mt-2.5 flex flex-col gap-2">

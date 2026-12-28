@@ -140,7 +140,8 @@ fn sensitive_text(raw: &str) -> bool {
         return true;
     }
     let bytes = raw.as_bytes();
-    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'/' || bytes[2] == b'\\') {
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && (bytes[2] == b'/' || bytes[2] == b'\\')
+    {
         return true;
     }
     if raw.starts_with('/') && raw.len() > 1 {
@@ -184,13 +185,20 @@ fn sanitize_payload_value(value: &Value, depth: usize) -> Value {
             } else if let Some(u) = n.as_u64() {
                 json!(u)
             } else {
-                n.as_f64().filter(|f| f.is_finite()).map(Value::from).unwrap_or(Value::Null)
+                n.as_f64()
+                    .filter(|f| f.is_finite())
+                    .map(Value::from)
+                    .unwrap_or(Value::Null)
             }
         }
         Value::String(s) => Value::String(sanitize_event_text(s, EVENT_TEXT_MAX)),
-        Value::Array(items) => {
-            Value::Array(items.iter().take(EVENT_PAYLOAD_KEYS_MAX).map(|v| sanitize_payload_value(v, depth + 1)).collect())
-        }
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .take(EVENT_PAYLOAD_KEYS_MAX)
+                .map(|v| sanitize_payload_value(v, depth + 1))
+                .collect(),
+        ),
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
             for (k, v) in map.iter().take(EVENT_PAYLOAD_KEYS_MAX) {
@@ -219,7 +227,11 @@ fn optional_event_id(value: Option<&Value>) -> Result<Value, String> {
         None | Some(Value::Null) => Ok(Value::Null),
         Some(Value::String(s)) => {
             let cleaned = sanitize_event_text(s, EVENT_ID_MAX);
-            Ok(if cleaned.is_empty() { Value::Null } else { Value::String(cleaned) })
+            Ok(if cleaned.is_empty() {
+                Value::Null
+            } else {
+                Value::String(cleaned)
+            })
         }
         Some(_) => Err("bad event identity".into()),
     }
@@ -241,7 +253,9 @@ fn sanitize_event(value: &Value) -> Result<Value, String> {
     let kind = obj.get("kind").and_then(Value::as_str).ok_or("event kind is missing")?;
     if kind.is_empty()
         || kind.len() > 80
-        || !kind.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        || !kind
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
         return Err("event kind is malformed".into());
     }
@@ -275,17 +289,29 @@ fn parse_snapshot(value: &Value) -> Result<(u64, Vec<Value>), String> {
     if obj.get("schema_version").and_then(Value::as_u64) != Some(1) {
         return Err("events_snapshot: bad schema_version".into());
     }
-    let seq = obj.get("seq").and_then(Value::as_u64).ok_or("events_snapshot: bad seq")?;
-    let first_seq = obj.get("first_seq").and_then(Value::as_u64).ok_or("events_snapshot: bad first_seq")?;
+    let seq = obj
+        .get("seq")
+        .and_then(Value::as_u64)
+        .ok_or("events_snapshot: bad seq")?;
+    let first_seq = obj
+        .get("first_seq")
+        .and_then(Value::as_u64)
+        .ok_or("events_snapshot: bad first_seq")?;
     if first_seq > seq {
         return Err("events_snapshot: first_seq beyond seq".into());
     }
-    let arr = obj.get("events").and_then(Value::as_array).ok_or("events_snapshot: bad events")?;
+    let arr = obj
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or("events_snapshot: bad events")?;
     let mut sanitized = Vec::with_capacity(arr.len());
     let mut prev = 0u64;
     for ev in arr {
         let clean = sanitize_event(ev)?;
-        let ev_seq = clean.get("seq").and_then(Value::as_u64).ok_or("events_snapshot: bad event seq")?;
+        let ev_seq = clean
+            .get("seq")
+            .and_then(Value::as_u64)
+            .ok_or("events_snapshot: bad event seq")?;
         if ev_seq > seq {
             return Err("events_snapshot: event beyond stream seq".into());
         }
@@ -367,7 +393,10 @@ impl EventStreamClient {
         if resp_seq < self.seq {
             return Err("events_since: stale stream seq".into());
         }
-        let arr = obj.get("events").and_then(Value::as_array).ok_or("events_since: bad events")?;
+        let arr = obj
+            .get("events")
+            .and_then(Value::as_array)
+            .ok_or("events_since: bad events")?;
         if arr.is_empty() {
             if resp_seq != self.seq {
                 return Err("events_since: newer seq without events".into());
@@ -378,7 +407,10 @@ impl EventStreamClient {
         let mut clean_events = Vec::with_capacity(arr.len());
         for ev in arr {
             let clean = sanitize_event(ev)?;
-            let ev_seq = clean.get("seq").and_then(Value::as_u64).ok_or("events_since: bad event seq")?;
+            let ev_seq = clean
+                .get("seq")
+                .and_then(Value::as_u64)
+                .ok_or("events_since: bad event seq")?;
             if ev_seq != prev.saturating_add(1) {
                 return Err("events_since: out-of-order event seq".into());
             }
@@ -481,7 +513,11 @@ fn step_of(value: &Value) -> Option<TaskStep> {
     Some(TaskStep {
         action_id: value.get("action_id")?.as_str()?.to_string(),
         operation: value.get("operation").and_then(Value::as_str).unwrap_or("").to_string(),
-        status: value.get("status").and_then(Value::as_str).unwrap_or("unknown").to_string(),
+        status: value
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_string(),
         revision: value.get("revision").and_then(Value::as_u64).unwrap_or(0),
         evidence: value.get("evidence").cloned(),
         updated_at: value.get("updated_at").and_then(Value::as_f64).unwrap_or(0.0),
@@ -512,7 +548,11 @@ pub(crate) fn task_of(status: &Value) -> Option<ExternalTask> {
         updated_at: task.get("updated_at").and_then(Value::as_f64),
         finished_at: task.get("finished_at").and_then(Value::as_f64),
         last_error: task.get("last_error").and_then(Value::as_str).unwrap_or("").to_string(),
-        result_summary: task.get("result_summary").and_then(Value::as_str).unwrap_or("").to_string(),
+        result_summary: task
+            .get("result_summary")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
         steps,
     })
 }
@@ -803,18 +843,9 @@ impl Bridge {
                             continue;
                         };
                         let (op, extra) = match &req.op {
-                            TaskOp::Pause => (
-                                "pause",
-                                json!({"task_id": req.task_id, "revision": req.revision}),
-                            ),
-                            TaskOp::Resume => (
-                                "resume",
-                                json!({"task_id": req.task_id, "revision": req.revision}),
-                            ),
-                            TaskOp::Cancel => (
-                                "cancel",
-                                json!({"task_id": req.task_id, "revision": req.revision}),
-                            ),
+                            TaskOp::Pause => ("pause", json!({"task_id": req.task_id, "revision": req.revision})),
+                            TaskOp::Resume => ("resume", json!({"task_id": req.task_id, "revision": req.revision})),
+                            TaskOp::Cancel => ("cancel", json!({"task_id": req.task_id, "revision": req.revision})),
                             TaskOp::Revise { instruction } => (
                                 "update",
                                 json!({
@@ -1008,7 +1039,12 @@ impl Bridge {
                                     *slot = None;
                                 }
                                 let collab=json!({"capabilities":status["capabilities"],"history":status["history"],"queue":status["queue"],
-                                    "queue_paused":status["queue_paused"],"command_receipts":status["command_receipts"]});
+                                    "queue_paused":status["queue_paused"],
+                                    "task_id":status["task"]["id"],"phase":status["task"]["phase"],
+                                    "execution_epoch":status["task"]["execution_epoch"],
+                                    "writer_in_flight":status["task"]["writer_in_flight"],
+                                    "dispatch_blocked":status["task"]["dispatch_blocked"],
+                                    "pause_reasons":status.get("pause_reasons").unwrap_or(&status["task"]["pause_reasons"]),"command_receipts":status["command_receipts"]});
                                 if last_collab.as_ref()!=Some(&collab){
                                     let _=session_tx.send(UiCommand::CollabStatus(ep.origin.clone(),ep.generation,collab.clone()));
                                     last_collab=Some(collab);
@@ -1245,7 +1281,10 @@ mod tests {
             "desktop": {"revision": 7}
         });
         let task = task_of(&status).unwrap();
-        assert_eq!((task.id.as_str(), task.revision, task.phase.as_str()), ("t1", 2, "running"));
+        assert_eq!(
+            (task.id.as_str(), task.revision, task.phase.as_str()),
+            ("t1", 2, "running")
+        );
         assert_eq!(task.app.as_deref(), Some("Notepad"));
         assert_eq!(task.mode.as_deref(), Some("background"));
         assert_eq!(task.started_at, Some(10.0));
@@ -1308,10 +1347,16 @@ mod tests {
         assert_eq!(cmd["kind"], "outline");
         let mut failed = verified.clone();
         failed["outcome"] = json!("failed");
-        assert_eq!(presentation_overlay_command("action.result", &failed).unwrap()["style"], "danger");
+        assert_eq!(
+            presentation_overlay_command("action.result", &failed).unwrap()["style"],
+            "danger"
+        );
         let mut missing = failed.clone();
         missing["target"]["rect"] = Value::Null;
-        assert_eq!(presentation_overlay_command("action.result", &missing).unwrap()["op"], "remove");
+        assert_eq!(
+            presentation_overlay_command("action.result", &missing).unwrap()["op"],
+            "remove"
+        );
         let ann = json!({
             "kind": "annotation.upsert", "seq": 9, "session_generation": 4,
             "annotation": {"annotation_id": "ann-el_1", "rect": {"x": 1, "y": 2, "w": 30, "h": 40},
@@ -1384,7 +1429,9 @@ mod tests {
         if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
             return;
         }
-        let Ok(req) = serde_json::from_str::<Value>(line.trim()) else { return };
+        let Ok(req) = serde_json::from_str::<Value>(line.trim()) else {
+            return;
+        };
         let op = req.get("op").and_then(Value::as_str).unwrap_or("");
         let response = match op {
             "status" => ok_line(json!({
@@ -1563,7 +1610,10 @@ mod tests {
         assert_eq!(payload.get("outcome"), Some(&json!("verified")));
         assert_eq!(payload.get("label"), Some(&json!("Click Save")));
         for forbidden in ["token", "api_key", "password", "file", "secret_value"] {
-            assert!(!payload.contains_key(forbidden), "secret key {forbidden} leaked: {payload:?}");
+            assert!(
+                !payload.contains_key(forbidden),
+                "secret key {forbidden} leaked: {payload:?}"
+            );
         }
         assert_eq!(payload.get("note"), Some(&json!("[redacted]")));
         assert!(payload["nested"].get("authorization").is_none());
@@ -1613,10 +1663,9 @@ mod tests {
         let bridge = Bridge::start(session_tx, control_rx, runtime_rx).unwrap();
         runtime_tx.send(BridgeUpdate::Ready(server_a.endpoint(1))).unwrap();
 
-        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 2
-        })
-        .expect("snapshot applied");
+        let (events, seq, resyncs) =
+            recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 2)
+                .expect("snapshot applied");
         assert_eq!((events.len(), seq, resyncs), (2, 2, 0));
         assert_eq!(events[0]["kind"], "task.updated");
         assert_eq!(events[1]["kind"], "action.started");
@@ -1647,7 +1696,11 @@ mod tests {
         assert_eq!((events.len(), seq, resyncs), (4, 4, 0));
         assert_eq!(events[2]["kind"], "entity.updated");
         assert_eq!(events[3]["kind"], "control.revoked");
-        assert!(server_a.since_seen().contains(&2), "since carried the cursor: {:?}", server_a.since_seen());
+        assert!(
+            server_a.since_seen().contains(&2),
+            "since carried the cursor: {:?}",
+            server_a.since_seen()
+        );
 
         // A gap answer asks for a resync; the list is replaced from snapshot.
         server_a.push_since(json!({
@@ -1679,7 +1732,14 @@ mod tests {
         let server_b = FakeServer::start(snapshot(
             1,
             1,
-            vec![env(1, "speech.partial", Value::Null, Value::Null, Value::Null, json!({"text": "Hi"}))],
+            vec![env(
+                1,
+                "speech.partial",
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                json!({"text": "Hi"}),
+            )],
         ));
         runtime_tx.send(BridgeUpdate::Ready(server_b.endpoint(2))).unwrap();
         let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, r| {
@@ -1704,32 +1764,43 @@ mod tests {
         let server = FakeServer::start(snapshot(
             1,
             1,
-            vec![env(1, "task.updated", json!("t1"), json!(1), Value::Null, json!({"phase": "running"}))],
+            vec![env(
+                1,
+                "task.updated",
+                json!("t1"),
+                json!(1),
+                Value::Null,
+                json!({"phase": "running"}),
+            )],
         ));
         let (session_tx, session_rx) = std::sync::mpsc::channel();
         let (_control_tx, control_rx) = std::sync::mpsc::channel::<ControlRequest>();
         let (runtime_tx, runtime_rx) = std::sync::mpsc::channel();
         let bridge = Bridge::start(session_tx, control_rx, runtime_rx).unwrap();
         runtime_tx.send(BridgeUpdate::Ready(server.endpoint(1))).unwrap();
-        let (events, seq, resyncs) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 1
-        })
-        .expect("initial snapshot");
+        let (events, seq, resyncs) =
+            recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 1)
+                .expect("initial snapshot");
         assert_eq!((events.len(), seq, resyncs), (1, 1, 0));
 
         // 1. Undecodable response: clear the list, never keep stale events.
         server.set_snapshot(snapshot(
             2,
             2,
-            vec![env(2, "task.updated", json!("t1"), json!(2), Value::Null, json!({"phase": "running"}))],
+            vec![env(
+                2,
+                "task.updated",
+                json!("t1"),
+                json!(2),
+                Value::Null,
+                json!({"phase": "running"}),
+            )],
         ));
         server.push_since_raw("this is not json".into());
         recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
             .expect("malformed delta clears the list");
-        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 2
-        })
-        .expect("snapshot recovers after malformed delta");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 2)
+            .expect("snapshot recovers after malformed delta");
         assert_eq!((events.len(), seq), (1, 2));
         assert_eq!(events[0]["seq"], 2);
 
@@ -1782,10 +1853,8 @@ mod tests {
         }));
         recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
             .expect("out-of-order delta clears the list");
-        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 5
-        })
-        .expect("recovery snapshot after out-of-order delta");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 5)
+            .expect("recovery snapshot after out-of-order delta");
         assert_eq!((events.len(), seq), (1, 5));
 
         // 4. A malformed envelope (execution event without an attempt
@@ -1793,7 +1862,14 @@ mod tests {
         server.set_snapshot(snapshot(
             6,
             6,
-            vec![env(6, "action.result", json!("t1"), json!(6), json!("attempt-1"), json!({"outcome": "verified"}))],
+            vec![env(
+                6,
+                "action.result",
+                json!("t1"),
+                json!(6),
+                json!("attempt-1"),
+                json!({"outcome": "verified"}),
+            )],
         ));
         server.push_since(json!({
             "schema_version": 1,
@@ -1804,10 +1880,8 @@ mod tests {
         }));
         recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
             .expect("malformed envelope clears the list");
-        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 6
-        })
-        .expect("recovery snapshot after malformed envelope");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 6)
+            .expect("recovery snapshot after malformed envelope");
         assert_eq!(events[0]["kind"], "action.result");
         assert_eq!(seq, 6);
 
@@ -1816,7 +1890,14 @@ mod tests {
         server.set_snapshot(snapshot(
             7,
             7,
-            vec![env(7, "speech.final", Value::Null, Value::Null, Value::Null, json!({"text": "Done"}))],
+            vec![env(
+                7,
+                "speech.final",
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                json!({"text": "Done"}),
+            )],
         ));
         server.push_since(json!({
             "schema_version": 1,
@@ -1827,10 +1908,8 @@ mod tests {
         }));
         recv_events(&session_rx, Duration::from_secs(5), |e, s, _| e.is_empty() && s == 0)
             .expect("resync without snapshot clears the list");
-        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| {
-            !e.is_empty() && s == 7
-        })
-        .expect("recovers after malformed resync");
+        let (events, seq, _) = recv_events(&session_rx, Duration::from_secs(5), |e, s, _| !e.is_empty() && s == 7)
+            .expect("recovers after malformed resync");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["kind"], "speech.final");
         assert_eq!(seq, 7);

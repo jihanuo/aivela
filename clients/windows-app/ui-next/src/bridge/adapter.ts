@@ -225,16 +225,16 @@ function lastSpeechEventInterrupted(events: AivelaEvent[] | undefined): boolean 
 }
 
 function adaptAudio(raw: RawSnapshot, settings: SettingsSnapshot, bargeInEvent: boolean): AudioState {
-  const mic = str(raw.mic).toLowerCase()
-  const speech = str(raw.speech).toLowerCase()
-  const liveOn = raw.live_enabled === true || raw.live?.on === true
+  const mic = str(raw.mic ?? raw.desktop?.mic).toLowerCase()
+  const speech = str(raw.speech ?? raw.desktop?.speech).toLowerCase()
+  const liveOn = raw.voice?.live === true || raw.live_enabled === true || raw.live?.on === true
   const liveSupported =
     raw.live_available === true || settings.live_available === true || liveOn
   const liveError = str(raw.live_error ?? raw.live?.error).trim()
   const pttError = str(raw.ptt_error ?? raw.ptt?.error).trim()
   const micAvailable = raw.mic_available !== false && mic !== "unavailable"
-  const pttActive = raw.ptt?.recording === true
-  const captureActive = pttActive || mic === "starting" || mic === "listening" || liveOn
+  const pttActive = raw.voice ? raw.voice.phase === "recording" : raw.ptt?.recording === true
+  const captureActive = pttActive || raw.voice?.testing === true || mic === "listening" || liveOn
   const playbackActive = speech === "playing" || speech === "interrupting"
   const transcript = projectTranscripts(raw.transcripts)
   const hasPartial = !!transcript.partial
@@ -311,12 +311,18 @@ export function adaptSnapshot(rawInput: RawSnapshot, opts: AdaptOptions = {}): P
   const audio = adaptAudio(raw, settings, bargeInEvent)
   const conn = adaptConnection(raw)
   const transcript = projectTranscripts(raw.transcripts)
+  const turn = raw.voice
+  if (turn?.utterance_id) {
+    const same = !turn.task_id || (task?.id === turn.task_id && task.revision === turn.revision)
+    transcript.partial = same && (turn.phase === "recording" || turn.phase === "finalizing") && turn.partial
+      ? {role:"user", text:turn.partial, is_final:false} : null
+  }
   const notice: Notice | null =
     raw.notice && typeof raw.notice === "object" && (raw.notice.kind === "result" || raw.notice.kind === "error" || raw.notice.kind === "info")
       ? raw.notice
       : null
   const screenActive = raw.screen?.state === "streaming"
-  const targetLabel = raw.target && raw.target.valid ? str(raw.target.label) : ""
+  const targetLabel = (raw.target && raw.target.valid ? str(raw.target.label) : "")
   const entryStyle = normalizeEntryStyle(raw.entry_style ?? settings.idle_visibility)
   const material = str(raw.material ?? settings.material ?? "auto") || "auto"
   const privateApp = str(raw.private_app ?? settings.private_app)

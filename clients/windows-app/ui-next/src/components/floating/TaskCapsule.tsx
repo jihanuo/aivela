@@ -1,8 +1,10 @@
+import { voiceStatus, voiceMatches, voiceBusy, resumeNeedsReview } from "@/bridge/voice"
 import { control } from "@/stores/commands"
 import { useEffect, useState } from "react"
 import {
-  AlertTriangle,
-  Check,
+  Hand,
+  ScanLine,
+  Volume2,
   ChevronDown,
   ChevronUp,
   Hourglass,
@@ -16,12 +18,17 @@ import {
 import { sendCommand } from "@/bridge/ipc"
 import { phaseLabelKey } from "@/bridge/adapter"
 import { usePresentationStore, usePresentation } from "@/stores/presentation"
+import { Waveform } from "./Waveform"
 import { useT } from "@/hooks/useT"
 
 export function TaskCapsule() {
   const t = useT()
   const task = usePresentation((s) => s.task)
+  const voice = usePresentationStore(s=>voiceMatches(s.raw?.voice,s.state) ? s.raw?.voice : undefined)
+  const status = voiceStatus(voice)
   const audio = usePresentation((s) => s.audio)
+  const canListen = usePresentationStore(s =>
+    (s.raw?.capabilities ?? s.raw?.desktop?.capabilities)?.bound_live_available === true)
   const screenActive = usePresentation((s) => s.screenActive)
   const connection = usePresentation((s) => s.connection)
   const detailsOpen = usePresentationStore((s) => s.detailsOpen)
@@ -49,7 +56,7 @@ export function TaskCapsule() {
           : "task.changePending"
     : phaseLabelKey(task.phase, task.rawPhase)
   const pauseDisabled =
-    disconnected ||
+    disconnected || voiceBusy(voice) || (paused && resumeNeedsReview(voice)) ||
     !!pending ||
     task.phase === "pausing" ||
     task.phase === "stopping" ||
@@ -61,111 +68,66 @@ export function TaskCapsule() {
     task.phase === "stopping"
 
 
-  const OrbIcon = paused
-    ? Pause
-    : task.phase === "awaiting_confirmation" || task.phase === "queued"
-      ? Hourglass
-      : task.phase === "pausing" || task.phase === "stopping"
-        ? Loader2
-        : Loader2
-
+  const taken = voice?.pause_reasons?.includes("user_takeover")
+  const checking = resumeNeedsReview(voice)
+  const changing = audio.liveOn && voice?.pause_reasons?.includes("voice")
+  const summary = task.phase === "stopping" || pending?.kind === "cancel" ? t("task.stopping")
+    : disconnected ? t("status.disconnected")
+    : pending?.kind === "resume" && taken && !checking ? t("v35.recheck")
+    : changing && !checking && !taken ? t("v35.onHold")
+    : status === "v34.manual" && voice?.pause_reasons?.includes("user_takeover") ? t("v35.taken")
+    : status === "v34.blocked" && audio.captureActive ? t("v35.readyForChange")
+    : status ? t(status)
+    : pending || task.phase !== "running" || /revising|updating/i.test(task.rawPhase)
+      ? t(phaseKey) : task.stepText || t(phaseKey)
+  const waiting = checking || task.phase === "awaiting_confirmation" || task.phase === "queued"
+  const mode = disconnected ? "offline" : checking ? "review" : taken ? "human" : waiting ? "review" : changing ? "changing"
+    : paused ? "paused" : audio.captureActive ? "listening" : "working"
+  const Icon = checking ? Hourglass : taken ? Hand : waiting ? Hourglass : paused ? Pause : audio.playbackActive ? Volume2 : ScanLine
+  const title = voice?.anchor_label || task.title
+  const feedback = audio.bargeIn ? t("voice.interrupted") : audio.playbackActive ? t("voice.speaking")
+    : showApplied && !status ? t("task.appliedChange") : null
   return (
-    <section
-      data-shape="task-capsule"
-      data-testid="task-capsule"
-      aria-label={task.title}
-      className="aivie-glass flex min-h-[54px] w-[348px] items-center gap-2.5 rounded-[19px] py-2 pl-2.5 pr-2"
-    >
-      <span
-        className={`grid size-8 shrink-0 place-items-center rounded-full ${
-          task.phase === "awaiting_confirmation"
-            ? "animate-pulse-soft bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] text-warning"
-            : "bg-[color-mix(in_srgb,var(--primary)_14%,transparent)] text-primary"
-        }`}
-        aria-hidden="true"
-      >
-        <OrbIcon className={`size-4 ${task.phase === "pausing" || task.phase === "stopping" ? "animate-spin" : ""}`} />
+    <section data-shape="task-capsule" data-testid="task-capsule" data-mode={mode}
+      aria-label={task.title} className="aivie-glass rt-rail">
+      <span className="rt-signal" key={mode}>
+        {audio.captureActive && !checking && !taken && !disconnected
+          ? <Waveform active level={audio.level} /> : <Icon size={17} aria-hidden="true" />}
       </span>
-      <button
-        type="button"
-        className="min-w-0 flex-1 text-left outline-none"
-        aria-expanded={detailsOpen}
-        aria-label={t("common.details")}
-        onClick={toggleDetails}
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-[13px] font-semibold leading-5 text-foreground">{task.title}</span>
-          {detailsOpen ? (
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <ChevronUp className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          )}
-        </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-          <span className="truncate">{t(phaseKey)}</span>
-          {task.stepText && task.phase !== "awaiting_confirmation" && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="truncate">{task.stepText}</span>
-            </>
-          )}
-        </div>
-        {(audio.captureActive ||
-          audio.playbackActive ||
-          audio.bargeIn ||
-          screenActive ||
-          task.othersCount > 0 ||
-          showApplied ||
-          pending) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            {audio.captureActive && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                <Mic className="size-2.5" aria-hidden="true" />
-                {t(audio.phase === "transcribing" ? "voice.transcribing" : "voice.listening")}
-              </span>
-            )}
-            {audio.playbackActive && (
-              <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-medium text-foreground">
-                {t("voice.speaking")}
-              </span>
-            )}
-            {audio.bargeIn && (
-              <span className="rounded-md bg-[color-mix(in_srgb,var(--warning)_18%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                {t("voice.interrupted")}
-              </span>
-            )}
-            {screenActive && (
-              <span
-                className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-danger"
-                data-testid="privacy-screen-indicator"
-              >
-                <Monitor className="size-2.5" aria-hidden="true" />
-                {t("anchor.captureOn")}
-              </span>
-            )}
-            {showApplied && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--success)_16%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-success">
-                <Check className="size-2.5" aria-hidden="true" />
-                {t("task.appliedChange")}
-              </span>
-            )}
-            {task.othersCount > 0 && (
-              <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {t(task.othersCount === 1 ? "task.otherTasks" : "task.otherTasksPlural", { n: task.othersCount })}
-              </span>
-            )}
-
-            {disconnected && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--danger)_14%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-danger">
-                <AlertTriangle className="size-2.5" aria-hidden="true" />
-                {t("status.disconnected")}
-              </span>
-            )}
-          </div>
-        )}
+      <button type="button" className="min-w-0 flex-1 text-left" aria-expanded={detailsOpen}
+        aria-label={t("common.details")} onClick={toggleDetails}>
+        <span className="flex items-center gap-1 text-[11px] leading-4 text-muted-foreground">
+          {audio.captureActive && !audio.liveOn && <span className="rt-mic" title={t("anchor.privacyMic")}>
+            <Mic size={11} aria-hidden="true" />{t(audio.phase === "transcribing" ? "voice.transcribing" : "voice.listening")}
+          </span>}
+          {audio.liveOn && <span className="rt-mic" title={t("anchor.privacyMic")}>
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />Live
+          </span>}
+          {screenActive && <Monitor className="shrink-0 text-danger" size={13}
+            data-testid="privacy-screen-indicator" aria-label={t("anchor.captureOn")} />}
+          {feedback && <span className="shrink-0 text-foreground">{feedback}</span>}
+          <span className="truncate" title={title}>{title}</span>
+          {task.othersCount > 0 && <span className="shrink-0">+{task.othersCount}</span>}
+          {detailsOpen ? <ChevronDown size={12} className="shrink-0" /> : <ChevronUp size={12} className="shrink-0" />}
+        </span>
+        <span className="block truncate text-[13px] font-semibold leading-5" title={summary} role="status">
+          {summary}
+        </span>
       </button>
-      {task.queuedCount > 0 && <button type="button" className="h-8 rounded-full bg-muted px-2 text-xs" onClick={() => sendCommand({cmd:"open_manager", tab:"tasks"})}>{t("task.queuedTasks", {n:task.queuedCount})}</button>}
-      {!detailsOpen && <div className="flex shrink-0 items-center gap-1">
+      {disconnected && <button className="text-xs text-danger" onClick={()=>sendCommand({cmd:"stop"})}>{t("v33.emergency")}</button>}
+      {task.queuedCount > 0 && !disconnected && <button type="button" className="size-7 shrink-0 rounded-full bg-muted text-xs"
+        aria-label={t("task.queuedTasks", {n:task.queuedCount})}
+        onClick={() => sendCommand({cmd:"open_manager", tab:"tasks"})}>{task.queuedCount}</button>}
+      {(audio.liveOn || (canListen && audio.liveSupported && audio.micAvailable && !paused && !disconnected)) &&
+        <button type="button" data-testid="task-live" className="rt-live"
+          aria-pressed={audio.liveOn}
+          aria-label={t(audio.liveOn ? "v35.liveStop" : "v35.liveStart")}
+          title={t(audio.liveOn ? "v35.liveStop" : "v35.liveStart")}
+          disabled={!audio.liveOn && (!!pending || voiceBusy(voice) || audio.captureActive)}
+          onClick={() => sendCommand({cmd:"live", on:!audio.liveOn})}>
+          <Mic size={15} aria-hidden="true" />
+        </button>}
+      {!detailsOpen && <div className="rt-controls flex shrink-0 items-center gap-1">
         <button
           type="button"
           data-testid="task-pause"
@@ -192,7 +154,7 @@ export function TaskCapsule() {
           title={t("task.stop")}
           onClick={() => control(task, "cancel")}
         >
-          {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" />}
+          {pending?.kind === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3" fill="currentColor" />}
         </button>
       </div>}
     </section>

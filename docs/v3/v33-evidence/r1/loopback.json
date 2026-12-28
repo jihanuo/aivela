@@ -1,0 +1,70 @@
+{
+  "before": {
+    "system_python": "connected",
+    "portable_python": "TimeoutError",
+    "opencode_log_listening": true,
+    "pid_listening": true,
+    "system_python_to_opencode": "TimeoutError",
+    "opencode_health": "TimeoutError"
+  },
+  "before_unpacked": {
+    "system_python": "connected",
+    "portable_python": "TimeoutError",
+    "opencode_log_listening": true,
+    "pid_listening": true,
+    "system_python_to_opencode": "TimeoutError",
+    "opencode_health": "TimeoutError"
+  },
+  "server_client_order": [
+    "system Python",
+    "working copy portable Python",
+    "original extraction portable Python"
+  ],
+  "matrix": [
+    "0 0 127.0.0.1 b'OK' 0.0",
+    "0 1 127.0.0.1 b'OK' 0.06",
+    "0 2 127.0.0.1 b'OK' 0.05",
+    "0 0 ::1 b'OK' 0.02",
+    "0 1 ::1 b'OK' 0.03",
+    "1 0 127.0.0.1 timed out",
+    "1 1 127.0.0.1 timed out",
+    "2 2 127.0.0.1 timed out",
+    "2 0 127.0.0.1 timed out",
+    "0 2 ::1 b'OK' 0.05",
+    "1 0 ::1 timed out",
+    "1 1 ::1 timed out",
+    "2 2 ::1 timed out",
+    "2 0 ::1 timed out"
+  ],
+  "temporary": {
+    "count": 12,
+    "profile": "Public",
+    "direction": "Inbound",
+    "local": "127.0.0.1",
+    "remote": "127.0.0.1",
+    "protocol": "TCP",
+    "program_scope": "test executables, portable Python, bundled OpenCode, WebView2",
+    "result": {
+      "system_python": "connected",
+      "portable_python": "connected",
+      "opencode_log_listening": true,
+      "pid_listening": true,
+      "system_python_to_opencode": "connected",
+      "opencode_health": "ok"
+    }
+  },
+  "cleanup": "FINISHED 12",
+  "rules_remaining": 0,
+  "orphan_children_after_final_test": 0,
+  "original_policy_restored": [
+    "{",
+    "  \"brain/python/python.exe\": \"TimeoutError\",",
+    "  \"resources/opencode.exe\": \"not_tested\"",
+    "}",
+    "Local startup failed. Check the installation path and WebView2 runtime.",
+    "Timeout or listening_but_unreachable: ask your administrator to check TCP loopback",
+    "for the listed programs (source AND destination 127.0.0.1 only).",
+    "Do not open LAN ports or disable the firewall."
+  ],
+  "doctor_exit_code": 1
+}

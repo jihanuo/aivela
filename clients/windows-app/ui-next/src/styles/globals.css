@@ -57,6 +57,71 @@
   --radius-4xl: calc(var(--radius) * 2.4);
 }
 
+/* The task surface keeps a constant native hit region through voice changes. */
+.rt-anchor {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border), 0 2px 6px #10182820;
+}
+.rt-rail {
+  --signal: var(--primary);
+  --glass-shadow: 0 2px 5px rgba(16, 31, 54, .18);
+  display:flex; align-items:center; gap:10px;
+  width:356px; height:56px; padding: 0 9px 0 11px; border-radius:22px;
+}
+.rt-rail .rt-signal svg { animation: rt-arrive 150ms ease-out both }
+@keyframes rt-arrive {
+  from { opacity: .25; transform: translateY(2px) scale(.94) }
+  to { opacity: 1; transform: none }
+}
+.rt-rail[data-mode="human"] .rt-controls button:first-child:enabled {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-rail .rt-signal svg { animation: none }
+}
+[data-reduced-motion="true"] .rt-rail .rt-signal svg { animation: none }
+.rt-rail[data-mode="listening"] { --signal:var(--success) }
+.rt-rail[data-mode="changing"] { --signal:var(--primary) }
+.rt-rail[data-mode="changing"] .rt-signal { position:relative }
+.rt-rail[data-mode="changing"] .rt-signal::after {
+  content:""; position:absolute; inset:-2px; border-radius:50%;
+  border:1.5px solid var(--signal); border-right-color:transparent;
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-reduced-motion="true"]) .rt-rail[data-mode="changing"] .rt-signal::after {
+    animation:rt-turn 1.8s linear infinite;
+  }
+}
+@keyframes rt-turn { to { transform:rotate(360deg) } }
+.rt-live {
+  display:grid; place-items:center; width:30px; height:30px; flex:none;
+  border-radius:50%; color:var(--muted-foreground); background:var(--muted);
+}
+.rt-live[aria-pressed="true"] {
+  color:var(--success); background:color-mix(in srgb,var(--success) 12%,transparent);
+}
+.rt-live:hover { box-shadow:inset 0 0 0 1px currentColor }
+.rt-live:disabled { opacity:.4 }
+.rt-rail:is([data-mode="paused"],[data-mode="human"]) { --signal:var(--muted-foreground) }
+.rt-rail[data-mode="review"] { --signal:var(--warning) }
+.rt-rail[data-mode="offline"] { --signal:var(--danger) }
+.rt-signal {
+  width:34px; height:34px; flex:none; border-radius:50%;
+  display:grid; place-items:center; color:var(--signal);
+  background:color-mix(in srgb,var(--signal) 11%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--signal) 18%,transparent);
+  transition:color 150ms, background 150ms;
+}
+.rt-mic { display:inline-flex; align-items:center; gap:3px; color:var(--success); flex:none }
+.rt-controls { padding-left:6px; border-left:1px solid var(--border) }
+.rt-controls button:last-child {
+  color:var(--danger); background:color-mix(in srgb,var(--danger) 10%,transparent);
+}
+.rt-controls button:last-child:hover { color:var(--card); background:var(--danger) }
+.rt-rail button:focus-visible { outline:2px solid var(--primary); outline-offset:1px }
+[data-reduced-motion="true"] .rt-rail * { transition:none }
+
 :root {
   color-scheme: light;
   --background: #F8FAFC;
@@ -371,4 +436,17 @@ html.reduce-motion * {
 @media (max-width: 420px) {
   .command-bar [data-testid="scope-button"] { max-width: 94px; }
   .command-bar [data-testid="send-button"] { margin-inline-start: auto; }
+}
+
+@media (max-width: 450px) {
+  .command-bar .voice-hold-label { display: none; }
+  .command-bar [data-testid="command-task-chip"] { min-width: 4em; }
+}
+@media (max-width: 375px) {
+  .command-bar [data-testid="command-task-chip"] { white-space: normal; overflow-wrap: anywhere; }
+  .command-bar [data-testid="command-progress"] { max-width: 6em; }
+}
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight !important; }
+  button:disabled { color: GrayText; opacity: 1; }
 }

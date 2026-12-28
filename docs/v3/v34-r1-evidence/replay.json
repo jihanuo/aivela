@@ -1,0 +1,36 @@
+{
+  "layer": "L1",
+  "microphone": false,
+  "asr": "stub",
+  "model": "memory",
+  "samples_per_case": 100,
+  "passed": {
+    "duplicate": 100,
+    "ambiguous": 100,
+    "takeover": 100,
+    "cancel": 100
+  },
+  "failures": [],
+  "in_process_begin_to_hold_ms": {
+    "duplicate": {
+      "median": 0.5512999999999999,
+      "max": 3.0157,
+      "p95": 1.3624
+    },
+    "ambiguous": {
+      "median": 0.54305,
+      "max": 1.5985,
+      "p95": 0.9725
+    },
+    "takeover": {
+      "median": 0.5294,
+      "max": 1.7795,
+      "p95": 0.829
+    },
+    "cancel": {
+      "median": 0.52505,
+      "max": 3.5915,
+      "p95": 0.9149
+    }
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "app": "Excel",
+  "calibrations": [
+    {
+      "clock_id": "host1",
+      "error_ns": 0,
+      "offset_ns": 0,
+      "valid_from_ns": 0,
+      "valid_to_ns": 1000000000000
+    }
+  ],
+  "case_id": "case-chain",
+  "config_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "coverage": {
+    "default_min_samples": 1,
+    "metrics": {
+      "anchor": {
+        "min_samples": 1
+      },
+      "correction_freeze": {
+        "min_samples": 1
+      },
+      "correction_present": {
+        "min_samples": 1
+      },
+      "early_A": {
+        "min_samples": 1
+      },
+      "early_B": {
+        "min_samples": 1
+      },
+      "first_frame": {
+        "min_samples": 1
+      },
+      "first_word": {
+        "min_samples": 1
+      },
+      "resume": {
+        "min_samples": 1
+      },
+      "short_command": {
+        "min_samples": 1
+      },
+      "takeover": {
+        "min_samples": 1
+      },
+      "verify": {
+        "min_samples": 1
+      },
+      "volume_indicator": {
+        "min_samples": 1
+      }
+    }
+  },
+  "device": {
+    "dpi": 96,
+    "id": "dev-anon-01",
+    "kind": "virtual"
+  },
+  "evidence_level": "L1",
+  "expected_absences": [],
+  "expected_actions": [
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "first_word",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-word",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": "A",
+      "metric": "early_A",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-early-a",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "verify",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-verify",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "anchor",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-anchor",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "first_frame",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "thermal": "warm",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-first-frame",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u01",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "volume_indicator",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-volume",
+      "turn_id": "u01",
+      "write": false
+    },
+    {
+      "action_id": "act-u02",
+      "attempt_id": "att-002",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": "B",
+      "metric": "early_B",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t02",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-early-b",
+      "turn_id": "u02",
+      "write": false
+    },
+    {
+      "action_id": "act-u03",
+      "attempt_id": "att-003",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "short_command",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t03",
+      "timeout_ns": 1500000000,
+      "trigger_id": "trg-short",
+      "turn_id": "u03",
+      "write": false
+    },
+    {
+      "action_id": "act-u04",
+      "attempt_id": "att-004",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "correction_freeze",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t04",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-cf",
+      "turn_id": "u04",
+      "write": false
+    },
+    {
+      "action_id": "act-u04",
+      "attempt_id": "att-004",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "correction_present",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t04",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-cp",
+      "turn_id": "u04",
+      "write": false
+    },
+    {
+      "action_id": "act-u05",
+      "attempt_id": "att-005",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "takeover",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t05",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-takeover",
+      "turn_id": "u05",
+      "write": false
+    },
+    {
+      "action_id": "act-u05",
+      "attempt_id": "att-005",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "resume",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t05",
+      "timeout_ns": 2000000000,
+      "trigger_id": "trg-resume",
+      "turn_id": "u05",
+      "write": false
+    }
+  ],
+  "language": "zh-CN",
+  "model": "Qwen2.5-0.5B-Instruct",
+  "monitor": {
+    "clock_error_ns": 0,
+    "clock_id": "host1",
+    "processes": [
+      {
+        "create_time_ns": 1700000000000000000,
+        "pid": 12345,
+        "role": "app"
+      }
+    ]
+  },
+  "revision_map": [],
+  "run_id": "chain-fixture-01",
+  "schema": "aivela.p4-metrics-manifest/1",
+  "speaker": {
+    "id": "spk-anon-01"
+  },
+  "thermal": "warm",
+  "warmup_ns": 0
+}

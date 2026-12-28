@@ -1,0 +1,43 @@
+# V3.5 P4 group C: Windows physical input provenance, display topology and
+# DIP/pixel coordinate conversion.
+#
+# Standalone package: the empty [workspace] below keeps it out of the shared
+# clients/ workspace, and Cargo.lock in this directory belongs to group C.
+# The mainline decides when and how to vendor it; nothing here edits
+# clients/Cargo.toml or clients/Cargo.lock.
+#
+# The pure-logic core (classify, geometry, queue, P4.1 event serialization)
+# has no dependencies at all. The optional `live` feature (enabled by default
+# so the probe's explicit --live mode is built) adds the cached `windows`
+# crate for the low-level hook probe and display enumeration only.
+
+[package]
+name = "p4-input-monitor"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+description = "Windows physical input provenance, display topology and coordinate conversion (P4.1)"
+
+[workspace]
+
+[lib]
+name = "input_monitor"
+path = "src/lib.rs"
+
+[features]
+default = ["live"]
+# Windows low-level hook probe and display enumeration. Off for the
+# dependency-free pure core (`--no-default-features`).
+live = ["dep:windows"]
+
+[dependencies]
+windows = { version = "=0.62.2", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }

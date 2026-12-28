@@ -1,0 +1,79 @@
+{
+  "app": "Excel",
+  "calibrations": [
+    {
+      "clock_id": "host1",
+      "error_ns": 0,
+      "offset_ns": 0,
+      "valid_from_ns": 0,
+      "valid_to_ns": 1000000000000000000
+    },
+    {
+      "clock_id": "hostmono",
+      "error_ns": 0,
+      "offset_ns": 0,
+      "valid_from_ns": 0,
+      "valid_to_ns": 1000000000000000000
+    }
+  ],
+  "case_id": "case-sample",
+  "config_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "coverage": {
+    "default_min_samples": 100,
+    "metrics": {
+      "short_command": {
+        "min_samples": 100
+      }
+    }
+  },
+  "device": {
+    "dpi": 96,
+    "id": "dev-anon-01",
+    "kind": "virtual"
+  },
+  "evidence_level": "L1",
+  "expected_absences": [],
+  "expected_actions": [
+    {
+      "action_id": "act-sample-001",
+      "attempt_id": "att-001",
+      "attempt_role": "first",
+      "authorized": true,
+      "capture_epoch": 1,
+      "display_epoch": null,
+      "early_class": null,
+      "metric": "short_command",
+      "revision": 0,
+      "risk": "low",
+      "session_id": "s01",
+      "status": "expected",
+      "task_id": "t01",
+      "timeout_ns": 1500000000,
+      "trigger_id": "trg-sample-001",
+      "turn_id": "u01",
+      "write": false
+    }
+  ],
+  "language": "zh-CN",
+  "model": "Qwen2.5-0.5B-Instruct",
+  "monitor": {
+    "clock_error_ns": 0,
+    "clock_id": "hostmono",
+    "cost_rate_per_hour_usd": 0.0,
+    "processes": [
+      {
+        "create_time_ns": 1700000000000000000,
+        "pid": 12345,
+        "role": "app"
+      }
+    ]
+  },
+  "revision_map": [],
+  "run_id": "r001-sample",
+  "schema": "aivela.p4-metrics-manifest/1",
+  "speaker": {
+    "id": "spk-anon-01"
+  },
+  "thermal": "warm",
+  "warmup_ns": 600000000000
+}

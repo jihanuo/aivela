@@ -228,38 +228,43 @@ function styleColor(style, kind) {
   if (style && STYLE_COLORS[style]) return STYLE_COLORS[style];
   return kind === 'pointer' ? AGENT_SAIL : POINT;
 }
-function easeOutQuad(v) { return 1 - (1 - v) * (1 - v); }
+function smoothArrival(v) { return v * v * (3 - 2 * v); }
 // Virtual AI pointer: a drawn brand sail/arrow, never the system mouse.
-function drawAgentPointer(x, y, color, t, pulse) {
+// Only the tip denotes the target. The outline keeps it readable on any app.
+function drawAgentPointer(x, y, color, progress, preview = false) {
   ctx.save();
   ctx.translate(x, y);
-  if (pulse && !document.documentElement.hasAttribute('data-reduced-motion')) {
-    const ring = 10 + 3 * Math.sin((t / 300) * Math.PI * 2);
-    ctx.beginPath();
-    ctx.arc(0, 0, ring, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(62,130,212,0.16)';
-    ctx.fill();
-  }
+  ctx.scale(x > innerWidth - 26 ? -1 : 1, y > innerHeight - 28 ? -1 : 1);
+  const scale = 0.86 + 0.14 * progress;
+  ctx.scale(scale, scale);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(15, 6);
-  ctx.lineTo(8, 8);
-  ctx.lineTo(6, 15);
+  ctx.quadraticCurveTo(0, -1, 1.5, 0);
+  ctx.lineTo(19, 10);
+  ctx.quadraticCurveTo(21, 11.5, 18, 12);
+  ctx.lineTo(11, 13);
+  ctx.lineTo(7, 20);
+  ctx.quadraticCurveTo(6, 22, 5, 19);
   ctx.closePath();
-  ctx.fillStyle = color;
+  ctx.fillStyle = preview ? 'rgba(245,249,255,.94)' : color;
+  ctx.shadowColor = 'rgba(10,30,63,.32)';
+  ctx.shadowBlur = 5;
+  ctx.shadowOffsetY = 2;
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = preview ? color : '#fff';
+  ctx.lineWidth = 1.6;
+  if (preview) ctx.setLineDash([3, 2]);
   ctx.stroke();
-  // small sail-shaped tail so it is clearly the assistant, not the mouse
+  ctx.setLineDash([]);
   ctx.beginPath();
-  ctx.moveTo(-2, -2);
-  ctx.lineTo(-9, 4);
-  ctx.lineTo(-3, 5);
-  ctx.closePath();
-  ctx.fillStyle = AGENT_SAIL;
+  ctx.arc(8, 9, 1.65, 0, Math.PI * 2);
+  ctx.fillStyle = preview ? color : '#fff';
   ctx.fill();
   ctx.restore();
+}
+function aim(r) {
+  return [r.x + r.w / 2, r.y + r.h / 2];
 }
 function clampLabelPosition(r, h) {
   // Prefer above the target, else below; never off the viewport edges.
@@ -279,7 +284,8 @@ function drawAnnotation(a, t) {
   const alpha = left < 200 ? Math.max(0, left / 200) : 1;
   const kind = a.kind || 'outline';
   const color = styleColor(a.style, kind);
-  const reduced = document.documentElement.hasAttribute('data-reduced-motion');
+  const reduced = document.documentElement.hasAttribute('data-reduced-motion') ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
@@ -323,20 +329,40 @@ function drawAnnotation(a, t) {
     // short fade-in when the target changed far away / across screens).
     ctx.beginPath();
     ctx.roundRect(r.x, r.y, r.w, r.h, 8);
+    if (a.preview) {
+      ctx.setLineDash([4, 4]);
+      if (!reduced) ctx.lineDashOffset = -Math.min(8, (t - a.startBorn) / 60);
+    }
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = color;
     ctx.globalAlpha = alpha * 0.85;
     ctx.stroke();
     ctx.globalAlpha = alpha;
-    const target = [r.x + Math.min(r.w / 2, 24), r.y + r.h / 2];
+    ctx.setLineDash([]);
+    const target = aim(r);
     const from = Array.isArray(a.from) ? a.from : target;
-    const far = Math.abs(from[0] - target[0]) + Math.abs(from[1] - target[1]) > 260;
+    const distance = Math.hypot(from[0] - target[0], from[1] - target[1]);
+    const far = distance > 260;
+    const travel = Math.min(160, 80 + distance * 0.4);
     const t0 = reduced || far ? a.born : a.startBorn;
-    const progress = reduced || far ? 1 : Math.min(1, Math.max(0, (t - t0) / 180));
-    const e = easeOutQuad(progress);
+    const progress = reduced || far ? 1 : Math.min(1, Math.max(0, (t - t0) / travel));
+    const e = smoothArrival(progress);
+    if (!reduced && far) ctx.globalAlpha *= Math.min(1, (t - a.born) / 90);
+    // A shallow arc preserves the exact endpoint and never overshoots.
+    const bend = distance > 32 && !far && !reduced ? 4 * e * (1 - e) * Math.min(10, distance * .06) : 0;
     const px = from[0] + (target[0] - from[0]) * e;
-    const py = from[1] + (target[1] - from[1]) * e;
-    drawAgentPointer(px, py, color, t, true);
+    const py = Math.max(0, from[1] + (target[1] - from[1]) * e - bend);
+    a.lastTip = [px, py];
+    const arrival = (t - t0 - (far || !a.from ? 0 : travel)) / 220;
+    if (!a.preview && !reduced && arrival >= 0 && arrival < 1) {
+      ctx.save();
+      ctx.globalAlpha *= .52 * (1 - arrival);
+      ctx.beginPath();
+      ctx.arc(px, py, 5 + 10 * smoothArrival(arrival), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawAgentPointer(px, py, color, progress, a.preview);
     if (a.label) {
       const [lx, ly] = clampLabelPosition(r, 34);
       labelBox(lx, ly, a.label, color);
@@ -436,8 +462,19 @@ window.__overlay = {
     items = [];
     kick();
   },
+  interrupt() {
+    items = [];
+    annotations.clear();
+    clearedSeq = Math.max(clearedSeq, lastSeq);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    kick();
+  },
   setOrigin(origin) {
-    if (Array.isArray(origin) && origin.length === 2) overlayOrigin = [Number(origin[0]) || 0, Number(origin[1]) || 0];
+    if (Array.isArray(origin) && origin.length === 2) {
+      const next = [Number(origin[0]) || 0, Number(origin[1]) || 0];
+      if (next[0] !== overlayOrigin[0] || next[1] !== overlayOrigin[1]) this.interrupt();
+      overlayOrigin = next;
+    }
     kick();
   },
   upsert(cmd) {
@@ -464,13 +501,22 @@ window.__overlay = {
       x: Number(cmd.rect.x) || 0, y: Number(cmd.rect.y) || 0,
       w: Math.max(1, Number(cmd.rect.w) || 0), h: Math.max(1, Number(cmd.rect.h) || 0),
     };
-    const prev = annotations.get(id);
-    let from = null;
-    if (prev && prev.rect) {
-      const pc = annCss(prev.rect);
-      from = [pc.x + Math.min(pc.w / 2, 24), pc.y + pc.h / 2];
+    // Consecutive actions use different IDs. Keep at most one execution
+    // pointer, without moving unrelated user annotations or reviving expired ink.
+    let prev = annotations.get(id);
+    const preview = id.startsWith('rt-preview-');
+    if (cmd.kind === 'pointer' && (id.startsWith('action-') || preview)) {
+      for (const [key, old] of annotations) {
+        if ((key.startsWith('action-') || key.startsWith('rt-preview-')) && old.kind === 'pointer') {
+          prev = old;
+          annotations.delete(key);
+        }
+      }
     }
+    const from = prev?.kind === 'pointer' && now < prev.born + prev.ttl
+      ? prev.lastTip || aim(annCss(prev.rect)) : null;
     const kind = ['outline', 'highlight', 'pointer', 'arrow', 'text', 'region'].includes(cmd.kind) ? cmd.kind : 'outline';
+    const renewal = from && preview && prev.preview && ['x','y','w','h'].every(k => prev.rect[k] === rect[k]);
     const style = ['accent', 'info', 'success', 'warning', 'danger'].includes(cmd.style) ? cmd.style : 'accent';
     annotations.set(id, {
       rect,
@@ -478,8 +524,9 @@ window.__overlay = {
       style,
       kind,
       born: now,
-      startBorn: now,
-      from,
+      startBorn: renewal ? prev.startBorn : now,
+      preview,
+      from: renewal ? prev.from : from,
       ttl: Number(cmd.ttl_ms) > 0 ? Math.min(Number(cmd.ttl_ms), 8000) : 1200,
     });
     pruneSource();

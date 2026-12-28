@@ -1,0 +1,77 @@
+{
+  "kind": "L2 offline Edge, simulated native host and microphone",
+  "checks": [
+    {
+      "name": "progress preserves focus and selection",
+      "passed": true
+    },
+    {
+      "name": "input at 480 CSS px >=420",
+      "passed": true
+    },
+    {
+      "name": "PTT includes original task and draft guard",
+      "passed": true
+    },
+    {
+      "name": "unconfirmed hold stays pending across all surfaces",
+      "passed": true
+    },
+    {
+      "name": "acknowledged hold across all surfaces",
+      "passed": true
+    },
+    {
+      "name": "normal release once",
+      "passed": true
+    },
+    {
+      "name": "draft merged once, duplicate final stays dismissed",
+      "passed": true
+    },
+    {
+      "name": "no autonomous command",
+      "passed": true
+    },
+    {
+      "name": "3-line cap and narrow layout",
+      "passed": true
+    },
+    {
+      "name": "sample pauses after direct edit",
+      "passed": true
+    },
+    {
+      "name": "manual resume recomputes sample",
+      "passed": true
+    },
+    {
+      "name": "practice exits without authorizing or touching services",
+      "passed": true
+    },
+    {
+      "name": "device test and cancellation isolated",
+      "passed": true
+    },
+    {
+      "name": "no page errors or network activity",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "narrow_layout": {
+    "h": 72,
+    "cssHeight": "72px",
+    "scrollH": 111,
+    "clientH": 72,
+    "w": 355,
+    "viewport": 355
+  },
+  "external_requests": 0,
+  "sha256": {
+    "center.html": "46e68c8e33573de6ca36a773cd44024e62fe2a6d5af082ee0a197c90bc5f6502",
+    "floating.html": "7cfccc89b469010c6e70ecd8d8d256f188c4673b141cc22a7657be379aa765b0",
+    "preview.html": "28f9ae62dc80aaff4e2cf91125533e9e0edd7c083e8389290273a983b4d5e116",
+    "quick.html": "08d5f9e1d5c04a54a7366a9c34ed1e8cb586a64b8b606689a9a02948c94392f6"
+  }
+}

@@ -1,3 +1,4 @@
+import { VoiceDiagnostics } from "@/components/center/VoiceDiagnostics"
 import { useEffect, useState } from "react"
 import { Mic, Volume2 } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
@@ -66,12 +67,13 @@ export function VoicePage() {
     save("hotkey", { hotkey: next }, (r) => String(r.settings?.hotkey || "").toLowerCase() === next)
   }
 
-  const micState = String(raw?.mic || (audio.micAvailable ? "off" : "unavailable"))
+  const micState = String(raw?.mic || raw?.desktop?.mic || (audio.micAvailable ? "off" : "unavailable"))
 
   return (
     <div>
       <PageHeader title={t("voicePage.title")} lead={t("voicePage.lead")} />
 
+      <VoiceDiagnostics />
       {!audio.micAvailable && <p role="status" className="my-2 text-xs text-warning">{t("v33.micOff")}</p>}
       {curStt === "sherpa" && <p className="my-2 text-xs text-muted-foreground">{t("v33.sherpa")}</p>}
       <SectionTitle>{t("voicePage.stt")}</SectionTitle>
@@ -248,7 +250,7 @@ export function VoicePage() {
               {state.audio.micAvailable ? t("voicePage.deviceAvailable") : t("voicePage.deviceUnavailable")}
             </div>
             <div className="mt-0.5 text-[12px] text-muted-foreground">
-              {t("voicePage.deviceStatus", { state: micState })} · {t("voicePage.deviceNote")}
+              {t("voicePage.deviceStatus", { state: micState })} · {raw?.voice?.devices ? raw.voice.devices.find(d=>d.id===raw.voice?.selected_device)?.label || t("v34.system") : t("voicePage.deviceNote")}
             </div>
           </div>
           <Badge variant={state.audio.micAvailable ? "secondary" : "destructive"} className="rounded-md">

@@ -1,0 +1,1 @@
+{"attempt_id": null, "capture_epoch": 1, "clock_id": "host1", "display_epoch": null, "error_ns": 0, "event": "capture.changed", "input_epoch": 1, "level": "L1", "output_epoch": 1, "producer": "A", "result": "ok", "revision": 0, "run_id": "chain-fixture-01", "schema": "p4.1", "seq": 1, "session_id": "s01", "source": "replay", "t_ns": 1080000000, "task_id": null, "turn_id": null}

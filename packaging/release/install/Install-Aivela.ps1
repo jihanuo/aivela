@@ -2,6 +2,7 @@ param(
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Aivela'),
   [switch]$Silent,
   [switch]$NoLaunch,
+  [switch]$AllowLoopback,
   [switch]$NoShortcuts,
   [switch]$NoRegistry
 )
@@ -44,11 +45,39 @@ $dstFull = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
 if ($srcFull -ieq $dstFull) {
   Write-Host "Already inside the install folder; skipping file copy."
 } else {
+  if ((Test-Path -LiteralPath $dstFull) -and (Get-ChildItem -LiteralPath $dstFull -Force | Select-Object -First 1) -and
+      -not (Test-Path -LiteralPath (Join-Path $dstFull 'Aivela.exe') -PathType Leaf)) {
+    throw 'Choose an empty folder or an existing Aivela installation.'
+  }
   New-Item -ItemType Directory -Force -Path $dstFull | Out-Null
   Write-Host "Copying Aivela to $dstFull ..."
   Copy-Item -Path (Join-Path $srcFull '*') -Destination $dstFull -Recurse -Force
 }
 
+Set-Content -LiteralPath (Join-Path $dstFull '.aivela-installed') -Value $version
+function Test-AivelaLocalStartup {
+  $output = & (Join-Path $dstFull 'brain\python\python.exe') -I -B (Join-Path $dstFull 'check_loopback.py') --json
+  if (-not $output) { throw 'Local startup diagnostic could not run' }
+  $report = $output | ConvertFrom-Json
+  Write-Host $output
+  if ($LASTEXITCODE -eq 0) { return $true }
+  if ($report.checks.'brain/python/python.exe' -eq 'TimeoutError' -or
+      $report.checks.'resources/opencode.exe' -eq 'listening_but_unreachable') { return $false }
+  throw 'Local startup failed. Run Check-Loopback.cmd for details.'
+}
+if (-not $Silent -and -not $AllowLoopback -and -not (Test-AivelaLocalStartup)) {
+  Write-Host 'Local connection timed out. This optional repair requires UAC and is removed on uninstall.'
+  $answer = Read-Host 'Allow Public inbound TCP from 127.0.0.1 to 127.0.0.1 only for installed Python and OpenCode? [y/N]'
+  $AllowLoopback = $answer -match '^(y|yes)$'
+  if (-not $AllowLoopback) { $NoLaunch = $true; Write-Warning 'Startup skipped. Run Check-Loopback.cmd before launching.' }
+}
+if ($AllowLoopback) {
+  $helper = Join-Path $dstFull 'Loopback-Aivela.ps1'
+  $proc = Start-Process -WindowStyle Hidden -Wait -PassThru -Verb RunAs -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$helper`" -Action Add"
+  if ($proc.ExitCode) {throw 'Loopback provisioning failed'}
+  & $helper -Action Check
+  if (-not (Test-AivelaLocalStartup)) { throw 'Local connection still blocked after repair' }
+}
 if (-not $NoShortcuts) {
   $ws = New-Object -ComObject WScript.Shell
   $target = Join-Path $dstFull 'Aivela.exe'

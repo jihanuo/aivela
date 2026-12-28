@@ -1,0 +1,14 @@
+{
+  "excel": "COM",
+  "asr": "fixture",
+  "window": "fake",
+  "takeover": "event",
+  "revision": 1,
+  "readback": [
+    27000,
+    12000,
+    900
+  ],
+  "blocked": true,
+  "exited": true
+}

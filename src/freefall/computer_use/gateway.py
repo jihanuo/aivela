@@ -319,6 +319,7 @@ class ComputerUseGateway:
         self._allowed_keys: set[str] = set()
         self._action_seq = itertools.count(1)
         self._subscriptions: dict[str, dict] = {}
+        self._guard_counts: dict[str, int] = {}
         # One-time confirmation requests (sensitive actions); never exposed to
         # the model. The trusted callback asks the user through the owner UI;
         # without one, sensitive actions keep returning needs_confirmation.
@@ -506,6 +507,27 @@ class ComputerUseGateway:
         if not self._started or self._closed:
             raise DriverUnavailable("the computer-use gateway is not available")
 
+    def writer_in_flight(self, task_id: str) -> bool:
+        """Conservative: includes preparation and result verification."""
+        return bool(self._guard_counts.get(task_id))
+
+    def capture_target(self, window_id: str | None = None) -> tuple | None:
+        """Local only. A window snapshot does not authorize a document write."""
+        if window_id is None:
+            visible = [w for w in self.env.windows.values() if w.is_on_screen and not w.minimized]
+            if len(visible) != 1:
+                return None
+            window_id = visible[0].model_id
+        state = self.env.windows.get(window_id)
+        if (not state or state.status != "fresh" or not state.is_on_screen or state.minimized
+                or self._closed or self._stopped_reason is not None):
+            return None
+        return (window_id, self.env.scope_generation, state.key, state.state_revision,
+                state.title, state.bounds)
+
+    def target_matches(self, anchor: tuple | None) -> bool:
+        return bool(anchor and self.capture_target(anchor[0]) == anchor)
+
     def dispatch_allowed(self, ctx: TaskContext) -> bool:
         """Final admission fence used by callers/tests before invoking."""
         try:
@@ -544,6 +566,7 @@ class ComputerUseGateway:
                 task_id, requests, timeout_s=self.scheduler_timeout_s,
                 process_wide=process_wide,
             )
+        self._guard_counts[task_id] = self._guard_counts.get(task_id, 0) + 1
         try:
             needs_machine = (not self.parallel_scheduling) or bool(physical)
             if needs_machine:
@@ -552,6 +575,9 @@ class ComputerUseGateway:
             else:
                 yield
         finally:
+            self._guard_counts[task_id] -= 1
+            if not self._guard_counts[task_id]:
+                del self._guard_counts[task_id]
             if lease is not None:
                 lease.release()
 
@@ -2299,6 +2325,7 @@ class ComputerUseGateway:
         expected_state_revision: int | None = None,
         verify: Any = None,
         _allow_sensitive: bool = False,
+        _dispatch_guard=None,
     ) -> dict:
         self._require(ctx, write=True)
         if not isinstance(action, str) or action not in ACTIONS:
@@ -2531,6 +2558,13 @@ class ComputerUseGateway:
                     self._dispatch_fence_checks += 1
                     try:
                         self._require(ctx, write=True)
+                        if _dispatch_guard is not None:
+                            try:
+                                valid = _dispatch_guard() is True
+                            except Exception:
+                                valid = False
+                            if not valid:
+                                raise Refused("local action authorization expired")
                     except Refused as exc:
                         self._dispatch_fence_refusals += 1
                         record.update({

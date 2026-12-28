@@ -199,7 +199,38 @@ export interface Receipt {
   verified_count?: number
   total?: number
 }
+export interface VoiceContext {
+  intent: "revise" | "enqueue"
+  draft: boolean
+  task_id?: string
+  revision?: number
+  session_generation?: number
+}
+export interface VoiceTurn {
+  intent?: "revise" | "enqueue"
+  utterance_id?: string
+  phase: "idle" | "binding" | "recording" | "finalizing" | "draft" | "submitted" | "cancelled" | "error"
+  hold?: "none" | "pending" | "blocked" | "in_flight" | "unknown"
+  partial?: string
+  final?: string
+  task_id?: string
+  revision?: number
+  app_label?: string
+  anchor_label?: string
+  pause_reasons?: string[]
+  error?: string
+  devices?: {id: string; label: string}[]
+  selected_device?: string
+  testing?: boolean
+  live?: boolean
+}
+
 export interface Capabilities {
+  bound_ptt_v1?: boolean
+  write_hold_v1?: boolean
+  context_anchor_v1?: boolean
+  live_steer_v1?: boolean
+  bound_live_available?: boolean
   explicit_enqueue_v1?: boolean
   command_receipts_v1?: boolean
   queue_control_v1?: boolean
@@ -233,6 +264,7 @@ export interface ConfirmUi {
 
 /** Union of the manager snapshot and the floating snapshot additive fields. */
 export interface RawSnapshot {
+  voice?: VoiceTurn
   session_generation?: number
   snapshot_seq?: number
   navigation_seq?: number
@@ -322,7 +354,7 @@ export type HostCommand =
   | (BoundCommand & { cmd: "enqueue"; text: string; scope: string; mode: string; replay?: true })
   | (BoundCommand & { cmd: "queue_remove"; queue_id: string })
   | (BoundCommand & { cmd: "queue_resume" | "queue_clear" })
-  | { cmd: "ptt_cancel" }
+  | { cmd: "ptt_cancel"; surface?: "quick" | "center" }
   | { cmd: "ready" }
   | { cmd: "floating_ready" }
   | { cmd: "resize_pill"; scope: "primary" | "input"; w: number; h: number; regions: RegionShape[] }
@@ -330,8 +362,13 @@ export type HostCommand =
   | { cmd: "hide_quick" }
   | { cmd: "quick_closed" }
   | { cmd: "submit"; text: string }
-  | { cmd: "ptt_start" }
-  | { cmd: "ptt_stop" }
+  | ({ cmd: "ptt_start"; surface?: "quick" | "center" } & Partial<VoiceContext>)
+  | ({ cmd: "voice_context"; surface: "quick" | "center" } & VoiceContext)
+  | { cmd: "voice_dismiss"; utterance_id: string }
+  | { cmd: "voice_refresh" | "voice_permissions" | "stop_speaking" | "retry_connection" }
+  | { cmd: "voice_select"; device_id: string }
+  | { cmd: "voice_test"; enabled: boolean }
+  | { cmd: "ptt_stop"; surface?: "quick" | "center" }
   | { cmd: "live"; on: boolean }
   | (Partial<BoundCommand> & { cmd: "pause"; task_id: string; revision: number })
   | (Partial<BoundCommand> & { cmd: "resume"; task_id: string; revision: number })

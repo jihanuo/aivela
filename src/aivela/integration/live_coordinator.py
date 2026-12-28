@@ -184,6 +184,36 @@ def is_progress_query(text: str) -> bool:
     return _QUERY_RE.fullmatch(" ".join(text.split()).rstrip(" .!?。！？")) is not None
 
 
+def bound_voice_intent(text: str, intent: str, *, anchored: bool) -> str:
+    """Closed set for trusted final transcripts. Never parse a task ID from speech."""
+    value = " ".join(text.casefold().split()).rstrip(" .!?。！？")
+    if not value:
+        return "silence"
+    if value in {"停", "停下", "停止", "全部停止", "停止全部", "立刻停止", "stop", "stop all", "stop everything"}:
+        return "stop_all"
+    if value in {"停止当前任务", "取消当前任务", "stop this task", "cancel this task", "cancel current task"}:
+        return "cancel"
+    if _PAUSE_RE.fullmatch(value) or value in {"我来改", "我来操作", "let me take over"}:
+        return "takeover"
+    if (_NEG_STOP.match(value) or _RESUME_RE.fullmatch(value)
+            or value in {"可以", "批准", "允许", "好的", "yes", "ok", "approve", "confirm"}
+            or re.search(r"(?:[，,。…]\s*(?:不[是对]?|no|actually)\s*[,，]|不对[，,]|i mean\b|说错了|应该是)", value)
+            or (_DEICTIC_RE.search(value) and not anchored)):
+        return "draft"
+    if intent == "enqueue":
+        return "enqueue"
+    if anchored and re.match(r"^(?:把|将)?(?:这个|那个|它|这条)(?:改为|改成|换成|改一下|只保留)", value):
+        return "revise"
+    if is_progress_query(value) or value in {"现在到哪了", "到哪了", "到哪儿了", "进展如何", "还有多久"}:
+        return "query"
+    if re.match(
+        r"^(?:(?:请|麻烦)?(?:改为|改成|修改|调整|换成|更新|只|仅|不要|先别|别发|取消发送|保留|排除|去掉|限制|筛选|加上|增加|跳过|删掉)"
+        r"|(?:change|revise|update|modify|only|keep|skip|exclude|don't|do not|instead|remove)\b).+", value,
+    ) or value in {"别发", "不要发送", "不要保存", "先别发"}:
+        return "revise"
+    return "draft"
+
+
 _CORRECTION_RE = re.compile(
     r"(?:不对|不是|不要|别用|不用|算了|换一个|换个|换掉|改为|改成|换成|去掉|先别|"
     r"actually|no[, ]|not that|don'?t use|do not use|never mind|instead|rather|use the other|remove the second|change (?:it|that|the .*) to)",

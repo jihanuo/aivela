@@ -1,0 +1,52 @@
+# V3.5 P4 group A: Windows audio frontend, sample clock and echo reference.
+#
+# Standalone package: the empty [workspace] below keeps it out of the shared
+# clients/ workspace, and Cargo.lock in this directory belongs to group A.
+# The mainline decides when and how to vendor it; nothing here edits
+# clients/Cargo.toml or clients/Cargo.lock.
+#
+# Pinned exactly so that offline resolution picks the crates already cached on
+# the acceptance machine (same versions as clients/Cargo.lock).
+
+[package]
+name = "p4-audio-frontend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+publish = false
+description = "Trusted microphone frames with a synchronized playback reference (P4.1)"
+
+[workspace]
+
+[lib]
+name = "audio_frontend"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Windows WASAPI backend (endpoint generations, device notifications, cpal
+# streams and the DSP worker thread). Off by default: the pure-logic core
+# (clock, resampler, ring buffers, AEC policy, P4.1 events) has no dependencies
+# and compiles offline without it.
+wasapi = ["dep:cpal", "dep:windows", "dep:windows-core"]
+
+[dependencies]
+cpal = { version = "=0.18.2", optional = true }
+windows-core = { version = "=0.62.2", optional = true }
+windows = { version = "=0.62.2", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+] }
+
+# Test/profile settings: keep the DSP math optimised in debug builds so that
+# `cargo test` runs the resampler and the adaptive filter at realistic speed.
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.test]
+opt-level = 1

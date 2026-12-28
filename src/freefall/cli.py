@@ -1859,7 +1859,28 @@ def _load_runtime_hook(spec, cfg, host, port):
     return factory(cfg, host=host, port=port)
 
 
+def _desktop_loopback_probe():
+    """Bound the self-connect before asyncio creates a blocking socketpair."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(3)
+        with socket.create_connection(listener.getsockname(), timeout=3) as client:
+            with listener.accept()[0] as peer:
+                if peer.getpeername() != client.getsockname():
+                    raise ConnectionError("unexpected peer")
+
+
 def cmd_serve(args):
+    if sys.platform == "win32" and os.environ.get("AIVELA_DESKTOP_PREFLIGHT") == "1":
+        try:
+            _desktop_loopback_probe()
+        except OSError as exc:
+            print(f"error: AIVELA_LOOPBACK_UNAVAILABLE ({type(exc).__name__})",
+                  file=sys.stderr, flush=True)
+            return 3
     from .server import serve
     from .typed_text import scrub_console
 

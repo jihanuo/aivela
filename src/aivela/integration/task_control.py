@@ -170,6 +170,8 @@ class TaskControlServer:
         self.queue_view = None
         self.queue_command = None
         self.hold_queue = None
+        self.voice_turns = None
+        self._held_targets = {}
         self._pending_control: set[str] = set()
         self._seq = 0
         self._watch: deque = deque(maxlen=WATCH_MAX)
@@ -428,11 +430,91 @@ class TaskControlServer:
         return result
 
     # ------------------------------------------------------ UI v1.2 (section 11)
+    def writer_in_flight(self, task_id):
+        if getattr(self.runtime, "active_writer", None) == task_id:
+            return True
+        check = getattr(self.computer_use, "writer_in_flight", None)
+        try:
+            return bool(check(task_id)) if callable(check) else False
+        except Exception:
+            return True
+
+    def capture_target(self):
+        capture = getattr(self.computer_use, "capture_target", None)
+        try:
+            return capture() if callable(capture) else None
+        except Exception:
+            return None
+
+    def matches_target(self, anchor):
+        try:
+            return anchor is not None and self.computer_use.target_matches(anchor) is True
+        except Exception:
+            return False
+
+    def freeze_input(self, task_id, reason):
+        """Local revocation only. No driver/network awaits before the hold acknowledgement."""
+        state = self.controller.states[task_id]
+        previous = state.status
+        if task_id not in self._held_targets:
+            self._remember_window(task_id)
+            self._held_targets[task_id] = self.capture_target()
+        epoch = self.controller.hold(task_id, reason)
+        if self.writer_in_flight(task_id):
+            state.pause_reasons.add("unverified_write")
+        if self.computer_use is not None:
+            try:
+                self.computer_use.cancel_task_confirmations(task_id)
+            except Exception:
+                state.pause_reasons.add("review")
+        self._record(reason, task_id, state, previous)
+        return epoch
+
+    def target_revalidated(self, task_id):
+        if self.writer_in_flight(task_id):
+            return False
+        anchor = self._held_targets.get(task_id)
+        if anchor is not None:
+            return self.matches_target(anchor)
+        if task_id in self._held_targets and callable(getattr(self.computer_use, "capture_target", None)):
+            return getattr(self.session, "mode", None) in ("guide", "dry-run")
+        return True
+
+    async def refresh_held_target(self, task_id):
+        """Refresh only a previously bound target. Never pick another visible window."""
+        anchor = self._held_targets.get(task_id)
+        gateway = self.computer_use
+        if not anchor or not callable(getattr(gateway, "observe", None)):
+            return self.target_revalidated(task_id)
+        from freefall.computer_use.gateway import TaskContext
+
+        binding = self.bindings.binding_for_task(task_id)
+        state = self.controller.states[task_id]
+        if not binding or state.status in TERMINAL:
+            return False
+        ctx = TaskContext(task_id=task_id, task_revision=state.revision, origin=binding.origin,
+                          attempt_id=binding.attempt_id, scope_generation=binding.scope_generation)
+        try:
+            await gateway.observe(ctx, window_id=anchor[0], limit=1)
+        except Exception:
+            return False
+        return self.matches_target(anchor) and not self.writer_in_flight(task_id)
+
     def _capabilities(self) -> dict:
         """What is actually available with the attached objects: a control
         whose controller is missing is false, not a button that fails later."""
         control = self.controller is not None
+        holds = control and self.voice_turns is not None and (
+            self.computer_use is None or callable(getattr(self.computer_use, "writer_in_flight", None))
+        )
+        anchor = holds and self.matches_target(self.capture_target())
         return {
+            "bound_ptt_v1": holds,
+            "write_hold_v1": holds,
+            "context_anchor_v1": anchor,
+            "live_steer_v1": anchor and self.voice_turns.live_ready(),
+            "bound_live_available": bool(anchor and hasattr(self.voice_turns, "start_bound")
+                                         and callable(self.voice_turns.router.slot.holder.get("live_capture_factory"))),
             "command_receipts_v1": control,
             "explicit_enqueue_v1": control and callable(self.queue_command),
             "queue_control_v1": control and callable(self.queue_command),
@@ -468,6 +550,10 @@ class TaskControlServer:
 
         return {
             "id": task_id,
+            "pause_reasons": sorted(getattr(state, "pause_reasons", ())),
+            "execution_epoch": getattr(state, "execution_epoch", 0),
+            "dispatch_blocked": state.status != "running" or bool(getattr(state, "pause_reasons", ())),
+            "writer_in_flight": self.writer_in_flight(task_id),
             "origin": "user" if getattr(state, "input_origin", None) == "user" else "model",
             "revision": int(state.revision),
             "phase": state.status,
@@ -572,6 +658,7 @@ class TaskControlServer:
             "queue": queue,
             "queue_paused": paused,
             "command_receipts": self.receipts.snapshot(),
+            "turn": self.voice_turns.snapshot() if self.voice_turns else None,
             "history": self._history(),
             "task": task,
             "steps": steps,
@@ -686,7 +773,7 @@ class TaskControlServer:
                     outcome = "applying"
                 elif phase in TERMINAL:
                     outcome = "superseded"
-                elif phase != "running" or not getattr(state, "plan_confirmed", False):
+                elif phase not in ("running", PAUSED) or not getattr(state, "plan_confirmed", False):
                     outcome = "rejected"
             elif op == "pause" and phase == PAUSING:
                 outcome = "applying"
@@ -735,6 +822,10 @@ class TaskControlServer:
             raise ActionRefused(f"task {task_id} is {state.status}, not running")
         if op == "update" and state.status == UPDATING:
             raise ActionRefused("the current revision has not been confirmed")
+        if op in ("update", "resume") and "voice" in getattr(state, "pause_reasons", ()):
+            raise ActionRefused("a voice turn is pending")
+        if op == "resume" and getattr(state, "pause_reasons", set()) - {"manual"} and not request.get("command_id"):
+            raise ActionRefused("use the explicit resume control after takeover")
         if op == "cancel" and self.hold_queue:
             self.hold_queue()
         previous = state.status
@@ -744,12 +835,21 @@ class TaskControlServer:
             except Exception:  # noqa: BLE001 - best effort; the write gate still fences
                 pass
         if op == "pause":
-            self._remember_window(task_id)
+            if task_id not in self._held_targets:
+                self._remember_window(task_id)
+                self._held_targets[task_id] = self.capture_target()
             await controller.pause(task_id)
         elif op == "resume":
             await self._resume(task_id, controller)
         elif op == "update":
+            if self.voice_turns and task_id not in self._held_targets and self.capture_target() is not None:
+                self._remember_window(task_id)
+                self._held_targets[task_id] = self.capture_target()
+            if self.writer_in_flight(task_id) and hasattr(controller, "hold"):
+                self.freeze_input(task_id, "unverified_write")
             await self._update(task_id, revision, request, state, controller)
+            if state.status == "running":
+                self._held_targets.pop(task_id, None)
         elif op == "cancel":
             await controller.cancel(task_id)
         else:  # stop_speaking
@@ -823,6 +923,9 @@ class TaskControlServer:
         if not isinstance(steer, dict):
             steer = state.steer if isinstance(state.steer, dict) else {}
         if steer.get("applied") is True:
+            if task_id in self._held_targets and not await self.refresh_held_target(task_id):
+                if state.status == UPDATING and hasattr(state, "pause_reasons"):
+                    state.pause_reasons.add("target_changed")
             # The server took the instruction as a delivery steer into the
             # same session; the new revision is bound and running can resume.
             await controller.confirm_plan(task_id, True, note="steer admitted")
@@ -838,6 +941,7 @@ class TaskControlServer:
         """Section 11.2: the client cannot assert target_ok/last_action_ok.
         They are computed here, and anything unverified is a refusal."""
         state = controller.states[task_id]
+        epoch = getattr(state, "execution_epoch", None)
         if state.status not in (PAUSED, PAUSING):
             raise ActionRefused(f"task {task_id} is {state.status}, not paused")
         try:
@@ -857,7 +961,8 @@ class TaskControlServer:
             # does not by itself block resume (the model re-plans from it).
             from freefall.computer_use.gateway import TaskContext
 
-            remembered = self._pause_window_model.get(task_id)
+            anchor = self._held_targets.get(task_id)
+            remembered = anchor[0] if anchor else self._pause_window_model.get(task_id)
             binding = self.bindings.binding_for_task(task_id) if self.bindings is not None else None
             ctx = TaskContext(
                 task_id=task_id,
@@ -872,7 +977,7 @@ class TaskControlServer:
                     view = await gateway.observe(ctx, window_id=remembered, limit=5)
                     tv = view.get("task_view") if isinstance(view, dict) else None
                     structured_ok = isinstance(tv, dict) and tv.get("window_status") == "fresh"
-                else:
+                elif not remembered and "user_takeover" not in getattr(state, "pause_reasons", ()):
                     listed = await gateway.list_windows(ctx)
                     rows = listed.get("windows", []) if isinstance(listed, dict) else []
                     structured_ok = any(r.get("status") in ("fresh", "unknown") for r in rows)
@@ -883,10 +988,13 @@ class TaskControlServer:
             else:
                 target_ok = target_ok and structured_ok
         last_action_ok = self._last_action_ok(task_id)
-        if not (target_ok and last_action_ok):
+        if not (target_ok and last_action_ok and self.target_revalidated(task_id)
+                and epoch == getattr(state, "execution_epoch", None)):
             raise ActionRefused("target or last action not verified")
         await controller.resume(task_id, target_ok=True, last_action_ok=True)
-        self._remember_window(task_id)
+        if state.status == "running":
+            self._held_targets.pop(task_id, None)
+            self._remember_window(task_id)
 
     def _last_action_ok(self, task_id: str) -> bool:
         recovery = self.recovery

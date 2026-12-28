@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -38,7 +39,10 @@ async def browser(section):
         await gw.start()
         try:
             opened = await gw.browser_open(ctx, url=local.base + "/popup.html")
-            assert opened["status"] == "verified"
+            if opened["status"] != "verified":
+                section["open_status"] = opened["status"]
+                section["open_error_kind"] = opened.get("error_kind")
+                raise AssertionError(str(opened.get("reason", "browser_open failed"))[:250])
             profile = pathlib.Path(browser._profile_dir)
             assert profile.resolve().parent == pathlib.Path(tmp).resolve()
             first = (await browser.list_windows())[0].key
@@ -203,6 +207,20 @@ async def excel(section):
         assert book.call(lambda app: book._book(app).Worksheets(1).Range("A1").Value) == 12000
         await client._call("queue_clear", command_id="clear")
         assert not (await client.status())["queue"]
+        # Independent COM probe after the controller journey. Simulate an
+        # external edit, then try the previous observation against real Excel.
+        snapshot = book.read_range("V33", "C2:C18")
+        def manual_edit(app):
+            book._book(app).Worksheets(1).Range("C7").Value = 900
+        book.call(manual_edit)
+        from freefall.computer_use.drivers.office import OfficeStale
+        try:
+            book.write_range("V33", "C7", [[999]], expected_revision=snapshot["revision"])
+        except OfficeStale:
+            assert book.read_range("V33", "C7")["values"] == [[900]]
+            section["observed_range_external_edit_preserved"] = True
+        else:
+            raise AssertionError("stale overwrite after external edit")
         section.update(
             provider=book.call(lambda app: str(app.Name)), version=book.call(lambda app: str(app.Version)),
             new_hidden_instance=True, initial_value=27000, final_readback=12000, query_revision=0,
@@ -224,8 +242,12 @@ async def excel(section):
 
 
 async def main(opts):
+    try:
+        head = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        head = "unknown"
     evidence = {"generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                "baseline": "f0352c1 + V3.3 worktree", "native_host": False}
+                "baseline": head + " + V3.4 worktree", "native_host": False}
     failed = 0
     for func in [browser] + ([excel] if opts.excel else []):
         section = evidence[func.__name__] = {}

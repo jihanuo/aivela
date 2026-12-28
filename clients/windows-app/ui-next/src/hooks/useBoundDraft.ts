@@ -1,3 +1,4 @@
+import { boundVoice, voiceBusy, voiceContext } from "@/bridge/voice"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { sendCommand } from "@/bridge/ipc"
 import { usePresentationStore } from "@/stores/presentation"
@@ -12,7 +13,7 @@ interface Binding {
   replay?: boolean
 }
 
-export function useBoundDraft() {
+export function useBoundDraft(surface: "center" | "quick" = "quick") {
   const { state, raw, pending } = usePresentationStore()
   const task = state.task?.active ? state.task : null
   const caps = raw?.capabilities ?? raw?.desktop?.capabilities
@@ -43,7 +44,16 @@ export function useBoundDraft() {
   const blocked = !!sending || stale || unavailable || interrupted ||
     (steering && (!!pending || /updating|revising|pausing|cancelling|stopping/i.test(task?.rawPhase ?? "")))
   const long = Array.from(value).length > 4000
-  const canSend = !!value.trim() && !long && !blocked
+  const canSend = !!value.trim() && !long && !blocked && !voiceBusy(raw?.voice)
+  const voice = voiceContext(raw, state, steering, value.length > 0 || !!sending || stale)
+  const supported = boundVoice(raw)
+  useLayoutEffect(() => {
+    if (supported) sendCommand({cmd:"voice_context", surface, ...voice})
+  }, [supported, surface, voice.intent, voice.draft, voice.session_generation, voice.task_id, voice.revision])
+  useLayoutEffect(() => () => {
+    if (surface === "center" && supported) sendCommand({cmd:"voice_context", surface, intent:"enqueue", draft:false,
+      session_generation:voice.session_generation})
+  }, [supported, surface, voice.session_generation])
 
   function clear() {
     setBinding(null)
@@ -156,7 +166,7 @@ export function useBoundDraft() {
   const message = sending ? (outcome === "unknown" || interrupted
     ? "v33.unknown" : wait || (steering ? "task.changePending" : "v33.sending"))
     : stale ? "v33.stale" : long ? "v33.long" : error || (unavailable ? "v33.upgrade" : "")
-  return { value, edit, choose, submit, clear, prefill, startRevision, steering, canSend,
+  return { value, voice, edit, choose, submit, clear, prefill, startRevision, steering, canSend,
     stale, sending, message, canQueue, modern, replay: binding?.replay, boundId: binding?.task?.id,
     compose() { if (!binding && !lock.current) setBinding(bind(steering)) } }
 }

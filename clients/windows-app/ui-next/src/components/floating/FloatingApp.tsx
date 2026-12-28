@@ -1,3 +1,5 @@
+import { sendCommand } from "@/bridge/ipc"
+import { useT } from "@/hooks/useT"
 import { useEffect, useRef } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { usePresentationStore } from "@/stores/presentation"
@@ -18,6 +20,8 @@ import { useFloatingSize } from "./useFloatingSize"
  */
 export function FloatingApp() {
   useHostThemeSync()
+  const t = useT()
+  const voice = usePresentationStore(s=>s.raw?.voice)
   const state = usePresentationStore((s) => s.state)
   const detailsOpen = usePresentationStore((s) => s.detailsOpen)
   const setDetailsOpen = usePresentationStore((s) => s.setDetailsOpen)
@@ -32,12 +36,12 @@ export function FloatingApp() {
     !taskActive &&
     !showResult &&
     !showError &&
-    (state.audio.captureActive ||
+    (voice?.phase === "binding" || voice?.phase === "finalizing" || voice?.phase === "draft" || state.audio.captureActive ||
       state.audio.playbackActive ||
       state.audio.bargeIn ||
       state.audio.phase === "error")
   const showIdle = !taskActive && !showResult && !showError && !voiceActive
-  const anchorShown = state.entryStyle !== "tray" && (showIdle || showResult || (!taskActive && showError))
+  const anchorShown = state.entryStyle !== "tray" && (showIdle || showResult || (state.entryStyle === "bar" && voiceActive && !state.audio.liveOn) || (!taskActive && showError))
   const showCaption = !!state.transcript.final || !!state.transcript.partial
 
   const depKey = [
@@ -108,7 +112,8 @@ export function FloatingApp() {
           </motion.div>
         )}
       </AnimatePresence>
-      {(showCaption || state.audio.captureActive) && <SubtitleStrip />}
+      {state.audio.playbackActive && <button data-shape="stop-speech" className="aivie-glass rounded-full px-3 py-2 text-xs" onClick={()=>sendCommand({cmd:"stop_speaking"})}>{t("v34.stopSpeech")}</button>}
+      {(showCaption || state.audio.captureActive) && voice?.phase !== "cancelled" && <SubtitleStrip />}
       <AnimatePresence initial={false}>
         {taskActive && (
           <motion.div key={`task-${state.task?.id ?? ""}`} layout {...enter} transition={transition}>

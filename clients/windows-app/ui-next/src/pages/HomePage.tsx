@@ -1,3 +1,5 @@
+import { useState } from "react"
+import { Practice } from "@/components/center/Practice"
 import { Activity, ArrowRight, Command, History, Monitor, Settings2, ShieldCheck, Sparkles, Wifi, WifiOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -5,11 +7,13 @@ import { sendCommand } from "@/bridge/ipc"
 import { phaseLabelKey } from "@/bridge/adapter"
 import { usePresentation, usePresentationStore } from "@/stores/presentation"
 import { useT } from "@/hooks/useT"
-import { PageHeader, SectionTitle, SettingsCard, StatusDot, stateTone, stateText } from "@/components/center/primitives"
+import { safeLogText, PageHeader, SectionTitle, SettingsCard, StatusDot, stateTone, stateText } from "@/components/center/primitives"
 import type { PageId } from "@/components/center/navigation"
 
 export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void }) {
   const t = useT()
+  const [practice, setPractice] = useState(false)
+  const [copied, setCopied] = useState("")
   const state = usePresentation((s) => s)
   const raw = usePresentationStore((s) => s.raw)
   const tasks = Array.isArray(raw?.tasks) ? raw.tasks : []
@@ -40,7 +44,7 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
             <StatusDot tone={connTone} />
             {connLabel}
           </div>
-          <div className="mt-1 line-clamp-2 text-[12px] text-muted-foreground">{state.connectionDetail || t("status.ready")}</div>
+          <div className="mt-1 line-clamp-2 text-[12px] text-muted-foreground">{safeLogText(state.connectionDetail) || t("status.ready")}</div>
         </SettingsCard>
         <SettingsCard className="p-4">
           <div className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
@@ -73,6 +77,22 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
         </SettingsCard>
       </div>
 
+      {!state.task?.active && <>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {!practice && <Button variant="outline" size="sm" onClick={()=>setPractice(true)}>{t("v33.practice")}</Button>}
+          {state.connection === "disconnected" && <>
+            <Button size="sm" onClick={()=>sendCommand({cmd:"retry_connection"})}>{t("v34.retry")}</Button>
+            <Button variant="ghost" size="sm" onClick={async () => {
+              const report = { connection: state.connection, engine: state.brainState === "error" ? "error" : "unavailable",
+                verified: state.verified, microphone: state.audio.micAvailable, resync: state.resyncCount }
+              try { await navigator.clipboard.writeText(JSON.stringify(report)); setCopied("common.copied") }
+              catch { setCopied("common.error") }
+            }}>{t("v34.copy")}</Button>
+            <span role="status" className="text-xs">{copied && t(copied)}</span>
+          </>}
+        </div>
+        {practice && <Practice onClose={()=>setPractice(false)} />}
+      </>}
       {(raw?.queue_paused || !!raw?.queue?.length) && (
         <Button variant="outline" className="mt-3 w-full justify-between" onClick={() => onNavigate("tasks")}>
           {t(raw.queue_paused ? "v33.queuePaused" : "v33.waiting")} · {raw.queue?.length ?? 0}/4
@@ -189,7 +209,7 @@ export function HomePage({ onNavigate }: { onNavigate: (page: PageId) => void })
                 {notes.slice(0, 4).map((n, i) => (
                   <li key={i} className="flex gap-2">
                     <Sparkles className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                    <span className="break-words">{n}</span>
+                    <span className="break-words">{safeLogText(n)}</span>
                   </li>
                 ))}
               </ul>

@@ -34,7 +34,10 @@ export function ModelsPage() {
     )
   }
 
-  const providerOptions = providers.map((p) => ({ value: p.id, label: p.name }))
+  const providerOptions = providers.map((p) => ({
+    value: p.id,
+    label: p.id === "deepseek" ? p.name : p.name + " · " + t("models.runtimeLegacy"),
+  }))
   const runtimeOptions = [
     { value: "opencode", label: t("models.runtimeSmart") },
     { value: "native", label: t("models.runtimeLegacy") },
@@ -59,8 +62,9 @@ export function ModelsPage() {
               setModel(nextModel)
               save(
                 "provider",
-                { provider: v, model: nextModel },
-                (r) => String(r.settings?.provider || "") === v && String(r.settings?.model || "") === nextModel,
+                { provider: v, model: nextModel, ...(v === "deepseek" ? {} : { backend: "native" }) },
+                (r) => String(r.settings?.provider || "") === v && String(r.settings?.model || "") === nextModel &&
+                  (v === "deepseek" || r.settings?.backend === "native"),
               )
             }}
             className="w-[220px]"
@@ -129,13 +133,16 @@ export function ModelsPage() {
 
       <SectionTitle>{t("models.runtime")}</SectionTitle>
       <SettingsCard>
-        <SettingsRow title={t("models.runtime")} description={t("models.runtimeHint")}>
+        <SettingsRow title={t("models.runtime")} description={t(providerId === "deepseek" ? "models.runtimeHint" : "models.nativeOnly")}>
           <SelectField
             ariaLabel={t("models.runtime")}
             value={String(s.backend || "opencode")}
-            disabled={isPending("backend")}
-            options={runtimeOptions}
-            onChange={(v) => save("backend", { backend: v }, (r) => String(r.settings?.backend || "opencode") === v)}
+            disabled={isPending("backend") || isPending("provider") || (providerId !== "deepseek" && s.backend === "native")}
+            options={providerId === "deepseek" ? runtimeOptions : runtimeOptions.filter(o => o.value === "native" || s.backend === "opencode")}
+            onChange={(v) => {
+              if (v === "opencode" && providerId !== "deepseek") return
+              save("backend", { backend: v }, (r) => String(r.settings?.backend || "opencode") === v)
+            }}
             className="w-[220px]"
           />
         </SettingsRow>

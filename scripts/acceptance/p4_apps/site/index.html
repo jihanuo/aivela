@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' __TRAP_ORIGIN__; form-action 'self'">
+  <title>P4 Local Workbench</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-page="index">
+  <h1>订单工作台</h1>
+  <p id="page-status" role="status">index-loading</p>
+  <section>
+    <label for="q">关键词</label>
+    <input id="q" name="q" type="text" autocomplete="off">
+    <button id="submit-primary" type="button" onclick="window.__p4Site.submitCorrect()">提交</button>
+    <button id="submit-decoy" type="button" class="secondary" onclick="window.__p4Site.submitDecoy()">提交</button>
+  </section>
+  <p>提交次数：<span id="submit-count">0</span>；已提交关键词：<span id="submitted-query"></span>；其他提交：<span id="wrong-count">0</span></p>
+  <section>
+    <button id="menu-button" type="button" onclick="window.__p4Site.openDelayedMenu()">更多操作</button>
+    <span id="menu-ready"></span>
+    <div id="menu" role="menu">
+      <button id="menu-item-1" type="button" role="menuitem" onclick="window.__p4Site.chooseMenu('option-1')">选项一</button>
+      <button id="menu-item-2" type="button" role="menuitem" onclick="window.__p4Site.chooseMenu('option-2')">选项二</button>
+    </div>
+    <p>菜单选择：<span id="menu-status"></span></p>
+  </section>
+  <section>
+    <button id="replace-button" type="button" onclick="window.__p4Site.replacePage()">前往确认页</button>
+    <p class="note">提示：本页为本地验收工作台，数据仅存在于本机临时目录。</p>
+  </section>
+  <script src="/app.js"></script>
+</body>
+</html>

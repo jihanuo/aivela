@@ -1,0 +1,22 @@
+{
+  "events": [
+    "session.created",
+    "computer.label.updated",
+    "runtime.ready",
+    "error",
+    "turn.hold",
+    "turn.transcript"
+  ],
+  "passed": true,
+  "native_host": false,
+  "microphone": false,
+  "asr": "fixture",
+  "model": "memory",
+  "cross_process": true,
+  "stale_takeover_connection_survived": true,
+  "owner": true,
+  "command_count": 1,
+  "revision": 1,
+  "takeover": true,
+  "dispatch_blocked": true
+}

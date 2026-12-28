@@ -20,6 +20,7 @@ pub struct View {
     generation: u64,
     remote: Value,
     seen: HashSet<String>,
+    voice_ids: HashSet<String>,
     commands: Vec<Value>,
     receipts: Vec<Value>,
     pub history: Option<String>,
@@ -66,12 +67,30 @@ impl View {
         }
         self.remote = data;
     }
+    pub fn track_voice(&mut self, id: &str) {
+        if !id.is_empty() && self.seen.insert(id.to_string()) {
+            self.voice_ids.insert(id.to_string());
+        }
+    }
     pub fn merge(&mut self, generation: u64, row: Value) {
         if self.generation != generation {
             return;
         }
         let id = field(&row, "command_id");
         if !self.seen.contains(id) {
+            return;
+        }
+        if self.voice_ids.remove(id) {
+            if self.commands.len() >= 96 {
+                if let Some(index) = self
+                    .commands
+                    .iter()
+                    .position(|old| !pending(old) && field(old, "outcome") != "queued")
+                {
+                    self.commands.remove(index);
+                }
+            }
+            self.commands.push(row);
             return;
         }
         if let Some(old) = self.commands.iter_mut().find(|v| field(v, "command_id") == id) {
@@ -122,6 +141,18 @@ impl View {
             self.receipts.remove(0);
         }
     }
+    pub fn voice_generation(&self) -> u64 {
+        self.generation
+    }
+    pub fn voice_bound(&self) -> bool {
+        self.generation != 0
+            && self.remote["capabilities"]["bound_ptt_v1"] == true
+            && self.remote["capabilities"]["write_hold_v1"] == true
+            && self.remote["capabilities"]["command_receipts_v1"] == true
+    }
+    pub fn pending_for_voice(&self) -> bool {
+        self.commands.iter().any(pending)
+    }
     pub fn project(&self, v: &mut Value, mode: &str) {
         v["session_generation"] = json!(self.generation);
         v["effective_mode"] = json!(mode);
@@ -137,8 +168,19 @@ impl View {
         if !v["capabilities"].is_object() {
             v["capabilities"] = json!({});
         }
-        for k in ["explicit_enqueue_v1", "command_receipts_v1", "queue_control_v1"] {
+        for k in [
+            "explicit_enqueue_v1",
+            "command_receipts_v1",
+            "queue_control_v1",
+            "bound_ptt_v1",
+            "write_hold_v1",
+            "context_anchor_v1",
+        ] {
             v["capabilities"][k] = json!(self.generation != 0 && self.remote["capabilities"][k] == true);
+        }
+        v["capabilities"]["bound_ptt_v1"] = json!(self.voice_bound());
+        for k in ["bound_live_available", "live_steer_v1"] {
+            v["capabilities"][k] = json!(self.voice_bound() && self.remote["capabilities"][k] == true);
         }
     }
     pub fn begin(&mut self, v: &Value, i: &Interaction, scope: &str, mode: &str) -> bool {

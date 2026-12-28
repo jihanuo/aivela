@@ -97,12 +97,16 @@ class ControlState:
     input_mode: str | None = None
     input_app: str | None = None
     commit_intent: bool = False
+    pause_reasons: set[str] = field(default_factory=set)
+    execution_epoch: int = 0
 
     def snapshot(self) -> dict:
         return {
             "task_id": self.task_id,
             "revision": self.revision,
             "status": self.status,
+            "execution_epoch": self.execution_epoch,
+            "pause_reasons": sorted(self.pause_reasons),
             "constraints": dict(self.constraints),
             "steer": self.steer,
             "plan_confirmed": self.plan_confirmed,
@@ -158,6 +162,8 @@ class TaskController:
         # (structured gateway subscriptions, scope fences); called when a task
         # enters a terminal state.
         self.on_terminal = None
+        self.write_ready = None
+        self.blank_lease = None
 
     # ------------------------------------------------------------------ start
     async def start(
@@ -171,6 +177,9 @@ class TaskController:
         """Start a task: the backend owns the session, the runtime owns
         dispatch, the journal records the actions. ``title`` is the short
         user-facing label; ``text`` goes to the backend unchanged."""
+        lease = self.blank_lease
+        if lease is not None and (lease.phase != "submitting" or task_id != lease.context.task_id):
+            raise OriginBusy("an isolated launch is awaiting the remainder of the command")
         # At most one active write task per Brain session. Refused before a
         # session is created, so a second concurrent task cannot leave an
         # orphan behind or steal the binding. The opt-in per-task-origin
@@ -223,6 +232,8 @@ class TaskController:
         state.updated_at = time.time()
         if status in TERMINAL:
             if previous not in TERMINAL:
+                state.execution_epoch += 1
+                state.pause_reasons.clear()
                 state.finished_at = state.updated_at
             summary = {
                 DONE: "Completed",
@@ -349,12 +360,43 @@ class TaskController:
         return {"task_id": task_id, "speaking": False, "status": state.status}
 
     # ------------------------------------------------------------------ pause
+    def hold(self, task_id: str, reason: str) -> int:
+        """Withdraw a live attempt in this loop turn, before any callback or await."""
+        state = self._state(task_id)
+        if state.status in TERMINAL:
+            raise ValueError("task finished")
+        state.execution_epoch += 1
+        state.pause_reasons.add(reason)
+        if self.bindings is not None:
+            self.bindings.freeze(task_id)
+        if state.status == RUNNING:
+            self._set(state, PAUSED)
+        return state.execution_epoch
+
+    def release_voice(self, task_id: str, epoch: int, *, restore: bool = False) -> bool:
+        """A voice lease can remove only its own reason, never a user's hold."""
+        state = self._state(task_id)
+        if "voice" not in state.pause_reasons:
+            return False
+        state.pause_reasons.remove("voice")
+        if state.execution_epoch != epoch or state.status != PAUSED or state.pause_reasons:
+            return False
+        if restore and state.plan_confirmed and self.runtime.active_writer != task_id:
+            state.execution_epoch += 1
+            self._set(state, RUNNING)
+            self._rebind(state, state.revision)
+        return True
+
     async def pause(self, task_id: str) -> dict:
         """Freeze dispatch at once; `pausing` until the action in flight is
         over or safely stopped; then `paused`."""
         state = self._state(task_id)
         if state.status in TERMINAL:
             return state.snapshot()
+        # A v1.2 controller without hold negotiation resumes on an explicitly
+        # applied revision. A bound runtime requires an explicit Resume.
+        if self.write_ready is not None or state.pause_reasons:
+            self.hold(task_id, "manual")
         self._set(state, PAUSING)
         if self.bindings is not None:
             # Withdraw the current attempt at once: a desktop request waiting
@@ -370,7 +412,8 @@ class TaskController:
             await self._wait_writer(task_id, self.pause_grace_s)
         if self.runtime.active_writer == task_id:
             return state.snapshot()  # still pausing: never say paused early
-        self._set(state, PAUSED)
+        if state.status == PAUSING:
+            self._set(state, PAUSED)
         return state.snapshot()
 
     # ------------------------------------------------------------------ update
@@ -381,6 +424,7 @@ class TaskController:
         state = self._state(task_id)
         if state.status in TERMINAL:
             return state.snapshot()
+        state.execution_epoch += 1
         self._set(state, UPDATING)
         state.constraints = {**state.constraints, **constraints}
         state.commit_intent = state.commit_intent or sensitive_target(reason)
@@ -419,7 +463,9 @@ class TaskController:
         if state.status != UPDATING:
             return state.snapshot()
         state.plan_confirmed = bool(plan_ok)
-        if plan_ok:
+        if plan_ok and self.write_ready and not self.write_ready(task_id):
+            state.pause_reasons.add("target_changed")
+        if plan_ok and not state.pause_reasons:
             self._set(state, RUNNING)
             # A confirmed new plan starts a fresh write attempt at the new
             # revision; the frozen attempt stays invalid. The task's existing
@@ -427,7 +473,7 @@ class TaskController:
             self._rebind(state, state.revision)
         else:
             # Not safe: stay frozen; the user is told and decides.
-            if note:
+            if note and not plan_ok:
                 state.errors.append(f"plan refused: {note}"[:200])
             self._set(state, PAUSED)
         return {**state.snapshot(), "plan_note": note}
@@ -439,17 +485,31 @@ class TaskController:
         state = self._state(task_id)
         if state.status not in (PAUSED, PAUSING):
             return state.snapshot()
-        if not target_ok or not last_action_ok:
+        if (not target_ok or not last_action_ok or not state.plan_confirmed
+                or "voice" in state.pause_reasons or self.runtime.active_writer == task_id):
             state.errors.append("resume refused: target or last action not verified")
             return {**state.snapshot(), "resumed": False}
         paused_revision = state.revision
+        epoch = state.execution_epoch
         try:
-            result = await self.backend.resume(task_id)
+            replan = getattr(self.backend, "resume_after_takeover", None)
+            if "user_takeover" in state.pause_reasons and callable(replan):
+                result = await replan(task_id)
+            else:
+                result = await self.backend.resume(task_id)
         except Exception as exc:  # noqa: BLE001
             state.errors.append(f"resume: {exc}"[:200])
             return {**state.snapshot(), "resumed": False}
-        if state.status not in (PAUSED, PAUSING) or state.revision != paused_revision:
+        if state.status not in (PAUSED, PAUSING) or state.revision != paused_revision or state.execution_epoch != epoch:
             return {**state.snapshot(), "resumed": False}
+        if isinstance(result, dict) and result.get("resumed") is False:
+            # A busy session may still be processing the frozen attempt.
+            # Never treat queued, terminal or unverifiable work as a new plan.
+            return {**state.snapshot(), "resumed": False, "backend": result}
+        if self.write_ready and not self.write_ready(task_id):
+            return {**state.snapshot(), "resumed": False}
+        state.pause_reasons.clear()
+        state.execution_epoch += 1
         self._set(state, RUNNING)
         # Resume starts a new attempt at the current revision; the paused
         # attempt stays frozen so a delayed old request cannot write.

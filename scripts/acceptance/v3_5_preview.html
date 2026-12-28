@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aivela · 实时协作预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#172034;background:#eef2f7;font:14px/1.55 'Segoe UI','Microsoft YaHei',sans-serif}
+main{width:min(92vw,880px);margin:4vh auto}
+header,nav,footer,.caption,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:20px;font-size:13px;color:#627088}
+header b{font-size:21px;color:#19294a;letter-spacing:-.7px}
+header i{font:12px Consolas,monospace;letter-spacing:1px;color:#406cc8;margin-left:10px}
+button{cursor:pointer;color:inherit;border:1px solid #d8e0ec;background:#fff;padding:9px 16px;font:inherit;border-radius:13px;white-space:nowrap}
+button:hover{border-color:#4876df}
+button[aria-pressed=true],#next{background:#192c50;color:white;border-color:#192c50}
+button:focus-visible{outline:3px solid #79acff}
+.scene{background:linear-gradient(125deg,#e0ebfa,#e9e7f6 50%,#dfefed);border:1px solid #d4dfea;border-radius:24px;position:relative;padding:136px 6% 32px;overflow:hidden}
+article{overflow:hidden;border-radius:15px;background:white;box-shadow:0 12px 40px #24416d13,0 0 0 1px #16375d0d}
+.line{padding:16px 22px;font-weight:600}
+.line b{color:#23705e;font-weight:500;font-size:13px}
+table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+th,td{border-top:1px solid #e6ebf2;height:44px;padding:0 22px}
+th{font-size:12px;font-weight:500;letter-spacing:.6px;color:#627087;background:#f8fafc}
+td:last-child,th:last-child{text-align:right}
+tr.match{background:#f0f7ff;color:#2155b4}
+td.edited{background:#e6f7ee;color:#177354;font-weight:bold}
+iframe{border:0;position:absolute}
+#floating{top:26px;left:50%;transform:translateX(-50%);width:400px;height:105px;z-index:3}
+#pointer{inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+nav{margin:18px 0;justify-content:start;gap:7px;flex-wrap:wrap}
+nav button{font-size:13px;border-radius:18px;padding:6px 14px}
+.caption{margin-top:20px}
+strong{font-size:21px;font-weight:600}
+p{margin:4px 0;color:#55647b}
+footer{border-top:1px solid #d8e0eb;margin-top:20px;padding-top:14px;color:#61708a;font-size:12px}
+@media(max-width:600px){td,th{padding:0 7px}.scene{padding-left:3%;padding-right:3%}strong{font-size:16px}#floating{transform:translateX(-50%) scale(.83);transform-origin:top center}nav{gap:4px}.caption,header{flex-wrap:wrap}}
+</style>
+<main>
+<header><span><b>Aivela</b><i>V3.5 / 04</i></span><span>交互预览　·　模拟工作簿与语音</span></header>
+<div class="scene">
+<iframe title="任务浮窗" id="floating" srcdoc="__FLOATING__"></iframe>
+<iframe title="AI 指针" id="pointer" srcdoc="__OVERLAY__"></iframe>
+<article>
+<div class="line"><span>销售订单　/　年度汇总</span><b id="total">4 条记录</b></div>
+<table><thead><tr><th>订单编号</th><th id="area">地区</th><th>日期</th><th>金额 (元)</th></tr></thead>
+<tbody><tr><td>A01</td><td>华东</td><td>今年 03/10</td><td>100.00</td></tr>
+<tr><td>A02</td><td id="south">华南</td><td>今年 04/16</td><td>120.00</td></tr>
+<tr><td>A03</td><td>华南</td><td>今年 06/18</td><td id="amount">80.00</td></tr>
+<tr><td>A04</td><td>华南</td><td>去年 11/20</td><td>900.00</td></tr></tbody></table>
+</article>
+</div>
+<nav aria-label="演示步骤"></nav>
+<div class="caption"><div aria-live="polite"><strong></strong><p></p></div><button id="next">下一步 →</button></div>
+<footer>本地演示，不采集麦克风和屏幕，不操作真实应用。<button id="theme">切换明暗</button></footer>
+</main>
+<script>
+const $=q=>document.querySelector(q)
+const states=[
+ ['定位','“帮我看看地区这一列……”','虚线标出候选位置，工作簿内容保持不变。','area'],
+ ['执行','“先筛选华东地区。”','实线指针表示正在处理的目标。可随时暂停或停止。','area'],
+ ['改令','“不对，只要华南今年的订单。”','撤回旧目标，暂缓下一步，等待完整指令。','south'],
+ ['接管','“等一下，我来改金额。”','控制权交还给你，光标退让。模拟将 A03 的金额改为 95 元。'],
+ ['核实','“改好了，继续。”','先核实上一步与新的数据。此时恢复按钮不可用。'],
+ ['重算','“按刚改的金额重新算。”','保留 95 元的修改，两笔华南当年订单合计 215 元。','total'],
+ ['停止','任务已停止','清除所有指针，回到空闲状态。']
+]
+let n=0, seq=0, theme='dark', live=true
+const floating=$('#floating'), pointer=$('#pointer')
+function draw(){
+ const o=pointer.contentWindow.__overlay
+ const id=states[n][3]
+ if(!id){o.interrupt();return}
+ o.remove("rt-preview-"+(seq-1))
+ if(n!==1)o.interrupt()
+ const box=$('#'+id).getBoundingClientRect(), frame=pointer.getBoundingClientRect(), scale=devicePixelRatio
+ const preview=n===0||n===2
+ o.upsert({annotation_id:(preview?'rt-preview-':'action-')+seq,generation:1,seq:++seq,
+   rect:{x:(box.x-frame.x)*scale,y:(box.y-frame.y)*scale,w:box.width*scale,h:box.height*scale},
+   kind:'pointer',style:preview?'info':'accent',ttl_ms:8000})
+}
+function go(i){
+ n=i
+ const [name,quote,desc]=states[i], held=i===3||i===4, hearing=live&&(i===0||i===2)
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+ $('strong').textContent=quote; $('p').textContent=desc
+ $('#next').textContent=i===6?'重新演示 ↻':'下一步 →'
+ $('#amount').textContent=i>=3?'95.00':'80.00'
+ $('#amount').classList.toggle('edited',i>=3)
+ $('#total').textContent=i===5?'合计　¥ 215.00':'4 条记录'
+ document.querySelectorAll('tbody tr').forEach((r,j)=>r.classList.toggle('match',i===1?j===0:i>=3&&i<=5&&(j===1||j===2)))
+ const phase=held?'paused':'running'
+ const task={id:'preview',revision:i>=3?2:1,title:i===5?'Excel · 重新汇总金额':'Excel · 销售订单',phase,source:'aivela'}
+ const snap={schema_version:1,generation:1,theme,language:'zh-CN',settings:{theme,language:'zh-CN'},session:{phase:'waiting',verified:true},session_phase:'waiting',
+   entry_style:'icon',surface:'capsule',task,current_task:task.id,run:{...task,steps:[{action_id:'step',operation:i===5?'verify':'act',status:'running',revision:task.revision,updated_at:0}]},
+   capabilities:{pause:!held,resume:true,cancel:true,bound_live_available:true},
+   live:{on:live&&i!==6,provider:"demo",error:null},mic_available:true,live_available:true,mic_level:hearing ? .56 : 0,
+   voice:{task_id:task.id,revision:task.revision,phase:hearing?'recording':'idle',
+     hold:i===4?'in_flight':held||hearing?'blocked':'none',pause_reasons:held?['user_takeover']:hearing?['voice']:[]}}
+ if(i===6)Object.assign(snap,{task:null,current_task:null,run:null,voice:null,surface:'anchor'})
+ floating.style.colorScheme=theme
+ const w=floating.contentWindow
+ w.__floating.state(snap)
+ requestAnimationFrame(()=>{const el=w.document.querySelector('[data-testid="floating-stage"]');if(el)el.style.margin='0 auto'})
+ draw()
+}
+window.onload=()=>{
+ states.forEach(([label],i)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>go(i);$('nav').append(b)})
+ const w=floating.contentWindow
+ const style = w.document.createElement('style')
+ style.textContent = 'html,body,#root {background:transparent!important} .floating-stage{margin:0 auto}'
+ w.document.head.append(style)
+ w.ipc={postMessage:raw=>{const {cmd:c,on}=JSON.parse(raw);if(c==='live'){live=on;go(n)}if(c==='cancel'||c==='stop')go(6);if(c==='pause')go(3);if(c==='resume')go(4);if(c==='open_quick')go(0)}}
+ $('#next').onclick=()=>go((n+1)%states.length)
+ $('#theme').onclick=()=>{theme=theme==='dark'?'light':'dark';go(n)}
+ window.addEventListener('resize',draw)
+ go(0)
+}
+</script></html>

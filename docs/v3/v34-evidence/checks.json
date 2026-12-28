@@ -1,0 +1,31 @@
+{
+  "aivela": {
+    "passed": 463,
+    "failed": 0,
+    "ignored": 1,
+    "exceptions": [
+      "hotkey::tests::hook_reports_ptt_down_and_up_for_injected_keys"
+    ]
+  },
+  "freefall-windows": {
+    "passed": 404,
+    "failed": 1,
+    "ignored": 0,
+    "exceptions": [
+      "hotkey::tests::hook_reports_ptt_down_and_up_for_injected_keys"
+    ]
+  },
+  "python": {
+    "aivela-python": "365 passed in 28.10s",
+    "full-final": "2552 passed, 4 skipped in 96.76s (0:01:36)"
+  },
+  "desktop": {
+    "routing": "host.launch -> base.connect_target (WebView2 CDP) timeout 40s",
+    "visible_displays": 1,
+    "resolution": [
+      1600,
+      1000
+    ],
+    "real_microphone": false
+  }
+}
